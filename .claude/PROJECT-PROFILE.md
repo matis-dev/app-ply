@@ -43,26 +43,28 @@
 ## Design
 
 - **Does this project have a UI?** yes
-- **Direction brief:** (established 2026-12-21 by design-architect, Establish mode; kept by the owner)
+- **Direction brief:** (chosen by the owner on 2026-12-22 as "Register", option 3 of three previews; replaces the direction of 2026-12-21)
 
   ```
   /* direction
-  surface:   app shell, setup, profile, analyse, records · mode: Operate
-  visitor:   the owner, mid job-hunt, a posting open in another tab · task: decide fast whether to apply
-  world:     the owner's own CV and letter, A4 sheets, Bewerbungsmappe, office date stamp, graphite pencil
-  inventory: real profile, posting text, dates, company and role names · pictures the owner's document style; me.png (later slices) · absent counts, scores, testimonials, any invented figure
-  structure: master-detail · weight: right pane = an A4 sheet · divides: the diagonal paper cut from the owner's CV
-  palette:   anchor stamp-ink blue-violet oklch(50% 0.17 270) · paper technical-light (L ~98.5, tinted to anchor) + dark (L ~17) for night use · accent owns the one primary action per screen
-  type:      Roboto Condensed (headings, uppercase, as the CV) / Inter (body) · tone: austere-technical
-  signature: the right pane is an A4 sheet in the owner's CV style, diagonal cut included; the analysis sits on it now, the cover letter later
+  surface:   app shell, new posting, applications, profile, settings, setup · mode: Operate
+  visitor:   the owner, mid job-hunt, a posting open in another tab · task: decide fast, then send a good application
+  world:     a register with index tabs, bordeaux cloth cover, white sheets, the owner's own CV
+  inventory: real profile, postings, dates, company and role names · pictures the owner's CV as the app prints it · absent scores, counts, testimonials
+  structure: index tabs over three panes (list, content, details and actions) · weight: middle pane · divides: hairlines
+  palette:   anchor bordeaux oklch(42% 0.14 5) · paper near-white tinted to the anchor + dark for night use · accent owns the cover and the one main button
+  type:      Source Serif 4 / IBM Plex Sans · tone: editorial headings, technical body
+  signature: the owner's CV is the way into the profile: click a part of it to edit it
   refuses:   stat-card dashboard · chat-bubble AI transcript · sparkle/gradient AI decoration
-  source:    established this run, from notes/MateuszKruszona_CV.pdf and notes/MateuszKruszona_Letter.pdf
+  source:    option 3 of the preview, chosen by the owner 2026-12-22; replaces the 2026-12-21 direction
   */
   ```
-- **Structure family in use:** master-detail (analyse, records); wizard for setup
-- **Palette:** stamp-ink blue-violet · light and dark paper, graphite greys · accent owns the primary action
-- **Type pairing:** Roboto Condensed / Inter · austere-technical
-- **Signature-moment convention:** the A4 sheet pane in the owner's document style
+- **Structure family in use:** index tabs over three panes: list, content, details and actions (applications, profile); two panes for new posting and setup; settings as a ledger with the explanation on the left
+- **Palette:** bordeaux · white sheet, tinted list pane, light and dark · accent owns the cover and the one main button. Errors use a brighter red and always come with text
+- **Type pairing:** Source Serif 4 (headings, no capitals) / IBM Plex Sans (everything else)
+- **Signature-moment convention:** the owner's CV is the way into the profile: click a part of it to edit it (`src/lib/ui/CvMap.svelte`)
+- **Every page:** one `h1` and one or two sentences that say what it is for. A button that cannot be used yet has the reason beside it
+- **Letters and CVs keep their own design:** Roboto Condensed, millimetres, paper colours. The app's look never reaches them
 - **Design tokens live in:** `src/lib/styles/tokens.css`
 - **Component vocabulary:** the project's own primitives, built on native elements
 - **Themes shipped:** light and dark
@@ -116,12 +118,16 @@
 
 ## Recurring Propagation Sites
 
-- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
+- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
 - An error code in `src/lib/errors.ts` → `messages/en.json`
-- A document field in `src/lib/schemas.ts` → `src/lib/documents/{StyledPage,PlainPage}.svelte`, `src/lib/documents/{edit,build-cv}.ts`, `src/lib/ui/{DocumentEditor,CvFields}.svelte`, `src/lib/server/prompts.ts`, `tests/{samples,long}.ts`, `e2e/bin/replies.json`, and backups made earlier
+- A document field in `src/lib/schemas.ts` → `src/lib/documents/StyledPage.svelte`, `src/lib/documents/PlainPage.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
 - A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
 - A task in `src/lib/server/tasks.ts` → `tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
-- An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `ModelFields.svelte`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
+- An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
 - `src/app.css` styles for headings, lists, or text → the reset in both document templates, or the preview differs from the PDF
+- A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`
+- A block in `src/lib/documents/StyledPage.svelte` → its `data-part` name and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
+
+<!-- m-skills-fingerprint: 2756467879 -->

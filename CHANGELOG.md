@@ -8,11 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- 2026-12-22: A new look, and a clearer way through the app. Four tabs lead to New posting, Applications (called Records before), Profile and CV, and Settings, and every page says what it is for. A finished analysis opens as an application that names its next step. Analysis, letter, and CV are three views of it, and a text keeps being written while you look at the other document. Profile and CV has six sections, with your CV beside them: click a part to edit it. The photo and the CV details are there too. Letters and CVs look the same as before. Bookmarks to the old CV details and documents pages no longer work.
 - 2026-12-22: Setup is two steps instead of three. No AI provider is preselected, and after you choose one you check its connection in the same step. Choosing another provider or leaving the page cancels a check that is still running.
 - 2026-12-22: apply is now a Chrome extension. A click on its icon opens it, and there is no server to start. A small helper, which Chrome starts for each task, runs Claude Code, fetches links, and prints PDFs. **To move your data,** download a backup in the old app before updating and restore it in the extension. `pnpm start` and `pnpm dev` are gone; see the README for `pnpm build` and `pnpm helper:install`.
 
 ### Fixed
 
+- 2026-12-22: A downloaded file is now named after the page you started it from. Before, switching between cover letter and CV while the file was being made could save the letter under the CV's name, or save nothing.
 - 2026-12-22: The browser tests no longer time out on a busy machine, so a red run points at the app more reliably. Each test now gets 60 s instead of 20 s in `playwright.config.ts`; each assertion keeps its 5 s. The screenshot baselines are refreshed, and the ones for the extension tests are added.
 
 ### Added

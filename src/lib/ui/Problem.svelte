@@ -35,8 +35,9 @@
 		display: grid;
 		gap: var(--space-3);
 		padding: var(--space-4);
-		background: var(--surface);
+		background: var(--danger-bg);
 		border: 1px solid var(--danger);
+		border-radius: var(--radius);
 	}
 	p {
 		color: var(--danger);

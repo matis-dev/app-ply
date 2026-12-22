@@ -1,26 +1,31 @@
-/* direction: Operate · master-detail · graphite paper, stamp-ink blue-violet accent · Roboto Condensed / Inter
-   · signature: the A4 sheet in the owner's CV style. Full brief: .claude/PROJECT-PROFILE.md §Design */
+/* direction: Operate · index tabs over three panes · bordeaux cover, white sheet · Source Serif 4 /
+   IBM Plex Sans · signature: the owner's CV is the way into the profile.
+   Full brief: .claude/PROJECT-PROFILE.md §Design */
 :root {
 	color-scheme: light;
-	--canvas: oklch(95.5% 0.005 270);
-	--surface: oklch(99.2% 0.002 270);
-	--text: oklch(24% 0.012 270);
-	--text-muted: oklch(43% 0.014 270);
-	--text-faint: oklch(50% 0.014 270);
-	--border: oklch(85% 0.008 270);
-	--border-control: oklch(58% 0.014 270);
-	--action: oklch(50% 0.17 270);
-	--action-hover: oklch(43% 0.17 270);
-	--action-ink: oklch(99% 0.004 270);
-	--focus: oklch(55% 0.2 270);
-	--success: oklch(45% 0.1 155);
-	--warning: oklch(48% 0.1 75);
-	--danger: oklch(48% 0.17 25);
-	--info: oklch(46% 0.09 235);
-	--shadow: oklch(24% 0.012 270 / 0.28);
+	--cover: oklch(35% 0.105 5);
+	--cover-raised: oklch(44% 0.11 5);
+	--cover-ink: oklch(98% 0.008 350);
+	--canvas: oklch(99.2% 0.003 350);
+	--tint: oklch(96% 0.011 350);
+	--text: oklch(23% 0.02 345);
+	--text-muted: oklch(45% 0.02 345);
+	--border: oklch(87% 0.012 350);
+	--border-control: oklch(58% 0.018 345);
+	--action: oklch(42% 0.14 5);
+	--action-hover: oklch(35% 0.13 5);
+	--action-ink: oklch(99% 0.005 350);
+	--focus: oklch(55% 0.17 5);
+	--success: oklch(43% 0.1 155);
+	--success-bg: oklch(95% 0.035 155);
+	--warning: oklch(46% 0.09 70);
+	--warning-bg: oklch(95.5% 0.04 85);
+	--danger: oklch(48% 0.19 30);
+	--danger-bg: oklch(95.5% 0.028 35);
+	--shadow: oklch(23% 0.02 345 / 0.28);
 
-	--font-display: 'Roboto Condensed', 'Arial Narrow', sans-serif;
-	--font-body: 'Inter', system-ui, sans-serif;
+	--font-display: 'Source Serif 4', Georgia, serif;
+	--font-body: 'IBM Plex Sans', system-ui, sans-serif;
 	--step-0: 0.875rem;
 	--step-1: 1rem;
 	--step-2: 1.25rem;
@@ -33,24 +38,30 @@
 	--space-5: 1.5rem;
 	--space-6: 2rem;
 	--space-7: 3rem;
+	--radius: 3px;
+	--radius-tab: 8px;
 }
 
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--canvas: oklch(17% 0.01 270);
-	--surface: oklch(22.5% 0.012 270);
-	--text: oklch(93% 0.006 270);
-	--text-muted: oklch(77% 0.01 270);
-	--text-faint: oklch(70% 0.012 270);
-	--border: oklch(35% 0.014 270);
-	--border-control: oklch(60% 0.014 270);
-	--action: oklch(75% 0.12 270);
-	--action-hover: oklch(82% 0.09 270);
-	--action-ink: oklch(18% 0.03 270);
-	--focus: oklch(78% 0.14 270);
-	--success: oklch(78% 0.12 155);
-	--warning: oklch(82% 0.12 80);
-	--danger: oklch(76% 0.13 25);
-	--info: oklch(78% 0.09 235);
-	--shadow: oklch(5% 0.01 270 / 0.7);
+	--cover: oklch(26% 0.07 5);
+	--cover-raised: oklch(35% 0.085 5);
+	--cover-ink: oklch(96% 0.01 350);
+	--canvas: oklch(20% 0.014 345);
+	--tint: oklch(25% 0.018 345);
+	--text: oklch(94% 0.007 350);
+	--text-muted: oklch(78% 0.015 350);
+	--border: oklch(37% 0.02 345);
+	--border-control: oklch(62% 0.02 345);
+	--action: oklch(81% 0.09 2);
+	--action-hover: oklch(88% 0.065 2);
+	--action-ink: oklch(22% 0.05 5);
+	--focus: oklch(82% 0.11 2);
+	--success: oklch(82% 0.12 155);
+	--success-bg: oklch(29% 0.045 155);
+	--warning: oklch(85% 0.11 80);
+	--warning-bg: oklch(30% 0.04 75);
+	--danger: oklch(80% 0.12 32);
+	--danger-bg: oklch(30% 0.06 32);
+	--shadow: oklch(5% 0.01 345 / 0.7);
 }

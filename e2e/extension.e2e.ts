@@ -129,7 +129,11 @@ test('an outdated helper is named, with the way to update it', async ({ page, se
 	await expect(page.locator('.problem')).toContainText('pnpm build && pnpm helper:install');
 });
 
-test('records reminds of a backup until one is made', async ({ page, seed, inspect }) => {
+test('the list of applications reminds of a backup until one is made', async ({
+	page,
+	seed,
+	inspect
+}) => {
 	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
 	await seed({ records: [record] });
 	await page.goto(`#/records/${record.id}`);
@@ -145,7 +149,7 @@ test('records reminds of a backup until one is made', async ({ page, seed, inspe
 	await page.getByRole('button', { name: 'Download backup' }).click();
 	await waiting;
 	await expect(page.getByRole('status')).toHaveText('Backup downloaded.');
-	await page.getByRole('link', { name: 'Records' }).click();
-	await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible();
+	await page.getByRole('link', { name: 'Applications' }).click();
+	await expect(page.getByRole('heading', { name: 'Applications' })).toBeVisible();
 	await expect(reminder).toHaveCount(0);
 });

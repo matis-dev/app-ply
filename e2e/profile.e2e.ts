@@ -10,19 +10,21 @@ const cv = (lines: string[]) => ({
 test('builds a profile from a CV, then keeps an edit', async ({ page, seed, inspect }) => {
 	await seed({ profile: false });
 	await page.goto('#/profile');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Profile text');
 	await inspect('profile-empty');
 	await page.getByLabel('CV or LinkedIn export (PDF)').setInputFiles(cv(['Ada Example', 'React']));
 	await expect(page.getByLabel('Text from your CV')).toHaveValue('Ada Example\nReact');
 	await page.getByRole('button', { name: 'Build profile' }).click();
 	await expect(page.getByRole('status')).toContainText('Profile built and saved.');
 
-	const profile = page.getByLabel('Profile text');
+	await expect(page.getByRole('link', { name: 'Next: check your CV details' })).toBeVisible();
+	const profile = page.getByRole('textbox', { name: 'Profile text' });
 	await expect(profile).toHaveValue(/Frontend engineer in Brandenburg/);
 	await profile.fill('## Skills\nTypeScript, Svelte');
-	await expect(page.getByText('Unsaved changes')).toBeVisible();
+	await expect(page.getByText('Unsaved changes').last()).toBeVisible();
 	await page.getByRole('button', { name: 'Save profile' }).click();
 	await expect(page.getByRole('status')).toHaveText('Profile saved.');
-	await page.reload();
+	await page.goto('#/profile/text');
 	await expect(profile).toHaveValue('## Skills\nTypeScript, Svelte');
 });
 
@@ -31,19 +33,24 @@ test('a rebuilt profile does not replace the saved one until it is saved', async
 	seed
 }) => {
 	await seed();
-	await page.goto('#/profile');
+	await page.goto('#/profile/text');
 	await page.getByLabel('Text from your CV').fill('New CV');
 	await page.getByRole('button', { name: 'Build profile' }).click();
-	await expect(page.getByText('Unsaved changes')).toBeVisible();
+	await expect(page.getByText('Unsaved changes').last()).toBeVisible();
 
-	page.once('dialog', (dialog) => dialog.dismiss());
-	await page.getByRole('link', { name: 'Records' }).click();
-	await expect(page).toHaveURL('#/profile');
+	// Waiting for the question itself: the address is the same before and after a refusal.
+	const asked = page.waitForEvent('dialog');
+	const leaving = page.getByRole('link', { name: 'Applications' }).click();
+	await (await asked).dismiss();
+	await leaving;
+	await expect(page).toHaveURL('#/profile/text');
 	page.once('dialog', (dialog) => dialog.accept());
-	await page.getByRole('link', { name: 'Records' }).click();
+	await page.getByRole('link', { name: 'Applications' }).click();
 	await expect(page).toHaveURL('#/records');
-	await page.getByRole('link', { name: 'Profile' }).click();
-	await expect(page.getByLabel('Profile text')).toHaveValue('## Skills\nTypeScript, React');
+	await page.goto('#/profile/text');
+	await expect(page.getByRole('textbox', { name: 'Profile text' })).toHaveValue(
+		'## Skills\nTypeScript, React'
+	);
 });
 
 test('a PDF without text, and a failed build, leave a way forward', async ({
@@ -52,7 +59,7 @@ test('a PDF without text, and a failed build, leave a way forward', async ({
 	inspect
 }) => {
 	await seed({ profile: false });
-	await page.goto('#/profile');
+	await page.goto('#/profile/text');
 	await page.getByLabel('CV or LinkedIn export (PDF)').setInputFiles(cv([]));
 	await expect(page.locator('.problem')).toContainText('only images');
 	await inspect('profile-no-text');

@@ -16,10 +16,20 @@ test('empty list points to the first analysis', async ({ page, seed, inspect }) 
 	await expect(page).toHaveURL('#/');
 });
 
-test('lists, opens, and deletes records with the keyboard', async ({ page, seed, inspect }) => {
+test('opens the newest application first, and deletes with the keyboard', async ({
+	page,
+	seed,
+	inspect
+}) => {
 	await seed({ records: [record, other] });
 	await page.goto('#/records');
-	await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Hafen Labs');
+	await expect(page).toHaveURL(`#/records/${other.id}`);
+	const list = page.getByRole('navigation', { name: 'Applications' });
+	await expect(list.getByRole('listitem').first()).toContainText('Hafen Labs');
+	await expect(list.getByRole('link', { name: 'Hafen Labs' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
 	await inspect('records-list');
 
 	await page.getByRole('link', { name: 'Nordlicht' }).focus();
@@ -29,10 +39,10 @@ test('lists, opens, and deletes records with the keyboard', async ({ page, seed,
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await inspect('records-detail');
 
-	const trigger = page.getByRole('button', { name: 'Delete record' });
+	const trigger = page.getByRole('button', { name: 'Delete application' });
 	await trigger.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'Keep record' })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Keep application' })).toBeFocused();
 	await inspect('records-delete');
 	await page.keyboard.press('Escape');
 	await expect(trigger).toBeFocused();
@@ -40,22 +50,29 @@ test('lists, opens, and deletes records with the keyboard', async ({ page, seed,
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL('#/records');
-	await expect(page.getByRole('status')).toHaveText('Record deleted.');
+	await expect(page).toHaveURL(`#/records/${other.id}`);
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(page.getByRole('status')).toHaveText('Application deleted.');
 	await expect(page.getByRole('link', { name: 'Nordlicht' })).toHaveCount(0);
 });
 
-test('an unknown record says so', async ({ page, seed }) => {
+test('an unknown application says so', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/records/nope');
-	await expect(page.getByText('Record not found')).toBeVisible();
+	await expect(page.getByText('Application not found')).toBeVisible();
 });
 
 test('the skip link comes first and the nav follows in order', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/records');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	for (const name of ['Skip to content', 'Analyse', 'Records', 'Profile', 'Settings']) {
+	for (const name of [
+		'Skip to content',
+		'New posting',
+		'Applications',
+		'Profile and CV',
+		'Settings'
+	]) {
 		await page.keyboard.press('Tab');
 		await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
 	}
@@ -82,10 +99,12 @@ test('marks a record as applied, shows the day, and takes it back', async ({ pag
 	await page.goto(`#/records/${record.id}`);
 	await page.getByLabel('Applied on').fill('2026-12-05');
 	await page.getByRole('button', { name: 'Mark as applied' }).click();
+	await expect(page.getByRole('heading', { name: 'Next step' })).toBeFocused();
 	await expect(page.getByRole('status')).toHaveText('Marked as applied.');
 	await page.reload();
 	await expect(page.getByText('You applied on Dec 5, 2026.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Nordlicht' })).toContainText('Applied Dec 5, 2026');
 	await page.getByRole('button', { name: 'I have not applied yet' }).click();
-	await expect(page.getByRole('link', { name: 'Nordlicht' })).toContainText('Considering');
+	await expect(page.getByRole('status')).toHaveText('No longer marked as applied.');
+	await expect(page.getByRole('link', { name: 'Nordlicht' })).toContainText('Analysed Dec 1, 2026');
 });

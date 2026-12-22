@@ -6,9 +6,7 @@
 	import { notify } from './notifications.svelte.ts';
 	import Problem from './Problem.svelte';
 
-	let { photo: stored }: { photo?: string } = $props();
-	// svelte-ignore state_referenced_locally
-	let photo = $state(stored);
+	let { photo = $bindable() }: { photo?: string } = $props();
 	let problem = $state<ErrorCode>();
 	let input = $state<HTMLInputElement>();
 

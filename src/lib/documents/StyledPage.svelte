@@ -40,7 +40,7 @@
 </script>
 
 {#snippet contactBlock()}
-	<section>
+	<section data-part="contact">
 		<svelte:element this={section} class="heading">{words.contact}</svelte:element>
 		<ul class="contact">
 			{#if contact.email}<li><Icon name="email" />{contact.email}</li>{/if}
@@ -60,7 +60,7 @@
 {/snippet}
 
 <article class={['page', page.type, { photo: page.photo }]} lang={page.language}>
-	{#if page.photo}<img src={page.photo} alt="" />{/if}
+	{#if page.photo}<img src={page.photo} alt="" data-part="photo" />{/if}
 	<svg class="cuts" viewBox="0 0 210 297" aria-hidden="true">
 		{#each shadows as { points, x2, y1, y2 }, index (index)}
 			<linearGradient id="{id}-{index}" gradientUnits="userSpaceOnUse" x1="105" {y1} {x2} {y2}>
@@ -80,7 +80,7 @@
 		/>
 	</svg>
 
-	<header>
+	<header data-part="name">
 		<svelte:element this={main} class="name">{page.content.name}</svelte:element>
 		<p>{page.content.title}</p>
 	</header>
@@ -96,13 +96,13 @@
 		</div>
 	{:else}
 		<div class="main" data-fit>
-			<section>
+			<section data-part="about">
 				<svelte:element this={section} class="heading">{words.about}</svelte:element>
 				{#each page.content.summary.split(/\n+/) as paragraph, index (index)}
 					<p class="about">{paragraph}</p>
 				{/each}
 			</section>
-			<section>
+			<section data-part="jobs">
 				<svelte:element this={section} class="heading">{words.experience}</svelte:element>
 				{#each page.content.jobs as job (job.id)}
 					<div class="job">
@@ -119,7 +119,7 @@
 			</section>
 		</div>
 		<div class="side" data-fit>
-			<section>
+			<section data-part="education">
 				<svelte:element this={section} class="heading">{words.education}</svelte:element>
 				{#each page.content.education as course, index (index)}
 					<div class="course">
@@ -132,12 +132,12 @@
 				{/each}
 			</section>
 			{#each page.content.skills as { name, items }, index (index)}
-				<section>
+				<section data-part="skills">
 					<svelte:element this={section} class="heading">{name}</svelte:element>
 					<p class="skills">{items.join(', ')}</p>
 				</section>
 			{/each}
-			<section>
+			<section data-part="languages">
 				<svelte:element this={section} class="heading">{words.languages}</svelte:element>
 				<p class="skills">{page.content.languages}</p>
 			</section>

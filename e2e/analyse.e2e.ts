@@ -14,36 +14,72 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 	await page.goto('#/');
 	await inspect('analyse-empty');
 	await page.getByLabel(text).fill('Senior Frontend Engineer (m/w/d) in Berlin.');
-	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
-	await expect(page.getByRole('status')).toHaveText('Analysis saved to Records.');
+	await expect(page.getByRole('status')).toHaveText('Analysis saved under Applications.');
 	await expect(
 		page.getByText(`From your profile: ${analysis.fit.strengths[0].evidence}`)
 	).toBeVisible();
+	await expect(page).toHaveURL(/#\/records\/[0-9a-f-]{36}$/);
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(page.getByRole('link', { name: 'Write letter' })).toBeVisible();
 	await inspect('analyse-result');
 
-	await page.getByRole('link', { name: 'Records' }).click();
 	const entry = page.getByRole('link', { name: analysis.company.name });
-	await expect(entry).toContainText('Dec 21, 2026 · Considering');
-	await page.getByRole('link', { name: 'Analyse' }).click();
+	await expect(entry).toContainText('Analysed Dec 21, 2026');
+	await page.getByRole('link', { name: 'New posting' }).click();
 	await expect(page.getByLabel(text)).toBeEmpty();
+});
+
+test('says why it cannot start yet', async ({ page, seed }) => {
+	await seed();
+	await page.goto('#/');
+	const analyse = page.getByRole('button', { name: 'Analyse posting' });
+	await expect(analyse).toBeDisabled();
+	await expect(analyse).toHaveAccessibleDescription(
+		'Add a posting first: fetch a link or paste the text.'
+	);
+	await page.getByLabel(text).fill('A posting');
+	await expect(analyse).toBeEnabled();
+	await expect(analyse).toHaveAccessibleDescription('');
+});
+
+test('shows an analysis that cannot be saved', async ({ page, seed }) => {
+	await seed();
+	await page.goto('#/');
+	await page.evaluate(() => {
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- the proxy passes the store on
+		IDBObjectStore.prototype.put = new Proxy(IDBObjectStore.prototype.put, {
+			apply(put, store: IDBObjectStore, values) {
+				if (store.name === 'records') throw new DOMException('full', 'QuotaExceededError');
+				return Reflect.apply(put, store, values) as unknown;
+			}
+		});
+	});
+	await page.getByLabel(text).fill('Keep this posting');
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page.locator('.problem')).toContainText('could not save');
+	await expect(page.locator('.problem')).toBeFocused();
+	await expect(page.getByText(analysis.verdict.note)).toBeVisible();
+	await expect(page.getByLabel(text)).toHaveValue('Keep this posting');
+	await expect(page).toHaveURL('#/');
 });
 
 test('analyses with Gemini when it is the saved provider', async ({ page, seed }) => {
 	await seed({ settings: 'gemini' });
 	await page.goto('#/');
-	const analyse = page.getByRole('button', { name: 'Analyse', exact: true });
+	const analyse = page.getByRole('button', { name: 'Analyse posting' });
 	// Only the stand-in for Gemini knows this marker, so the failure shows which tool ran.
 	await page.getByLabel(text).fill('[[fake:garbage]]');
 	await analyse.click();
 	await expect(page.locator('.problem')).toContainText('The AI tool stopped with an error');
 	await page.getByLabel(text).fill('Senior Frontend Engineer (m/w/d) in Berlin.');
 	await page
-		.getByRole('button', { name: /^(Analyse|Run again|Try again)$/ })
+		.getByRole('button', { name: /^(Analyse posting|Run again)$/ })
 		.first()
 		.click();
 	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
-	await expect(page.getByRole('status')).toHaveText('Analysis saved to Records.');
+	await expect(page.getByRole('status')).toHaveText('Analysis saved under Applications.');
 });
 
 test('fetches a posting from its link; an unreadable link leads to pasting', async ({
@@ -64,7 +100,7 @@ test('fetches a posting from its link; an unreadable link leads to pasting', asy
 	await page.getByLabel('Link to the posting').fill('https://jobs.example/new');
 	await page.getByRole('button', { name: 'Fetch posting' }).click();
 	await expect(page.getByLabel(text)).toHaveValue('The fetched posting');
-	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.getByRole('link', { name: 'Open the posting' })).toHaveAttribute(
 		'href',
 		'https://jobs.example/new'
@@ -75,7 +111,7 @@ test('can be cancelled, and an AI failure can be run again', async ({ page, seed
 	await seed();
 	await page.goto('#/');
 	await page.getByLabel(text).fill('[[fake:hang]]');
-	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.getByRole('article')).toHaveAttribute('aria-busy', 'true');
 	await expect(page.getByRole('status')).toHaveText('Analysing the posting…');
 	await inspect('analyse-running');
@@ -84,7 +120,7 @@ test('can be cancelled, and an AI failure can be run again', async ({ page, seed
 	await expect(page.locator('.problem')).toBeFocused();
 
 	await page.getByLabel(text).fill('[[fake:rate-limited]]');
-	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.locator('.problem')).toContainText('usage limit');
 	await inspect('analyse-failed');
 	await page.getByLabel(text).fill('A normal posting');
@@ -99,7 +135,7 @@ test('closing or leaving the page mid-analysis keeps the text for another run', 
 	await seed();
 	await page.goto('#/');
 	await page.getByLabel(text).fill('Keep me [[fake:hang]]');
-	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Analysis interrupted' })).toBeVisible();
@@ -107,8 +143,8 @@ test('closing or leaving the page mid-analysis keeps the text for another run', 
 
 	await page.getByRole('button', { name: 'Run again' }).click();
 	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
-	await page.getByRole('link', { name: 'Records' }).click();
-	await page.getByRole('link', { name: 'Analyse', exact: true }).click();
+	await page.getByRole('link', { name: 'Applications' }).click();
+	await page.getByRole('link', { name: 'New posting' }).click();
 	await expect(page.getByRole('heading', { name: 'Analysis interrupted' })).toBeVisible();
 });
 
@@ -118,17 +154,17 @@ test('warns when a link was analysed before', async ({ page, seed }) => {
 	await page.getByLabel('Link to the posting').fill(record.url!);
 	await page.getByLabel(text).click();
 	await expect(page.getByText('You analysed this link on Dec 1, 2026.')).toBeVisible();
-	await page.getByRole('link', { name: 'Open that record' }).click();
+	await page.getByRole('link', { name: 'Open that application' }).click();
 	await expect(page).toHaveURL(`#/records/${record.id}`);
 });
 
 test('without a profile, points to creating one', async ({ page, seed, inspect }) => {
 	await seed({ profile: false, draft: { url: '', text: 'A posting', running: false } });
 	await page.goto('#/');
-	await expect(page.getByRole('button', { name: 'Analyse', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Analyse posting' })).toBeDisabled();
 	await inspect('analyse-no-profile');
 	await page.getByRole('link', { name: 'Create your profile' }).click();
-	await expect(page).toHaveURL('#/profile');
+	await expect(page).toHaveURL('#/profile/text');
 });
 
 test('AI text is shown as text, never as markup', async ({ page, seed }) => {
@@ -143,7 +179,7 @@ test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 for (const [how, leave] of [
 	['Cancel', (page: Page) => page.getByRole('button', { name: 'Cancel' }).click()],
 	['closing the tab', (page: Page) => page.close()],
-	['another page', (page: Page) => page.getByRole('link', { name: 'Records' }).click()]
+	['another page', (page: Page) => page.getByRole('link', { name: 'Applications' }).click()]
 ] as const) {
 	test(`${how} stops the AI tool itself, not just the page`, async ({ page, seed }) => {
 		const id = randomUUID();
@@ -151,7 +187,7 @@ for (const [how, leave] of [
 		await seed();
 		await page.goto('#/');
 		await page.getByLabel(text).fill(`[[fake:hang]] [[pid:${id}]]`);
-		await page.getByRole('button', { name: 'Analyse', exact: true }).click();
+		await page.getByRole('button', { name: 'Analyse posting' }).click();
 		await expect.poll(() => existsSync(pidFile)).toBe(true);
 		const pid = Number(readFileSync(pidFile, 'utf8'));
 		rmSync(pidFile);

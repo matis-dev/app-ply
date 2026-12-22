@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { PageProps } from './$types';
 	import { m } from '#lib/paraglide/messages.js';
-
-	let { data }: PageProps = $props();
 </script>
 
 <svelte:head><title>{m.nav_records()} · apply</title></svelte:head>
 
-{#if data.records.length}
-	<p class="hint">{m.records_choose()}</p>
-{:else}
-	<p>{m.records_empty()} <a href={resolve('/')}>{m.records_empty_link()}</a></p>
-{/if}
+<div class="pane stack wide">
+	<div class="group">
+		<h1 tabindex="-1">{m.records_empty_title()}</h1>
+		<p class="lead">{m.records_intro()}</p>
+	</div>
+	<p>{m.records_empty()}</p>
+	<div class="row">
+		<a class="button primary" href={resolve('/')}>{m.records_empty_link()}</a>
+	</div>
+</div>

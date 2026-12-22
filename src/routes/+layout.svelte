@@ -13,11 +13,15 @@
 	let dark = $state(document.documentElement.dataset.theme === 'dark');
 
 	const links = [
-		{ route: '/', label: m.nav_analyse },
-		{ route: '/records', label: m.nav_records },
-		{ route: '/profile', label: m.nav_profile },
-		{ route: '/settings', label: m.nav_settings }
-	] as const;
+		{ route: '/', href: resolve('/'), label: m.nav_analyse },
+		{ route: '/records', href: resolve('/records'), label: m.nav_records },
+		{
+			route: '/profile',
+			href: resolve('/profile/[[section=profileSection]]', {}),
+			label: m.nav_profile
+		},
+		{ route: '/settings', href: resolve('/settings'), label: m.nav_settings }
+	];
 	const isCurrent = (route: string) =>
 		route === '/' ? page.route.id === route : page.route.id?.startsWith(route);
 
@@ -39,8 +43,8 @@
 	<span class="brand">apply</span>
 	{#if data.settings}
 		<nav aria-label={m.nav_label()}>
-			{#each links as { route, label } (route)}
-				<a href={resolve(route)} aria-current={isCurrent(route) ? 'page' : undefined}>{label()}</a>
+			{#each links as { route, href, label } (route)}
+				<a {href} aria-current={isCurrent(route) ? 'page' : undefined}>{label()}</a>
 			{/each}
 		</nav>
 	{/if}
@@ -51,8 +55,10 @@
 
 <main id="main" tabindex="-1">
 	{#if data.storageFailed}
-		<h1 tabindex="-1">{m.storage_title()}</h1>
-		<Problem code="storage" />
+		<div class="pane stack">
+			<h1 tabindex="-1">{m.storage_title()}</h1>
+			<Problem code="storage" />
+		</div>
 	{:else}
 		{@render children()}
 	{/if}
@@ -69,54 +75,82 @@
 		top: -4rem;
 		z-index: 3;
 		padding: var(--space-2) var(--space-4);
-		background: var(--surface);
+		background: var(--canvas);
 	}
 	.skip:focus {
 		top: var(--space-2);
 	}
+	header,
+	main {
+		max-width: 100rem;
+		margin-inline: auto;
+	}
 	header {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-6);
-		align-items: center;
-		padding: var(--space-3) var(--space-6);
-		background: var(--surface);
-		border-bottom: 1px solid var(--border);
+		gap: 0 var(--space-1);
+		align-items: end;
+		padding: var(--space-4) clamp(0.5rem, 2vw, 1.75rem) 0;
+		color: var(--cover-ink);
 	}
 	.brand {
-		font: 700 var(--step-3) / 1 var(--font-display);
-		text-transform: uppercase;
+		margin: 0 var(--space-5) var(--space-3) var(--space-2);
+		font: 700 1.875rem / 1 var(--font-display);
 	}
 	nav {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-5);
+		gap: 0 var(--space-1);
 	}
 	nav a {
-		padding: var(--space-2) 0;
-		border-bottom: 2px solid transparent;
-		color: var(--text-muted);
+		padding: 0.7rem 1.35rem;
+		background: var(--cover-raised);
+		border-radius: var(--radius-tab) var(--radius-tab) 0 0;
+		color: var(--cover-ink);
+		font-weight: 600;
 		text-decoration: none;
+		white-space: nowrap;
 	}
 	nav a:hover {
-		color: var(--text);
+		text-decoration: underline;
 	}
 	nav a[aria-current] {
-		border-color: var(--text);
+		background: var(--canvas);
 		color: var(--text);
-		font-weight: 600;
+	}
+	header :focus-visible {
+		outline-color: var(--cover-ink);
+		outline-offset: -4px;
+	}
+	nav a[aria-current]:focus-visible {
+		outline-color: var(--focus);
 	}
 	.theme {
-		margin-left: auto;
+		margin: 0 0 var(--space-2) auto;
+		border-color: var(--cover-ink);
+		color: var(--cover-ink);
+	}
+	.theme[aria-pressed='false']:hover {
+		background: var(--cover-raised);
+		border-color: var(--cover-ink);
 	}
 	.theme[aria-pressed='true'] {
-		background: var(--text);
-		color: var(--canvas);
+		background: var(--cover-ink);
+		color: var(--cover);
+	}
+	.theme[aria-pressed='true']:hover {
+		text-decoration: underline;
+	}
+	.theme[aria-pressed='true']:focus-visible {
+		outline-color: var(--cover);
 	}
 	main {
-		max-width: 84rem;
-		margin-inline: auto;
-		padding: var(--space-6);
+		width: calc(100% - 2 * clamp(0.5rem, 2vw, 1.75rem));
+		min-height: calc(100vh - 6rem);
+		margin-bottom: var(--space-5);
+		background: var(--canvas);
+		border-radius: 0 0 6px 6px;
+		overflow: clip;
 	}
 	main:focus {
 		outline: none;
@@ -131,12 +165,28 @@
 	.notification.visible {
 		padding: var(--space-3) var(--space-4);
 		background: var(--text);
+		border-radius: var(--radius);
 		color: var(--canvas);
 	}
+	@media (max-width: 54rem) {
+		.brand {
+			margin-bottom: var(--space-2);
+		}
+		/* The tabs take their own row, so the open one still touches the sheet. */
+		nav {
+			order: 1;
+			width: 100%;
+		}
+	}
 	@media (max-width: 40rem) {
-		header,
-		main {
-			padding-inline: var(--space-4);
+		nav {
+			gap: 0 2px;
+		}
+		nav a {
+			flex: 1 0 auto;
+			padding: var(--space-3) 0.3rem;
+			font-size: 0.8125rem;
+			text-align: center;
 		}
 	}
 </style>

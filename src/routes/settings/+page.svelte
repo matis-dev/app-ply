@@ -33,24 +33,48 @@
 
 <svelte:head><title>{m.nav_settings()} · apply</title></svelte:head>
 
-<div class="stack narrow">
-	<h1 tabindex="-1">{m.nav_settings()}</h1>
-	<form class="stack" onsubmit={save}>
-		<h2>{m.setup_provider()}</h2>
-		<ProviderField bind:settings />
-		<h2>{m.setup_model()}</h2>
-		<ModelFields bind:settings />
-		{#if problem}<Problem code={problem} />{/if}
-		<div class="row"><button class="primary">{m.settings_save()}</button></div>
+<div class="pane stack">
+	<div class="group">
+		<h1 tabindex="-1">{m.nav_settings()}</h1>
+		<p class="lead">{m.settings_intro()}</p>
+	</div>
+	<form onsubmit={save}>
+		<section class="ledger">
+			<div class="group">
+				<h2>{m.setup_provider()}</h2>
+				<p class="hint">{m.settings_provider_text()}</p>
+			</div>
+			<div class="stack"><ProviderField bind:settings /></div>
+		</section>
+		<section class="ledger">
+			<div class="group">
+				<h2>{m.setup_model()}</h2>
+				<p class="hint">{m.settings_model_text()}</p>
+			</div>
+			<div class="stack">
+				<ModelFields bind:settings />
+				{#if problem}<Problem code={problem} />{/if}
+				<div class="row"><button class="primary">{m.settings_save()}</button></div>
+			</div>
+		</section>
 	</form>
-	<section class="stack">
-		<h2>{m.setup_connection()}</h2>
-		<p>{m.setup_connection_text({ name: providers[settings.provider].name })}</p>
-		{#key settings.provider}<Connection provider={settings.provider} />{/key}
+	<section class="ledger">
+		<div class="group">
+			<h2>{m.setup_connection()}</h2>
+			<p class="hint">
+				{m.setup_connection_text({ name: providers[settings.provider].name })}
+			</p>
+		</div>
+		<div class="stack">
+			{#key settings.provider}<Connection provider={settings.provider} />{/key}
+		</div>
 	</section>
-	<section class="stack">
-		<h2>{m.settings_storage()}</h2>
-		<p>{m.storage_text()}</p>
+	<section class="ledger">
+		<div class="group">
+			<h2>{m.settings_storage()}</h2>
+			<p class="hint">{m.storage_text()}</p>
+			<p class="hint">{m.backup_text()}</p>
+		</div>
+		<div class="stack"><BackupSection /></div>
 	</section>
-	<BackupSection />
 </div>

@@ -1,4 +1,5 @@
-import { greyPhoto } from '../tests/samples';
+import type { Page } from '@playwright/test';
+import { facts, greyPhoto } from '../tests/samples';
 import { expect, test } from './fixtures';
 
 const upload = {
@@ -7,14 +8,24 @@ const upload = {
 	buffer: Buffer.from(greyPhoto.split(',')[1], 'base64')
 };
 
+const open = (page: Page, section: string) =>
+	page
+		.getByRole('navigation', { name: 'Profile sections' })
+		.getByRole('link', { name: section })
+		.click();
+const part = (page: Page, name: string) =>
+	page.getByRole('navigation', { name: 'Parts of your CV' }).getByRole('link', { name });
+
 test('fills in the details, keeps a correction, and saves', async ({ page, seed, inspect }) => {
 	await seed();
-	await page.goto('#/profile');
-	await page.getByRole('link', { name: 'Edit CV details and photo' }).click();
+	await page.goto('#/');
+	await page.getByRole('link', { name: 'Profile and CV' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photo and name');
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await inspect('cv-details-empty');
 	await page.getByRole('button', { name: 'Fill in from my profile' }).click();
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Alex Müller');
+	await open(page, 'Experience');
 	await page.getByLabel('Employer').first().fill('Hafen Digital AG');
 	await page.getByRole('button', { name: 'Save CV details' }).click();
 	await expect(page.getByRole('status')).toHaveText('CV details saved.');
@@ -26,7 +37,7 @@ test('fills in the details, keeps a correction, and saves', async ({ page, seed,
 
 test('adds and removes a job with the keyboard', async ({ page, seed }) => {
 	await seed({ cvDetails: true });
-	await page.goto('#/profile/cv');
+	await page.goto('#/profile/jobs');
 	await page.getByRole('button', { name: 'Add job' }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page.getByLabel('Job title').last()).toBeFocused();
@@ -40,7 +51,7 @@ test('adds and removes a job with the keyboard', async ({ page, seed }) => {
 
 test('a failed run keeps the details that are there', async ({ page, seed, answer }) => {
 	await seed({ cvDetails: true });
-	await page.goto('#/profile/cv');
+	await page.goto('#/profile/person');
 	await answer('cvDetails', { ok: false, code: 'timeout' });
 	await page.getByRole('button', { name: 'Fill in again from my profile' }).click();
 	await expect(page.getByText('This took too long and was stopped.')).toBeVisible();
@@ -49,16 +60,18 @@ test('a failed run keeps the details that are there', async ({ page, seed, answe
 
 test('asks before unsaved details are left', async ({ page, seed }) => {
 	await seed({ cvDetails: true });
-	await page.goto('#/profile/cv');
+	await page.goto('#/profile/person');
 	await page.getByLabel('Name', { exact: true }).fill('Someone else');
-	page.once('dialog', (dialog) => dialog.dismiss());
-	await page.getByRole('link', { name: 'Records' }).click();
-	await expect(page).toHaveURL('#/profile/cv');
+	const asked = page.waitForEvent('dialog');
+	const leaving = page.getByRole('link', { name: 'Applications' }).click();
+	await (await asked).dismiss();
+	await leaving;
+	await expect(page).toHaveURL('#/profile/person');
 });
 
 test('adds, refuses, and removes a photo', async ({ page, seed }) => {
 	await seed({ cvDetails: true });
-	await page.goto('#/profile/cv');
+	await page.goto('#/profile/person');
 	const input = page.getByLabel('Photo (PNG, JPEG, or WebP)');
 	await input.setInputFiles({ ...upload, buffer: Buffer.from('not an image') });
 	await expect(page.getByText('This file could not be used as a photo.')).toBeVisible();
@@ -69,6 +82,96 @@ test('adds, refuses, and removes a photo', async ({ page, seed }) => {
 	await page.getByRole('button', { name: 'Remove photo' }).click();
 	await expect(input).toBeFocused();
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Photo' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Photo and name' })).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Your photo' })).toHaveCount(0);
 });
+
+test('a part of the CV opens its section, by mouse and by keyboard', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await seed({ cvDetails: true, photo: true });
+	await page.goto('#/profile');
+	await inspect('profile-person');
+	await part(page, 'Edit experience').click();
+	await expect(page).toHaveURL('#/profile/jobs');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Experience');
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(part(page, 'Edit experience')).toHaveAttribute('aria-current', 'page');
+
+	await part(page, 'Edit languages').focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL('#/profile/skills');
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await inspect('profile-skills');
+});
+
+test('edits in several sections stay, show on the CV, and are saved together', async ({
+	page,
+	seed
+}) => {
+	await seed({ cvDetails: true });
+	await page.goto('#/profile/person');
+	const cv = page.getByRole('region', { name: 'Page preview' });
+	await page.getByLabel('Name', { exact: true }).fill('Alex Neu');
+	await expect(cv).toContainText('Alex Neu');
+	await open(page, 'Contact');
+	await expect(page.getByLabel('Name', { exact: true })).toBeHidden();
+	await page.getByLabel('Phone').fill('+49 30 1111111');
+	await expect(cv).toContainText('+49 30 1111111');
+	const sections = page.getByRole('navigation', { name: 'Profile sections' });
+	for (const name of ['Photo and name', 'Contact'])
+		await expect(sections.getByRole('link', { name })).toContainText('Unsaved changes');
+	await expect(sections.getByRole('link', { name: 'Education' })).not.toContainText('Unsaved');
+
+	await page.getByRole('button', { name: 'Save CV details' }).click();
+	await expect(page.getByRole('status')).toHaveText('CV details saved.');
+	await page.reload();
+	await expect(page.getByLabel('Phone')).toHaveValue('+49 30 1111111');
+	await open(page, 'Photo and name');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Alex Neu');
+});
+
+test('filling in uses the profile text that was saved a moment before', async ({ page, seed }) => {
+	await seed({ cvDetails: true });
+	await page.goto('#/profile/text');
+	await page.getByRole('textbox', { name: 'Profile text' }).fill('[[fake:rate-limited]]');
+	await page.getByRole('button', { name: 'Save profile' }).click();
+	await expect(page.getByRole('status')).toHaveText('Profile saved.');
+	await open(page, 'Experience');
+	await expect(page.getByText('Your profile text has changed')).toBeVisible();
+	await page.getByRole('button', { name: 'Fill in again from my profile' }).click();
+	await expect(page.locator('.problem')).toContainText('usage limit');
+});
+
+for (const width of [1280, 360])
+	test(`every link lies over its part of the CV at ${width} px`, async ({ page, seed }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await seed({ cvDetails: true, photo: true });
+		await page.goto('#/profile/person');
+		await page.evaluate(() => document.fonts.ready);
+		for (const [name, text] of [
+			['Edit photo', undefined],
+			['Edit name and title', facts.name],
+			['Edit about me', facts.summary],
+			['Edit experience', facts.jobs[1].employer],
+			['Edit education', facts.education[0].title],
+			['Edit skills', 'Figma, WCAG'],
+			['Edit languages', facts.languages.en],
+			['Edit contact', facts.contact.email]
+		] as const) {
+			const link = (await part(page, name).boundingBox())!;
+			expect(Math.min(link.width, link.height), name).toBeGreaterThanOrEqual(24);
+			const article = page.getByRole('region', { name: 'Page preview' }).locator('article');
+			const block = (await (
+				text ? article.getByText(text).first() : article.locator('img')
+			).boundingBox())!;
+			const inside =
+				link.x <= block.x + 1 &&
+				link.y <= block.y + 1 &&
+				link.x + link.width >= block.x + block.width - 1 &&
+				link.y + link.height >= block.y + block.height - 1;
+			expect(inside, name).toBe(true);
+		}
+	});

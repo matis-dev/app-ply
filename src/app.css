@@ -1,5 +1,6 @@
 @import './lib/styles/tokens.css';
 
+/* For the letters and CVs only, on screen as in the PDF. */
 @font-face {
 	font-family: 'Roboto Condensed';
 	src: url('./lib/fonts/roboto-condensed-latin.woff2') format('woff2');
@@ -18,8 +19,26 @@
 		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB;
 }
 @font-face {
-	font-family: 'Inter';
-	src: url('./lib/fonts/inter-latin.woff2') format('woff2');
+	font-family: 'Source Serif 4';
+	src: url('./lib/fonts/source-serif-4-latin.woff2') format('woff2');
+	font-weight: 600 700;
+	font-display: swap;
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Source Serif 4';
+	src: url('./lib/fonts/source-serif-4-latin-ext.woff2') format('woff2');
+	font-weight: 600 700;
+	font-display: swap;
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB;
+}
+
+@font-face {
+	font-family: 'IBM Plex Sans';
+	src: url('./lib/fonts/ibm-plex-sans-latin.woff2') format('woff2');
 	font-weight: 400 700;
 	font-display: swap;
 	unicode-range:
@@ -27,8 +46,8 @@
 		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-	font-family: 'Inter';
-	src: url('./lib/fonts/inter-latin-ext.woff2') format('woff2');
+	font-family: 'IBM Plex Sans';
+	src: url('./lib/fonts/ibm-plex-sans-latin-ext.woff2') format('woff2');
 	font-weight: 400 700;
 	font-display: swap;
 	unicode-range:
@@ -40,18 +59,27 @@
 *::after {
 	box-sizing: border-box;
 }
+html {
+	scrollbar-color: var(--border-control) transparent;
+}
 body {
 	margin: 0;
-	background: var(--canvas);
+	background: var(--cover);
 	color: var(--text);
 	font: 400 var(--step-1) / 1.55 var(--font-body);
 	accent-color: var(--action);
+	caret-color: var(--action);
+}
+::selection {
+	background: var(--action);
+	color: var(--action-ink);
 }
 h1,
 h2,
 h3,
 p,
 ul,
+ol,
 dl,
 dd,
 fieldset {
@@ -63,22 +91,22 @@ h1,
 h2,
 h3 {
 	font-family: var(--font-display);
-	font-weight: 700;
-	line-height: 1.15;
-	text-transform: uppercase;
+	font-weight: 600;
+	line-height: 1.2;
 	text-wrap: balance;
+	overflow-wrap: break-word;
 }
 h1 {
-	font-size: var(--step-3);
+	font-size: var(--step-4);
 }
 h2 {
-	font-size: var(--step-2);
+	font-size: var(--step-3);
 }
 h3 {
-	font-size: var(--step-1);
+	font-size: var(--step-2);
 }
 a {
-	color: inherit;
+	color: var(--action);
 	text-underline-offset: 0.2em;
 }
 :focus-visible {
@@ -94,6 +122,9 @@ legend {
 	font-weight: 600;
 	padding: 0;
 }
+legend {
+	margin-bottom: var(--space-2);
+}
 input,
 select,
 textarea,
@@ -108,10 +139,11 @@ input[type='file'],
 select,
 textarea {
 	width: 100%;
+	min-height: 2.75rem;
 	padding: var(--space-2) var(--space-3);
-	background: var(--surface);
+	background: var(--canvas);
 	border: 1px solid var(--border-control);
-	border-radius: 2px;
+	border-radius: var(--radius);
 }
 textarea {
 	resize: vertical;
@@ -119,44 +151,63 @@ textarea {
 button,
 .button {
 	display: inline-block;
-	min-height: 2.5rem;
-	padding: var(--space-2) var(--space-4);
+	min-height: 2.75rem;
+	padding: 0.55rem var(--space-4);
 	background: transparent;
 	border: 1px solid var(--border-control);
-	border-radius: 2px;
+	border-radius: var(--radius);
+	color: var(--text);
 	font-weight: 600;
 	line-height: 1.4;
 	text-decoration: none;
+	white-space: nowrap;
 	cursor: pointer;
 }
 button:hover:not(:disabled),
 .button:hover {
 	border-color: var(--text);
+	background: var(--tint);
 }
-button.primary {
+.primary {
 	background: var(--action);
 	border-color: var(--action);
 	color: var(--action-ink);
 }
-button.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled) {
 	background: var(--action-hover);
 	border-color: var(--action-hover);
 }
 button:disabled {
 	cursor: not-allowed;
-	background: transparent;
+	background: var(--tint);
 	border: 1px dashed var(--border-control);
-	color: var(--text-faint);
+	color: var(--text-muted);
+}
+input[type='file']::file-selector-button {
+	margin-right: var(--space-3);
+	padding: var(--space-1) var(--space-3);
+	background: var(--tint);
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius);
+	color: var(--text);
+	font: 600 var(--step-0) / 1.4 var(--font-body);
+	cursor: pointer;
+}
+summary {
+	min-height: 1.5rem;
+	font-weight: 600;
+	cursor: pointer;
 }
 dialog {
 	max-width: min(30rem, calc(100vw - 2rem));
 	padding: var(--space-6);
-	background: var(--surface);
+	background: var(--canvas);
 	border: 1px solid var(--border-control);
+	border-radius: var(--radius);
 	color: var(--text);
 }
 dialog::backdrop {
-	background: oklch(10% 0.01 270 / 0.6);
+	background: oklch(10% 0.02 5 / 0.6);
 }
 .danger {
 	border-color: var(--danger);
@@ -164,12 +215,17 @@ dialog::backdrop {
 }
 .stack {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-5);
 	align-content: start;
 }
+/* A heading with the lines that belong to it. */
+.group,
 .field {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-2);
+	align-content: start;
 }
 .row {
 	display: flex;
@@ -177,13 +233,88 @@ dialog::backdrop {
 	gap: var(--space-3);
 	align-items: center;
 }
+.lead,
 .hint {
+	max-width: 68ch;
 	color: var(--text-muted);
+	text-wrap: pretty;
+}
+.lead {
+	font-size: 1.0625rem;
+}
+.hint {
 	font-size: var(--step-0);
+}
+.notice {
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius);
+}
+.good {
+	background: var(--success-bg);
+	color: var(--success);
+}
+.careful {
+	background: var(--warning-bg);
+	color: var(--warning);
+}
+.bad {
+	background: var(--danger-bg);
+	color: var(--danger);
+}
+.careful a,
+.bad a {
+	color: inherit;
+}
+/* Choices side by side: links to views of one thing, or radio buttons. */
+.segments {
+	display: flex;
+	justify-self: start;
+	max-width: 100%;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius);
+}
+.segments > * {
+	position: relative;
+	display: grid;
+	place-items: center;
+	min-height: 2.5rem;
+	padding: var(--space-1) var(--space-4);
+	color: var(--text);
+	font-size: var(--step-0);
+	font-weight: 600;
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+.segments > * + * {
+	border-left: 1px solid var(--border-control);
+}
+.segments > :hover {
+	background: var(--tint);
+}
+.segments > [aria-current],
+.segments > :has(:checked) {
+	background: var(--action);
+	color: var(--action-ink);
+}
+.segments input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+.segments > :has(:focus-visible) {
+	z-index: 1;
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+.segments:has(:disabled) > * {
+	cursor: not-allowed;
 }
 .progress {
 	height: 3px;
-	background: linear-gradient(var(--text) 0 0) 0 0 / 30% 100% no-repeat var(--border);
+	background: linear-gradient(var(--action) 0 0) 0 0 / 30% 100% no-repeat var(--border);
 	animation: slide 1.6s ease-in-out infinite alternate;
 }
 @keyframes slide {
@@ -204,16 +335,137 @@ dialog::backdrop {
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
-.narrow {
-	max-width: 44rem;
+[hidden] {
+	display: none !important;
 }
+
+/* The sheet and its panes: list, content, details and actions. */
 .panes {
 	display: grid;
-	gap: var(--space-6);
-	align-items: start;
+	grid-template-columns: minmax(0, 1fr);
+	min-height: inherit;
 }
-@media (min-width: 62rem) {
-	.panes {
-		grid-template-columns: minmax(20rem, 26rem) minmax(0, 52rem);
+.pane {
+	min-width: 0;
+	padding: var(--space-5) var(--space-4);
+}
+.pane + .pane {
+	border-top: 1px solid var(--border);
+}
+.tinted {
+	background: var(--tint);
+}
+.details h1 {
+	font-size: var(--step-3);
+}
+.details h2 {
+	font-size: var(--step-2);
+}
+@media (max-width: 40rem) {
+	h1 {
+		font-size: 1.875rem;
+	}
+}
+@media (min-width: 50rem) {
+	.pane {
+		padding: var(--space-5);
+	}
+	.panes.three {
+		grid-template-columns: 14rem minmax(0, 1fr);
+	}
+	.panes.halves {
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+	}
+	.pane + .pane {
+		border-top: 0;
+		border-left: 1px solid var(--border);
+	}
+	.three > .wide {
+		grid-column: 2 / -1;
+	}
+	.three > .wide:first-child {
+		grid-column: 1 / -1;
+	}
+	.three > .details {
+		grid-column: 1 / -1;
+		border-top: 1px solid var(--border);
+		border-left: 0;
+	}
+}
+@media (min-width: 69rem) {
+	.panes.three {
+		grid-template-columns: 15rem minmax(0, 1fr) minmax(21rem, 0.6fr);
+	}
+	.panes.three.even {
+		grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 1fr);
+	}
+	.three > .details {
+		grid-column: auto;
+		border-top: 0;
+		border-left: 1px solid var(--border);
+	}
+	.halves > .pane {
+		padding: var(--space-6) clamp(1.5rem, 3vw, 2.75rem);
+	}
+}
+
+/* One group of settings: what it is for, and beside it the controls. */
+.ledger {
+	display: grid;
+	gap: var(--space-4) var(--space-7);
+	padding: var(--space-6) 0;
+	border-top: 1px solid var(--border);
+}
+.ledger > :last-child {
+	max-width: 44rem;
+}
+@media (min-width: 50rem) {
+	.ledger {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	}
+}
+
+/* Everything of one kind, as links with the open one marked. */
+.list {
+	padding: var(--space-5) 0;
+}
+.list > :not(ul) {
+	margin-inline: var(--space-4);
+}
+.list ul {
+	max-height: 14rem;
+	overflow-y: auto;
+	list-style: none;
+}
+.list li a {
+	display: grid;
+	min-height: 2.75rem;
+	align-content: center;
+	padding: var(--space-3) var(--space-4);
+	color: var(--text);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+.list li a:hover {
+	background: var(--border);
+}
+.list li a:focus-visible {
+	outline-offset: -3px;
+}
+.list li a[aria-current] {
+	background: var(--canvas);
+	box-shadow:
+		0 1px 0 var(--border),
+		0 -1px 0 var(--border);
+}
+@media (min-width: 50rem) {
+	.list ul {
+		max-height: none;
+	}
+	.list > :not(ul) {
+		margin-inline: var(--space-5);
+	}
+	.list li a {
+		padding-inline: var(--space-5);
 	}
 }

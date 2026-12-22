@@ -1,10 +1,16 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import DocumentPage from '../documents/DocumentPage.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DocumentPageData } from '../schemas';
 
-	type Props = { page: DocumentPageData; onfit: (linesTooMany: number) => void };
-	let { page, onfit }: Props = $props();
+	type Props = {
+		page: DocumentPageData;
+		onfit: (linesTooMany: number) => void;
+		/** Drawn over the page, at its real size. */
+		children?: Snippet;
+	};
+	let { page, onfit, children }: Props = $props();
 
 	/** 210 mm in CSS pixels. The page keeps its real size and is only scaled to fit the column. */
 	const PAGE_WIDTH = (210 / 25.4) * 96;
@@ -35,7 +41,7 @@
 	bind:clientWidth={width}
 	style:height="{(width * 297) / 210}px"
 >
-	<div style:scale={width / PAGE_WIDTH}><DocumentPage {page} /></div>
+	<div style:--scale={width / PAGE_WIDTH}><DocumentPage {page} />{@render children?.()}</div>
 </section>
 
 <style>
@@ -45,7 +51,9 @@
 		box-shadow: 0 1px 6px var(--shadow);
 	}
 	div {
+		position: relative;
 		width: 210mm;
+		scale: var(--scale);
 		transform-origin: 0 0;
 	}
 </style>

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixtures';
 
 test('first visit: connects, picks a model, and lands on the profile', async ({
@@ -16,6 +17,7 @@ test('first visit: connects, picks a model, and lands on the profile', async ({
 	await expect(gemini).not.toBeChecked();
 	await expect(page.getByRole('button', { name: 'Check connection' })).toHaveCount(0);
 	await expect(next).toBeDisabled();
+	await expect(next).toHaveAccessibleDescription('Choose an AI provider first.');
 	await inspect('setup-provider');
 
 	await claude.focus();
@@ -26,6 +28,7 @@ test('first visit: connects, picks a model, and lands on the profile', async ({
 		page.getByText('Check that Claude Code is installed and logged in on this computer.')
 	).toBeVisible();
 	await expect(next).toBeDisabled();
+	await expect(next).toHaveAccessibleDescription('Check the connection first.');
 
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Check connection' })).toBeFocused();
@@ -37,6 +40,7 @@ test('first visit: connects, picks a model, and lands on the profile', async ({
 	await page.keyboard.press('Tab');
 	await expect(next).toBeFocused();
 	await expect(next).toBeEnabled();
+	await expect(next).toHaveAccessibleDescription('');
 	await page.keyboard.press('Enter');
 
 	const step2 = page.getByRole('heading', { name: 'Step 2 of 2: Model and effort' });
@@ -54,7 +58,7 @@ test('first visit: connects, picks a model, and lands on the profile', async ({
 	await inspect('setup-model');
 	await page.getByRole('button', { name: 'Finish setup' }).click();
 
-	await expect(page).toHaveURL('#/profile');
+	await expect(page).toHaveURL('#/profile/text');
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await page.getByRole('link', { name: 'Settings' }).click();
 	await expect(page.getByLabel('Model')).toHaveValue('opus');
@@ -99,7 +103,7 @@ test('first visit with Gemini: a new choice needs its own connection check', asy
 	await expect(page.getByLabel('Model')).toHaveValue('gemini-4-neon');
 	await page.getByLabel('Model').selectOption('Helium (fast)');
 	await page.getByRole('button', { name: 'Finish setup' }).click();
-	await expect(page).toHaveURL('#/profile');
+	await expect(page).toHaveURL('#/profile/text');
 	await page.getByRole('link', { name: 'Settings' }).click();
 	await expect(page.getByRole('radio', { name: 'Gemini (Antigravity)' })).toBeChecked();
 	await expect(page.getByLabel('Model')).toHaveValue('gemini-helium');
@@ -177,6 +181,22 @@ test('settings: a change is saved and the theme choice survives a reload', async
 	await expect(theme).toHaveAttribute('aria-pressed', String(!startsDark));
 	await expect(page.locator('html')).toHaveAttribute('data-theme', startsDark ? 'light' : 'dark');
 	await expect(page.getByLabel('Effort')).toHaveValue('low');
+});
+
+test('the theme button stays readable under the pointer, on and off', async ({ page, seed }) => {
+	await seed();
+	await page.goto('#/settings');
+	const theme = page.getByRole('button', { name: 'Dark theme' });
+	for (const state of ['as it opens', 'switched']) {
+		if (state === 'switched') await theme.click();
+		await theme.hover();
+		const { violations, passes } = await new AxeBuilder({ page })
+			.include('button[aria-pressed]')
+			.withRules(['color-contrast'])
+			.analyze();
+		expect(violations, state).toEqual([]);
+		expect(passes, state).toHaveLength(1);
+	}
 });
 
 test('says so when the browser blocks storage', async ({ page }) => {

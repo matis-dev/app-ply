@@ -3,68 +3,58 @@
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	import { formatDate, formatDay } from '#lib/format.ts';
+	import { documentsReady } from '#lib/next-step.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { ApplicationRecord } from '#lib/schemas.ts';
 
 	let { data, children }: LayoutProps = $props();
+
+	const ready = { letter: m.state_letter, cv: m.state_cv, both: m.state_both };
+	function state(record: ApplicationRecord) {
+		if (record.appliedAt) return m.status_applied({ date: formatDay(record.appliedAt) });
+		const written = documentsReady(record);
+		if (written !== 'none') return ready[written]();
+		return m.state_analysed({ date: formatDate(record.createdAt) });
+	}
 </script>
 
-<div class="stack">
-	<h1 tabindex="-1">{m.nav_records()}</h1>
-	{#if data.unreadable}<p>{m.records_unreadable({ count: data.unreadable })}</p>{/if}
-	{#if data.backupDue}
-		<p>
-			{m.backup_due()}
-			<a href={resolve('/settings')}>{m.backup_due_link()}</a>
-		</p>
-	{/if}
-	{#if data.records.length}
-		<div class="panes">
+<div class="panes three">
+	{#if data.records.length || data.unreadable || data.backupDue}
+		<nav class="pane list tinted stack" aria-labelledby="list-title">
+			<div class="group">
+				<h2 id="list-title">{m.nav_records()}</h2>
+				{#if data.records.length}<p class="hint">{m.records_intro()}</p>{/if}
+			</div>
+			{#if data.unreadable}
+				<p class="notice bad">{m.records_unreadable({ count: data.unreadable })}</p>
+			{/if}
+			{#if data.backupDue}
+				<p class="notice careful">
+					{m.backup_due()}
+					<a href={resolve('/settings')}>{m.backup_due_link()}</a>
+				</p>
+			{/if}
 			<ul>
-				{#each data.records as { id, createdAt, analysis, appliedAt } (id)}
+				{#each data.records as record (record.id)}
 					<li>
 						<a
-							href={resolve('/records/[id]', { id })}
-							aria-current={page.params.id === id ? 'page' : undefined}
+							href={resolve('/records/[id]', { id: record.id })}
+							aria-current={page.params.id === record.id ? 'page' : undefined}
 						>
-							<strong>{analysis.company.name}</strong>
-							<span>{analysis.role.title}</span>
-							<span class="hint">
-								{formatDate(createdAt)} · {appliedAt
-									? m.status_applied({ date: formatDay(appliedAt) })
-									: m.status_considering()}
-							</span>
+							<strong>{record.analysis.company.name}</strong>
+							<span>{record.analysis.role.title}</span>
+							<span class="hint">{state(record)}</span>
 						</a>
 					</li>
 				{/each}
 			</ul>
-			{@render children()}
-		</div>
-	{:else}
-		{@render children()}
+		</nav>
 	{/if}
+	{@render children()}
 </div>
 
 <style>
-	ul {
-		list-style: none;
-		border-top: 1px solid var(--border);
-	}
-	a[href*='records'] {
-		display: grid;
-		padding: var(--space-3) var(--space-4);
-		border-bottom: 1px solid var(--border);
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-	li a:hover {
-		background: var(--surface);
-	}
-	li a[aria-current] {
-		background: var(--surface);
-		box-shadow: inset 4px 0 0 var(--text);
-	}
 	strong {
-		font: 700 var(--step-2) / 1.25 var(--font-display);
-		text-transform: uppercase;
+		font: 600 1.0625rem / 1.3 var(--font-display);
 	}
 </style>

@@ -85,6 +85,7 @@ By: user (kickoff) · revisit if: the documents slice is planned
 Why: the app and the documents it produces should feel like one world. Graphite paper, Roboto Condensed headings, the diagonal paper cut, a stamp-ink blue-violet accent on the primary action only, and an A4 sheet pane as the signature. The full brief is in `.claude/PROJECT-PROFILE.md` §Design.
 Rejected: the same direction with a different accent; fully monochrome; a direction taken from another app's screenshot.
 By: user (design-architect, Establish) · revisit if: a redesign is asked for
+Superseded by 2026-12-22
 
 ### 2026-12-21 — Tests: Vitest, Playwright with visual comparison in both themes, and axe accessibility scans
 Why: a multi-step app with a security-sensitive local server needs logic, flow, layout, and accessibility coverage. E2E runs against a fake AI CLI, so tests never call a real provider.
@@ -157,3 +158,9 @@ By: user (planning-architect) · revisit if: Google retires one of them, or Neon
 Why: a separate connection step held only one sentence and one button, costing a screen without adding a decision, and preselecting Claude Code chose a provider before the owner had picked one.
 Rejected: keeping three steps; starting the connection check automatically on selection (arrow keys select radio buttons as they move, which would trigger checks while navigating).
 By: user (planning-architect) · revisit if: connection setup grows into more than one check button
+
+### 2026-12-22 — The app gets the "Register" look: tabs on top, three panes, bordeaux, and the CV as the way into the profile
+Why: the owner found the app hard to use. CV details and photo were hidden, pages did not explain themselves, and an analysis led nowhere. The owner compared three clickable directions and picked this one. Letters and CVs keep their own design.
+Supersedes: 2026-12-21 — The app's visual direction comes from the owner's own CV and letter
+Rejected: Folder (petrol, everything in a side navigation); Post (yellow, a progress line for each application).
+By: user (design-architect) · revisit if: a redesign is asked for

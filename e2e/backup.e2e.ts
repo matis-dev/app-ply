@@ -43,15 +43,15 @@ test('moves everything to an empty browser', async ({ page, seed, inspect, other
 	});
 	await other.goto('#/settings');
 	await other.getByLabel('Restore from a backup file').setInputFiles(asFile(content));
-	await expect(other.getByText('Records in this browser: 0.')).toBeVisible();
+	await expect(other.getByText('Applications in this browser: 0.')).toBeVisible();
 	await other.getByRole('button', { name: 'Replace with backup' }).click();
-	await expect(other).toHaveURL('#/records');
+	await expect(other).toHaveURL(/#\/records\/[0-9a-f-]{36}$/);
 	await expect(other.getByRole('status')).toHaveText('Backup restored.');
 	await expect(other.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(other.getByRole('link', { name: 'Nordlicht' })).toBeVisible();
 	await other.goto('#/settings');
 	await expect(other.getByLabel('Model')).toHaveValue('sonnet');
-	await other.goto('#/profile/cv');
+	await other.goto('#/profile/person');
 	await expect(other.getByLabel('Name', { exact: true })).toHaveValue('Alex Müller');
 	await expect(other.getByRole('img', { name: 'Your photo' })).toBeVisible();
 });
@@ -64,7 +64,7 @@ test('a backup from the app before the extension is restored completely', async 
 	await seed({ profile: false });
 	await page.goto('#/settings');
 	await page.getByLabel('Restore from a backup file').setInputFiles(asFile(old));
-	await expect(page.getByText('Records in the backup from Dec 21, 2026: 2.')).toBeVisible();
+	await expect(page.getByText('Applications in the backup from Dec 21, 2026: 2.')).toBeVisible();
 	await page.getByRole('button', { name: 'Replace with backup' }).click();
 	await expect(page.getByRole('status')).toHaveText('Backup restored.');
 	await expect(page.getByRole('link', { name: 'Applied Dec 21, 2026' })).toBeVisible();
@@ -90,7 +90,7 @@ test('a backup made with Gemini brings Gemini back', async ({ page, seed, otherP
 	await other.getByRole('button', { name: 'Check connection' }).click();
 	await other.getByRole('button', { name: 'Next' }).click();
 	await other.getByRole('button', { name: 'Finish setup' }).click();
-	await expect(other).toHaveURL('#/profile');
+	await expect(other).toHaveURL('#/profile/text');
 	await other.goto('#/settings');
 	await expect(other.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
 	await other.getByLabel('Restore from a backup file').setInputFiles(asFile(content));

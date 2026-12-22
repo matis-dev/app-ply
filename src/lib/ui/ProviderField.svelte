@@ -30,9 +30,15 @@
 		gap: var(--space-3);
 		align-items: center;
 		padding: var(--space-3) var(--space-4);
-		background: var(--surface);
+		background: var(--canvas);
 		border: 1px solid var(--border-control);
+		border-radius: var(--radius);
+		font-weight: 400;
 		cursor: pointer;
+	}
+	.choice:has(:checked) {
+		border-color: var(--action);
+		font-weight: 600;
 	}
 	.choice input {
 		width: 1.5rem;

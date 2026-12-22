@@ -35,13 +35,13 @@ apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 2
 On the first visit:
 
 1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
-2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile, and correct anything that is wrong. Every analysis uses only what the profile says.
-3. **Analyse a posting:** fetch it from a link or paste its text. The analysis is saved to Records with the date and a copy of the posting.
-4. **Fill in your CV details:** open them from the Profile page. The AI copies your jobs, dates, skills, and contact details from the profile; check every field, because your documents use them exactly as written. Add a photo here if you want one.
-5. **Create documents:** open a record and choose Create documents. Write a cover letter or adapt your CV, in German or English, in your own design or a plain one-column template. Edit the text, or say what should change. Then download the page as PDF, PNG, or JPEG.
-6. **Mark as applied:** set the date on the record.
+2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. Every analysis uses only what this text says.
+3. **Check your CV details:** open Profile and CV, then choose Fill in from my profile. The AI copies your jobs, dates, skills, and contact details from the text. Your CV appears in the middle: click a part of it to change it. Check every field, because your documents use them exactly as written. Add a photo under Photo and name if you want one.
+4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. The analysis opens under Applications and stays there with a copy of the posting.
+5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, in your own design or a plain one-column template. Edit the text, or say what should change. Then download the page as PDF, PNG, or JPEG.
+6. **Mark as applied:** once it is sent, enter the day in the application.
 
-**Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Backup); Records reminds you when there are changes that are more than a week without one. The same file moves your data to another computer. It is not encrypted.
+**Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Your data). Applications reminds you when you have changes that are not in a backup and the last one is more than a week old. The same file moves your data to another computer. It is not encrypted.
 
 The app does not store finished PDFs. It keeps the text and makes the PDF again when you download it.
 
@@ -88,7 +88,7 @@ Before the first browser test, run `pnpm exec playwright install chromium`. The 
 
 ## Status
 
-Pre-release. Setup, profile, analysis, records, cover letters, CVs, and backup work. The AI can be Claude or Gemini. apply does not fill in application forms yet.
+Pre-release. Setup, profile, analysis, applications, cover letters, CVs, and backup work. The AI can be Claude or Gemini. apply does not fill in application forms yet.
 
 ## Project docs
 

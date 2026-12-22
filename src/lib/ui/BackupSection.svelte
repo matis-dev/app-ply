@@ -67,9 +67,7 @@
 	}
 </script>
 
-<section class="stack">
-	<h2>{m.backup_title()}</h2>
-	<p>{m.backup_text()}</p>
+<section class="stack" aria-label={m.backup_title()}>
 	<div class="row"><button type="button" onclick={save}>{m.backup_download()}</button></div>
 	<div class="field">
 		<label for="backup">{m.backup_file()}</label>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { z } from 'zod';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import { post } from '#lib/api.ts';
@@ -10,9 +11,9 @@
 	import { analysisSchema, httpUrl, POSTING_MAX, type ApplicationRecord } from '#lib/schemas.ts';
 	import { findRecordByUrl, saveDraft, saveRecord } from '#lib/storage/db.ts';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
+	import { effortNames, modelNames } from '#lib/ui/model-names.ts';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
-	import Sheet from '#lib/ui/Sheet.svelte';
 
 	let { data }: PageProps = $props();
 	// svelte-ignore state_referenced_locally
@@ -25,8 +26,21 @@
 	let controller = $state<AbortController>();
 	let fetchProblem = $state<ErrorCode>();
 	let problem = $state<ErrorCode>();
-	let result = $state<ApplicationRecord>();
+	/** Only set when it could not be saved. A saved analysis opens as an application. */
+	let unsaved = $state<ApplicationRecord>();
 	let earlier = $state<ApplicationRecord>();
+
+	const missing = $derived.by(() => {
+		if (!data.profile) return m.analyse_no_profile();
+		return text.trim() ? undefined : m.analyse_wait();
+	});
+	const parts = [
+		{ title: m.gets_verdict, text: m.gets_verdict_text },
+		{ title: m.gets_fit, text: m.gets_fit_text },
+		{ title: m.gets_hurdles, text: m.gets_hurdles_text },
+		{ title: m.gets_job, text: m.gets_job_text },
+		{ title: m.gets_language, text: m.gets_language_text }
+	];
 
 	async function keepDraft(running = false) {
 		try {
@@ -59,7 +73,7 @@
 		const run = (controller = new AbortController());
 		problem = undefined;
 		interrupted = false;
-		result = undefined;
+		unsaved = undefined;
 		notify(m.analyse_running());
 		await keepDraft(true);
 		const posting = text;
@@ -86,14 +100,17 @@
 			postingText: posting,
 			analysis: reply.data
 		};
-		result = record;
 		try {
 			await saveRecord(record);
-			await saveDraft({ url: '', text: '', running: false });
-			notify(m.analyse_done());
 		} catch {
+			unsaved = record;
 			problem = 'storage';
+			return;
 		}
+		// The analysis is safe by now. A draft that stays behind is only a leftover.
+		await saveDraft({ url: '', text: '', running: false }).catch(() => undefined);
+		await goto(resolve('/records/[id]', { id: record.id }));
+		notify(m.analyse_done());
 	}
 
 	onDestroy(() => {
@@ -105,18 +122,23 @@
 
 <svelte:head><title>{m.nav_analyse()} · apply</title></svelte:head>
 
-<div class="stack">
-	<h1 tabindex="-1">{m.nav_analyse()}</h1>
-	<div class="panes">
-		<form class="stack" onsubmit={analyse}>
-			{#if !data.profile}
-				<p>
-					{m.analyse_no_profile()}
-					<a href={resolve('/profile')}>{m.analyse_no_profile_link()}</a>
-				</p>
-			{/if}
-			<div class="field">
-				<label for="url">{m.analyse_url()}</label>
+<div class="panes halves">
+	<form class="pane stack" onsubmit={analyse}>
+		<div class="group">
+			<h1 tabindex="-1">{m.analyse_title()}</h1>
+			<p class="lead">{m.analyse_intro()}</p>
+		</div>
+		{#if !data.profile}
+			<p class="notice careful">
+				{m.analyse_no_profile()}
+				<a href={resolve('/profile/[[section=profileSection]]', { section: 'text' })}>
+					{m.analyse_no_profile_link()}
+				</a>
+			</p>
+		{/if}
+		<div class="field">
+			<label for="url">{m.analyse_url()}</label>
+			<div class="link">
 				<input
 					id="url"
 					type="url"
@@ -125,71 +147,118 @@
 					oninput={() => keepDraft()}
 					onchange={lookForEarlier}
 				/>
-				<div class="row">
-					<button type="button" onclick={fetchPosting} disabled={!url || fetching || !!controller}>
-						{fetching ? m.analyse_fetching() : m.analyse_fetch()}
-					</button>
-				</div>
-			</div>
-			{#if fetchProblem}<Problem code={fetchProblem} />{/if}
-			{#if earlier && earlier.id !== result?.id}
-				<p class="earlier">
-					{m.analyse_earlier({ date: formatDate(earlier.createdAt) })}
-					<a href={resolve('/records/[id]', { id: earlier.id })}>{m.analyse_earlier_link()}</a>
-				</p>
-			{/if}
-			<div class="field">
-				<label for="text">{m.analyse_text()}</label>
-				<textarea
-					id="text"
-					rows="18"
-					maxlength={POSTING_MAX}
-					bind:value={text}
-					oninput={() => keepDraft()}
-					readonly={!!controller}
-					aria-describedby="text-hint"></textarea>
-				<p class="hint" id="text-hint">{m.analyse_text_hint()}</p>
-			</div>
-			<div class="row">
-				<button
-					class="primary"
-					disabled={!data.profile || !text.trim() || fetching || !!controller}
-				>
-					{interrupted ? m.run_again() : m.analyse_run()}
+				<button type="button" onclick={fetchPosting} disabled={!url || fetching || !!controller}>
+					{fetching ? m.analyse_fetching() : m.analyse_fetch()}
 				</button>
-				{#if controller}
-					<button type="button" onclick={() => controller?.abort()}>{m.cancel()}</button>
-				{/if}
 			</div>
-		</form>
-
-		<div class="stack">
-			{#if problem}
-				<Problem code={problem}>
-					{#if problem !== 'storage'}
-						<button type="button" onclick={() => analyse()}>{m.run_again()}</button>
-					{/if}
-				</Problem>
-			{/if}
-			{#if result}
-				<AnalysisSheet record={result} />
-			{:else if controller}
-				<Sheet title={m.analyse_running()} busy>
-					<div class="progress"></div>
-					<p>{m.analyse_running_hint()}</p>
-				</Sheet>
-			{:else if !problem}
-				<Sheet title={interrupted ? m.analyse_interrupted() : m.analyse_empty()}>
-					<p>{interrupted ? m.analyse_interrupted_hint() : m.analyse_empty_hint()}</p>
-				</Sheet>
-			{/if}
 		</div>
+		{#if fetchProblem}<Problem code={fetchProblem} />{/if}
+		{#if earlier}
+			<p class="notice careful">
+				{m.analyse_earlier({ date: formatDate(earlier.createdAt) })}
+				<a href={resolve('/records/[id]', { id: earlier.id })}>{m.analyse_earlier_link()}</a>
+			</p>
+		{/if}
+		<div class="field">
+			<label for="text">{m.analyse_text()}</label>
+			<textarea
+				id="text"
+				rows="14"
+				maxlength={POSTING_MAX}
+				bind:value={text}
+				oninput={() => keepDraft()}
+				readonly={!!controller}
+				aria-describedby="text-hint"></textarea>
+			<p class="hint" id="text-hint">{m.analyse_text_hint()}</p>
+		</div>
+		<div class="row">
+			<button
+				class="primary"
+				disabled={!!missing || fetching || !!controller}
+				aria-describedby={missing && 'run-hint'}
+			>
+				{interrupted ? m.run_again() : m.analyse_run()}
+			</button>
+			{#if controller}
+				<button type="button" onclick={() => controller?.abort()}>{m.cancel()}</button>
+			{/if}
+			{#if missing}<p class="hint" id="run-hint">{missing}</p>{/if}
+		</div>
+		{#if problem}
+			<Problem code={problem}>
+				{#if problem !== 'storage'}
+					<button type="button" onclick={() => analyse()}>{m.run_again()}</button>
+				{/if}
+			</Problem>
+		{/if}
+	</form>
+
+	<div class="pane tinted stack">
+		{#if unsaved}
+			<p class="notice bad">{m.analyse_unsaved()}</p>
+			<div class="group">
+				<h2>{unsaved.analysis.company.name}</h2>
+				<p class="lead">{unsaved.analysis.role.title}</p>
+			</div>
+			<AnalysisSheet record={unsaved} />
+		{:else if controller || interrupted}
+			<article class="stack" aria-labelledby="run-title" aria-busy={!!controller}>
+				<h2 id="run-title">{controller ? m.analyse_running() : m.analyse_interrupted()}</h2>
+				{#if controller}<div class="progress"></div>{/if}
+				<p>{controller ? m.analyse_running_hint() : m.analyse_interrupted_hint()}</p>
+			</article>
+		{:else}
+			<h2>{m.gets_title()}</h2>
+			<ul>
+				{#each parts as { title, text: explanation } (title)}
+					<li>
+						<strong>{title()}</strong>
+						<p class="hint">{explanation()}</p>
+					</li>
+				{/each}
+			</ul>
+			{#if data.profile && data.settings}
+				<div class="group">
+					<h3>{m.uses_title()}</h3>
+					<p>
+						{m.uses_text({
+							date: formatDate(data.profile.updatedAt),
+							model: modelNames[data.settings.model](),
+							effort: effortNames[data.settings.effort]()
+						})}
+					</p>
+					<p class="row">
+						<a href={resolve('/profile/[[section=profileSection]]', { section: 'text' })}>
+							{m.uses_profile()}
+						</a>
+						<a href={resolve('/settings')}>{m.uses_model()}</a>
+					</p>
+				</div>
+			{/if}
+		{/if}
 	</div>
 </div>
 
 <style>
-	.earlier {
-		padding: var(--space-3) var(--space-4);
-		border: 1px solid var(--warning);
+	.link {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.link input {
+		flex: 1 1 14rem;
+		width: auto;
+		min-width: 0;
+	}
+	ul {
+		list-style: none;
+		border-bottom: 1px solid var(--border);
+	}
+	li {
+		padding: var(--space-3) 0;
+		border-top: 1px solid var(--border);
+	}
+	strong {
+		font: 600 1.1875rem / 1.3 var(--font-display);
 	}
 </style>
