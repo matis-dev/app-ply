@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { providers } from './providers';
+import { providerIds, providers, type ProviderId } from './providers';
 
 export const POSTING_MAX = 60_000;
 export const PROFILE_MAX = 40_000;
@@ -13,12 +13,27 @@ const long = z.string().max(3000);
 /** http(s) only: the value ends up in a link, so `javascript:` must never pass. */
 export const httpUrl = z.url({ protocol: /^https?$/ }).max(4000);
 
-export const settingsSchema = z.strictObject({
-	provider: z.literal('claude'),
-	model: z.enum(providers.claude.models),
-	effort: z.enum(providers.claude.efforts)
-});
+/** One shape per provider, so a model never ends up with the wrong tool. */
+export const settingsSchema = z.discriminatedUnion('provider', [
+	z.strictObject({
+		provider: z.literal('claude'),
+		model: z.enum(providers.claude.models),
+		effort: z.enum(providers.claude.efforts)
+	}),
+	z.strictObject({
+		provider: z.literal('gemini'),
+		model: z.enum(providers.gemini.models),
+		effort: z.enum(providers.gemini.efforts)
+	})
+]);
 export type Settings = z.infer<typeof settingsSchema>;
+
+export const defaultSettings = (provider: ProviderId): Settings =>
+	settingsSchema.parse({
+		provider,
+		model: providers[provider].defaultModel,
+		effort: providers[provider].defaultEffort
+	});
 
 export const profileSchema = z.strictObject({
 	markdown: z.string().trim().min(1).max(PROFILE_MAX),
@@ -184,7 +199,7 @@ export const analyseRequest = z.strictObject({
 });
 
 export const fetchRequest = z.strictObject({ url: z.string().max(4000) });
-export const checkRequest = z.strictObject({ provider: settingsSchema.shape.provider });
+export const checkRequest = z.strictObject({ provider: z.enum(providerIds) });
 
 const profileText = analyseRequest.shape.profile;
 export const cvDetailsRequest = z.strictObject({ settings: settingsSchema, profile: profileText });

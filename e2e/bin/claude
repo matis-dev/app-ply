@@ -4,6 +4,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { answerFor, modeOf } from './reply.ts';
 
 const args = process.argv.slice(2);
 const log = process.env.FAKE_CLI_LOG;
@@ -24,26 +25,14 @@ if (log) {
 		JSON.stringify({ calls, args, input, cwd: process.cwd(), pid: process.pid, key })
 	);
 }
-const mode = /\[\[fake:([\w-]+)\]\]/.exec(input)?.[1];
+const mode = modeOf(input);
 const reply = (event) => {
 	process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', ...event }));
 	process.exitCode = event.is_error ? 1 : 0;
 };
 const failed = (status, result) => reply({ is_error: true, api_error_status: status, result });
 
-const samples = JSON.parse(readFileSync(new URL('./replies.json', import.meta.url), 'utf8'));
-const schema = args[args.indexOf('--json-schema') + 1];
-// Each task is recognised by a field only its schema has. A revision gets its own answer.
-const revised = /<request-/.test(input);
-const answer = schema.includes('verdict')
-	? samples.analysis
-	: schema.includes('greeting')
-		? samples[revised ? 'letterRevised' : 'letter']
-		: schema.includes('employer')
-			? samples.cvDetails
-			: schema.includes('bullets')
-				? samples[revised ? 'cvRevised' : 'cv']
-				: samples.profile;
+const answer = answerFor(args[args.indexOf('--json-schema') + 1], input);
 
 if (mode === 'hang') {
 	const id = /\[\[pid:([\w-]+)\]\]/.exec(input)?.[1];

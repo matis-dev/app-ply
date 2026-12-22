@@ -100,7 +100,7 @@ test.describe('without the helper', () => {
 		browserWithTool
 	}) => {
 		await page.goto('#/setup');
-		await page.getByRole('button', { name: 'Next' }).click();
+		await page.getByRole('radio', { name: 'Claude Code' }).check();
 		await page.getByRole('button', { name: 'Check connection' }).click();
 		const problem = page.locator('.problem');
 		await expect(problem).toContainText('pnpm helper:install');

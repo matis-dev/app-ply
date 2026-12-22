@@ -75,9 +75,9 @@ describe('serve', () => {
 		expect(parts).toBeGreaterThan(2);
 		expect(reply).toEqual({ ok: true, data: long });
 	});
-	it('names a page or a helper of another version', async () => {
+	it.each([1, PROTOCOL + 1])('names a page or a helper of version %i', async (version) => {
 		const run = done('fine');
-		const { reply } = await talk([request({}, { version: PROTOCOL + 1 })], run);
+		const { reply } = await talk([request({}, { version })], run);
 		expect(reply).toEqual({ ok: false, code: 'helper-outdated' });
 		expect(run).not.toHaveBeenCalled();
 	});

@@ -29,6 +29,23 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 	await expect(page.getByLabel(text)).toBeEmpty();
 });
 
+test('analyses with Gemini when it is the saved provider', async ({ page, seed }) => {
+	await seed({ settings: 'gemini' });
+	await page.goto('#/');
+	const analyse = page.getByRole('button', { name: 'Analyse', exact: true });
+	// Only the stand-in for Gemini knows this marker, so the failure shows which tool ran.
+	await page.getByLabel(text).fill('[[fake:garbage]]');
+	await analyse.click();
+	await expect(page.locator('.problem')).toContainText('The AI tool stopped with an error');
+	await page.getByLabel(text).fill('Senior Frontend Engineer (m/w/d) in Berlin.');
+	await page
+		.getByRole('button', { name: /^(Analyse|Run again|Try again)$/ })
+		.first()
+		.click();
+	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('Analysis saved to Records.');
+});
+
 test('fetches a posting from its link; an unreadable link leads to pasting', async ({
 	page,
 	seed,

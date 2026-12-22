@@ -3,11 +3,11 @@ import type {
 	ApplicationRecord,
 	CvFacts,
 	CvReply,
-	LetterText,
-	Settings
+	LetterText
 } from '../src/lib/schemas.ts';
 
-export const settings: Settings = { provider: 'claude', model: 'sonnet', effort: 'medium' };
+export const settings = { provider: 'claude', model: 'sonnet', effort: 'medium' } as const;
+export const gemini = { provider: 'gemini', model: 'gemini-4-neon', effort: 'medium' } as const;
 
 export const analysis: Analysis = {
 	company: {

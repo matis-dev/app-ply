@@ -15,7 +15,7 @@ import { install } from '../src/helper/install';
 import type { ApplicationRecord } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
-import { facts, greyPhoto, record, settings } from '../tests/samples';
+import { facts, gemini, greyPhoto, record, settings } from '../tests/samples';
 import { DIST } from './build';
 
 /** The tool's address. A page is named by what follows, such as `#/records`. */
@@ -23,7 +23,7 @@ export const APP = `chrome-extension://${EXTENSION_ID}/index.html`;
 
 type Browser = {
 	context: BrowserContext;
-	/** The stand-in `claude` and browser come first on the helper's path: no test reaches a real AI. */
+	/** The stand-in AI tools and browser come first on the helper's path: no test reaches a real AI. */
 	installHelper: () => void;
 	close: () => Promise<void>;
 };
@@ -69,10 +69,30 @@ function alwaysLoad(page: Page) {
 }
 
 /** Lets one task fail or succeed in a way that the stand-in tools cannot play. */
-async function answer(page: Page, task: TaskName, result: Result<unknown>) {
+async function answer(page: Page, task: TaskName, result: Result<unknown>, { hold = false } = {}) {
 	const part = Buffer.from(JSON.stringify(result)).toString('base64');
-	const replace = ({ task, part }: { task: string; part: string }) => {
+	const key = `__release_${crypto.randomUUID()}`;
+	const replace = ({
+		task,
+		part,
+		hold,
+		key
+	}: {
+		task: string;
+		part: string;
+		hold: boolean;
+		key: string;
+	}) => {
 		const connect = chrome.runtime.connectNative.bind(chrome.runtime);
+		const pending: (() => void)[] = [];
+		let released = !hold;
+		if (hold) {
+			(globalThis as Record<string, unknown>)[key] = () => {
+				released = true;
+				chrome.runtime.connectNative = connect;
+				pending.splice(0).forEach((send) => send());
+			};
+		}
 		chrome.runtime.connectNative = (name) => {
 			const port = connect(name);
 			const listeners: ((message: unknown) => void)[] = [];
@@ -84,18 +104,28 @@ async function answer(page: Page, task: TaskName, result: Result<unknown>) {
 				},
 				onDisconnect: port.onDisconnect,
 				disconnect: () => port.disconnect(),
-				postMessage: (message: { task: string }) =>
-					message.task === task
-						? listeners.forEach((listener) => listener({ part, last: true }))
-						: post(message)
+				postMessage: (message: { task: string }) => {
+					if (message.task !== task) return post(message);
+					const send = () => listeners.forEach((listener) => listener({ part, last: true }));
+					if (released) send();
+					else pending.push(send);
+				}
 			} as unknown as chrome.runtime.Port;
 		};
 	};
-	await page.evaluate(replace, { task, part });
+	await page.evaluate(replace, { task, part, hold, key });
+	return async () => {
+		await page.evaluate(async (k) => {
+			const store = globalThis as Record<string, unknown>;
+			if (typeof store[k] === 'function') (store[k] as () => void)();
+			delete store[k];
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}, key);
+	};
 }
 
 type Seed = {
-	settings?: boolean;
+	settings?: boolean | 'gemini';
 	profile?: boolean;
 	cvDetails?: boolean;
 	photo?: boolean;
@@ -128,7 +158,7 @@ async function seed(
 			db.close();
 		},
 		{
-			settings: ready && settings,
+			settings: ready && (ready === 'gemini' ? gemini : settings),
 			profile: profile && {
 				markdown: '## Skills\nTypeScript, React',
 				updatedAt: '2026-12-01T10:00:00.000Z'
@@ -161,7 +191,11 @@ type Fixtures = {
 	browserWithTool: Browser;
 	seed: (state?: Seed) => Promise<void>;
 	inspect: (name: string) => Promise<void>;
-	answer: (task: TaskName, result: Result<unknown>) => Promise<void>;
+	answer: (
+		task: TaskName,
+		result: Result<unknown>,
+		options?: { hold?: boolean }
+	) => Promise<() => Promise<void>>;
 	/** A second, empty browser. */
 	otherPage: Page;
 };
@@ -182,6 +216,7 @@ export const test = base.extend<Fixtures>({
 	},
 	seed: async ({ page }, use) => use((state = {}) => seed(page, state)),
 	inspect: async ({ page }, use) => use((name) => inspect(page, name)),
-	answer: async ({ page }, use) => use((task, result) => answer(page, task, result))
+	answer: async ({ page }, use) =>
+		use((task, result, options) => answer(page, task, result, options))
 });
 export { expect, record };

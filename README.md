@@ -9,13 +9,16 @@ One person running it on their own machine. It is not a hosted service: there ar
 ## How it works
 
 - **Extension:** apply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
-- **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs Claude Code, which you are already logged into, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
+- **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
 
-Gemini CLI support is planned.
+Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini.
 
 ## Getting started
 
-apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and [Claude Code](https://code.claude.com/docs) installed and logged in (`claude auth login`).
+apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and at least one of these AI tools, installed and logged in:
+
+- [Claude Code](https://code.claude.com/docs): log in with `claude auth login`
+- [Antigravity CLI](https://antigravity.google/docs/cli/reference/) for Gemini: log in with `agy login`
 
 1. Build apply and tell Chrome where its helper is:
 
@@ -31,7 +34,7 @@ apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 2
 
 On the first visit:
 
-1. **Set up:** check the connection to Claude Code, then choose a model and effort level.
+1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
 2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile, and correct anything that is wrong. Every analysis uses only what the profile says.
 3. **Analyse a posting:** fetch it from a link or paste its text. The analysis is saved to Records with the date and a copy of the posting.
 4. **Fill in your CV details:** open them from the Profile page. The AI copies your jobs, dates, skills, and contact details from the profile; check every field, because your documents use them exactly as written. Add a photo here if you want one.
@@ -51,7 +54,7 @@ pnpm helper:install
 
 Then press the reload button of apply on `chrome://extensions`, and reopen any apply tab. Do this right after building: an open tab can miss files that the build has replaced. Your data stays.
 
-Run `pnpm helper:install` again after updating Node.js or moving this folder. It stores where Node.js and Claude Code are.
+Run `pnpm helper:install` again after updating Node.js or moving this folder. It stores where Node.js and the AI tools are.
 
 ### Move from the version before the extension
 
@@ -85,12 +88,13 @@ Before the first browser test, run `pnpm exec playwright install chromium`. The 
 
 ## Status
 
-Pre-release. Setup, profile, analysis, records, cover letters, CVs, and backup work. There is no Gemini CLI support yet, and apply does not fill in application forms yet.
+Pre-release. Setup, profile, analysis, records, cover letters, CVs, and backup work. The AI can be Claude or Gemini. apply does not fill in application forms yet.
 
 ## Project docs
 
 - [CHANGELOG.md](CHANGELOG.md): what changed, and when.
 - [DECISIONS.md](DECISIONS.md): why the project is built this way, including what was rejected.
-- [docs/spikes/cli-bridge.md](docs/spikes/cli-bridge.md): how the app runs Claude Code safely, and what was tested.
+- [docs/security.md](docs/security.md): how apply handles postings with hidden instructions, and how that is checked.
+- [docs/spikes/cli-bridge.md](docs/spikes/cli-bridge.md): how the app runs Claude Code and the Antigravity CLI safely, and what was tested.
 - [docs/spikes/pdf.md](docs/spikes/pdf.md): how the app prints PDFs safely, and what was tested.
 - [docs/spikes/extension.md](docs/spikes/extension.md): how the extension and its helper work together, and what was tested.

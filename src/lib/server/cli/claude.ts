@@ -1,13 +1,17 @@
 import { z } from 'zod';
 import { fail, type Result } from '../../errors';
-import type { Settings } from '../../schemas';
-import { runCli, type CliOutput } from './run-cli';
+import type { SettingsOf, Task } from './ai';
+import { parseJson, runCli, type CliOutput } from './run-cli';
 
 const RUN_TIMEOUT_MS = 5 * 60_000;
 const CHECK_TIMEOUT_MS = 20_000;
 
 /** Why each flag is here: docs/spikes/cli-bridge.md. `--tools ""` is what makes postings safe. */
-export function claudeArgs(settings: Settings, system: string, schema: z.ZodType): string[] {
+export function claudeArgs(
+	settings: SettingsOf<'claude'>,
+	system: string,
+	schema: z.ZodType
+): string[] {
 	const jsonSchema: Record<string, unknown> = { ...z.toJSONSchema(schema) };
 	delete jsonSchema.$schema; // The CLI rejects this key.
 	return [
@@ -41,14 +45,6 @@ const resultEvent = z.object({
 	structured_output: z.unknown().optional()
 });
 
-function parseJson(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-}
-
 /** `subtype` says "success" even on failed runs, so only `is_error` counts. */
 export function parseClaudeOutput<T>({ stdout }: CliOutput, schema: z.ZodType<T>): Result<T> {
 	const event = [parseJson(stdout)]
@@ -67,31 +63,19 @@ export function parseClaudeOutput<T>({ stdout }: CliOutput, schema: z.ZodType<T>
 	return output.success ? { ok: true, data: output.data } : fail('invalid-output');
 }
 
-export type Task<T> = {
-	settings: Settings;
-	system: string;
-	prompt: string;
-	schema: z.ZodType<T>;
-	signal: AbortSignal;
-};
-
-/** One run, plus a single retry when the answer does not match the schema. */
-export async function generate<T>(task: Task<T>, bin = 'claude'): Promise<Result<T>> {
-	const once = async () => {
-		const run = await runCli(bin, claudeArgs(task.settings, task.system, task.schema), {
-			input: task.prompt,
-			signal: task.signal,
-			timeoutMs: RUN_TIMEOUT_MS
-		});
-		return run.ok ? parseClaudeOutput(run.data, task.schema) : run;
-	};
-	const first = await once();
-	return !first.ok && first.code === 'invalid-output' ? once() : first;
+export async function run<T>(task: Task<T, SettingsOf<'claude'>>): Promise<Result<T>> {
+	const { settings, system, prompt, schema, signal } = task;
+	const reply = await runCli('claude', claudeArgs(settings, system, schema), {
+		input: prompt,
+		signal,
+		timeoutMs: RUN_TIMEOUT_MS
+	});
+	return reply.ok ? parseClaudeOutput(reply.data, schema) : reply;
 }
 
 /** Reads only `loggedIn`: the rest of the reply holds the account's email and organisation. */
-export async function checkLogin(signal: AbortSignal, bin = 'claude'): Promise<Result<true>> {
-	const run = await runCli(bin, ['auth', 'status', '--json'], {
+export async function checkLogin(signal: AbortSignal): Promise<Result<true>> {
+	const run = await runCli('claude', ['auth', 'status', '--json'], {
 		signal,
 		timeoutMs: CHECK_TIMEOUT_MS
 	});

@@ -1,8 +1,8 @@
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analysis, cvAnswer, facts, letterText, settings } from '../../../tests/samples.ts';
+import { analysis, cvAnswer, facts, gemini, letterText, settings } from '../../../tests/samples.ts';
 import { POSTING_MAX } from '../schemas';
-import * as claude from './cli/claude';
+import * as ai from './cli/ai';
 import { runTask } from './tasks';
 
 const { signal } = new AbortController();
@@ -28,9 +28,18 @@ describe('tasks', () => {
 		const reply = await call('profile', { settings, sourceText: 'Ada, React' });
 		expect(reply).toMatchObject({ ok: true });
 	});
-	it('confirms the connection without passing on account details', async () => {
-		const reply = await call('check', { provider: 'claude' });
-		expect(reply).toEqual({ ok: true, data: true });
+	it.each(['claude', 'gemini'])(
+		'confirms the connection to %s without passing on account details',
+		async (provider) => {
+			expect(await call('check', { provider })).toEqual({ ok: true, data: true });
+		}
+	);
+	it('starts the tool that the settings name', async () => {
+		const generate = (chosen: object, marker: string) =>
+			call('analyse', { ...posting(`[[fake:${marker}]]`), settings: chosen });
+		// Each marker is known to one of the two stand-ins only.
+		expect(await generate(gemini, 'garbage')).toEqual({ ok: false, code: 'failed' });
+		expect(await generate(settings, 'garbage')).toEqual({ ok: true, data: analysis });
 	});
 	it('refuses a link into the private network', async () => {
 		const reply = await call('posting', { url: 'http://127.0.0.1/' });
@@ -47,13 +56,17 @@ describe('tasks', () => {
 		['a missing body', undefined],
 		['an empty posting', posting('  ')],
 		['an oversized posting', posting('x'.repeat(POSTING_MAX + 1))],
+		[
+			'a model of the other provider',
+			{ ...posting('A job'), settings: { ...gemini, model: 'opus' } }
+		],
 		['an unknown model', { ...posting('A job'), settings: { ...settings, model: '--help' } }]
 	])('refuses %s', async (_name, body) => {
 		const reply = await call('analyse', body);
 		expect(reply).toEqual({ ok: false, code: 'invalid-request' });
 	});
 	it('hides the details of an unexpected error', async () => {
-		vi.spyOn(claude, 'checkLogin').mockRejectedValue(new Error('secret detail'));
+		vi.spyOn(ai, 'checkLogin').mockRejectedValue(new Error('secret detail'));
 		expect(await call('check', { provider: 'claude' })).toEqual({ ok: false, code: 'failed' });
 		expect(vi.mocked(console.error).mock.calls.flat().join()).not.toContain('secret');
 	});

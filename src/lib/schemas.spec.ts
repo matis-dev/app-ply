@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analysis, photo, record, settings } from '../../tests/samples.ts';
+import { analysis, gemini, photo, record, settings } from '../../tests/samples.ts';
 import {
 	analysisSchema,
+	defaultSettings,
 	httpUrl,
 	photoSchema,
 	POSTING_MAX,
@@ -22,6 +23,19 @@ describe('schemas', () => {
 	});
 	it('rejects a model name that is really a command-line flag', () => {
 		expect(settingsSchema.safeParse({ ...settings, model: '--tools=default' }).success).toBe(false);
+	});
+	it('keeps the models and efforts of the providers apart', () => {
+		const accepts = (value: object) => settingsSchema.safeParse(value).success;
+		expect([settings, gemini].map(accepts)).toEqual([true, true]);
+		expect(accepts({ ...gemini, model: 'opus' })).toBe(false);
+		expect(accepts({ ...settings, model: 'gemini-4-neon' })).toBe(false);
+		expect(accepts({ ...gemini, effort: 'max' })).toBe(false);
+		expect(accepts({ ...gemini, provider: 'other' })).toBe(false);
+		expect(accepts({ ...gemini, extra: 1 })).toBe(false);
+	});
+	it('starts each provider with its own defaults', () => {
+		expect(defaultSettings('claude')).toEqual(settings);
+		expect(defaultSettings('gemini')).toEqual(gemini);
 	});
 	it.each(['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'jobs.example'])(
 		'rejects %s as a record link',

@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// A stand-in for the Antigravity CLI. The prompt picks the behaviour with a [[fake:...]] marker,
+// and the reply shapes are the ones recorded in docs/spikes/cli-bridge.md.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { answerFor, modeOf } from './reply.ts';
+
+const args = process.argv.slice(2);
+if (args[0] === 'login') {
+	console.log('Signed in as x@y.example (Google OAuth).');
+	process.exit(Number(process.env.FAKE_CLI_LOGIN_EXIT ?? 0));
+}
+
+const input = readFileSync(0, 'utf8');
+// Like the real tool, it keeps a copy of every conversation in the home folder.
+const kept = join(homedir(), '.gemini/antigravity-cli/conversations');
+mkdirSync(kept, { recursive: true });
+writeFileSync(join(kept, 'copy.db'), input);
+
+const log = process.env.FAKE_CLI_LOG;
+if (log) {
+	const calls = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')).calls + 1 : 1;
+	const agent = readFileSync('.agents/agents/apply.md', 'utf8');
+	const env = Object.keys(process.env);
+	const [cwd, home, pid] = [process.cwd(), homedir(), process.pid];
+	writeFileSync(log, JSON.stringify({ calls, args, input, agent, cwd, home, env, pid }));
+}
+const reply = (event) => {
+	process.stdout.write(JSON.stringify({ conversation_id: 'fake', response: '', ...event }));
+	process.exitCode = event.status === 'SUCCESS' ? 0 : 1;
+};
+const failed = (error) => reply({ status: 'ERROR', error });
+const mode = modeOf(input);
+
+if (mode === 'hang') setInterval(() => {}, 1000);
+else if (mode === 'rate-limited') failed('Quota exceeded for this model');
+else if (mode === 'no-model') failed('invalid model selection (--model "x" --effort "")');
+else if (mode === 'api-error') failed('Server error');
+else if (mode === 'no-reason') reply({ status: 'ERROR' });
+else if (mode === 'garbage') process.stdout.write('Welcome!');
+else if (mode === 'no-answer') reply({ status: 'SUCCESS' });
+else if (mode === 'bad-shape') reply({ status: 'SUCCESS', structured_output: { nope: true } });
+else
+	reply({
+		status: 'SUCCESS',
+		structured_output: answerFor(args[args.indexOf('--json-schema') + 1], input)
+	});

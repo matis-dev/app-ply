@@ -7,7 +7,7 @@
 ## Identity
 
 - **Project:** `apply`: a personal, local-first job-application assistant (posting analysis, application record; later tailored cover letters and CVs, and form filling).
-- **Stack:** TypeScript · Chrome extension, pages built with SvelteKit (hash addresses, no server) · data in the extension's IndexedDB · a local helper that Chrome starts per task (native messaging) runs the Claude Code CLI (Gemini CLI planned), fetches links, and prints PDFs with the installed Chrome
+- **Stack:** TypeScript · Chrome extension, pages built with SvelteKit (hash addresses, no server) · data in the extension's IndexedDB · a local helper that Chrome starts per task (native messaging) runs the chosen AI tool (Claude Code, or the Antigravity CLI for Gemini), fetches links, and prints PDFs with the installed Chrome
 - **Package manager:** pnpm
 - **Repo shape:** single package
 
@@ -73,7 +73,7 @@
 
 - **Auth model:** none: a single local user, no accounts. The provider CLIs keep their own logins.
 - **Untrusted input enters at:** job posting text and fetched job pages (passed to the AI CLI as prompt content: prompt-injection risk); requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
-- **Secrets come from:** none held by the app; the Claude Code CLI stores its own credentials
+- **Secrets come from:** none held by the app; the AI tools store their own credentials
 - **Standard tracked:** pending: security-architect
 - **Accepted risks:** none yet
 
@@ -92,6 +92,7 @@
 | Changelog | `CHANGELOG.md` | every session (Rolling History) |
 | Decisions | `DECISIONS.md` | a user decision in a question round, appended in the file's header format |
 | README | `README.md` | setup/scripts/feature-list changes |
+| Security | `docs/security.md` | a protection changes, a provider is added, or a provider's tool is updated (repeat its check by hand) |
 
 ## Commit Convention
 
@@ -106,7 +107,7 @@
 - **Do not touch:** `notes/`: the owner's personal documents (CV PDFs, cover letter, photo). Source material for the document templates; never commit it.
 - **Security-sensitive sinks in this codebase:** the helper's request handling (`src/helper/serve.ts`, `src/lib/server/tasks.ts`); the extension's permissions and page policy (`src/extension/manifest.ts`); spawning the AI CLIs (tools must be off); printing with Chrome (`src/lib/server/render-pdf.ts`: page policy and sandbox must stay on); server-side link fetching; PDF parsing; rendering AI output
 - **Known blind spots** (things a green pipeline does *not* prove):
-  - The tests use a stand-in CLI (`e2e/bin/claude`). A Claude Code update that changes flags or output shape passes every gate; recheck against `docs/spikes/cli-bridge.md` and one real run.
+  - The tests use stand-in CLIs (`e2e/bin/claude`, `e2e/bin/agy`). An update of a real tool that changes flags or output shape passes every gate; recheck against `docs/spikes/cli-bridge.md` and repeat the check in `docs/security.md`. `agy` ignores permission rules it no longer knows, with only a warning.
   - The helper is started by Chrome with Chrome's search path, not the terminal's. The start script keeps both, so a new Node version needs `pnpm helper:install` again.
   - Chrome ends the helper about two seconds after a page cancels or closes. Cleaning up must stay quick; leftovers older than ten minutes are removed by the next run.
   - Browser tests run and print in Playwright's Chromium, not in the installed Chrome. After a Chrome update, make one real PDF and compare it with `docs/spikes/pdf.md`.
@@ -119,7 +120,8 @@
 - An error code in `src/lib/errors.ts` → `messages/en.json`
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/{StyledPage,PlainPage}.svelte`, `src/lib/documents/{edit,build-cv}.ts`, `src/lib/ui/{DocumentEditor,CvFields}.svelte`, `src/lib/server/prompts.ts`, `tests/{samples,long}.ts`, `e2e/bin/replies.json`, and backups made earlier
 - A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
-- A task in `src/lib/server/tasks.ts` → `tasks.spec.ts`, `e2e/bin/claude`
+- A task in `src/lib/server/tasks.ts` → `tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
+- An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `ModelFields.svelte`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
 - `src/app.css` styles for headings, lists, or text → the reset in both document templates, or the preview differs from the PDF

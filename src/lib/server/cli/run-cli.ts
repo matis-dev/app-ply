@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fail, type Result } from '../../errors';
 
 export type CliOutput = { stdout: string; exitCode: number | null; file?: Buffer };
@@ -12,6 +12,11 @@ export type CliOptions = {
 	maxBytes?: number;
 	/** Written into the temporary folder before the run. Names are ours, never from input. */
 	files?: Record<string, string>;
+	/**
+	 * Makes the temporary folder the tool's home, for a tool that saves conversations there. It also
+	 * gets nothing else from the environment that it does not need.
+	 */
+	ownHome?: boolean;
 	/** Read back before the folder is deleted; left out when missing, empty, or over `maxBytes`. */
 	outputFile?: string;
 };
@@ -23,6 +28,21 @@ function childEnv() {
 	delete env.ANTHROPIC_AUTH_TOKEN;
 	delete env.CLAUDECODE;
 	return env;
+}
+
+/** What a tool needs to start and to find its login in the system's keyring. No API key passes. */
+const KEPT = ['PATH', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR'];
+const ownHomeEnv = (home: string) => ({
+	...Object.fromEntries(KEPT.map((name) => [name, process.env[name]])),
+	HOME: home
+});
+
+export function parseJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 const FOLDER = 'apply-cli-';
@@ -52,17 +72,29 @@ async function readOutput(path: string, maxBytes: number) {
 export async function runCli(
 	bin: string,
 	args: string[],
-	{ input = '', signal, timeoutMs, maxBytes = 5_000_000, files = {}, outputFile }: CliOptions
+	{
+		input = '',
+		signal,
+		timeoutMs,
+		maxBytes = 5_000_000,
+		files = {},
+		ownHome = false,
+		outputFile
+	}: CliOptions
 ): Promise<Result<CliOutput>> {
 	await removeLeftovers();
 	const cwd = await mkdtemp(join(tmpdir(), FOLDER));
 	try {
-		for (const [name, content] of Object.entries(files)) await writeFile(join(cwd, name), content);
+		for (const [name, content] of Object.entries(files)) {
+			const path = join(cwd, name);
+			await mkdir(dirname(path), { recursive: true });
+			await writeFile(path, content);
+		}
 		const run = await new Promise<Result<CliOutput>>((resolve) => {
 			const timeout = AbortSignal.timeout(timeoutMs);
 			const child = spawn(bin, args, {
 				cwd,
-				env: childEnv(),
+				env: ownHome ? ownHomeEnv(cwd) : childEnv(),
 				shell: false,
 				stdio: ['pipe', 'pipe', 'ignore'],
 				signal: AbortSignal.any([signal, timeout]),

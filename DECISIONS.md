@@ -54,6 +54,7 @@ By: user (kickoff) · revisit if: never
 Why: the owner wants both subscriptions usable from the start.
 Rejected: Claude Code first with Gemini CLI as a small follow-up step (recommended, to keep slice 1 smaller).
 By: user (kickoff) · revisit if: slice 1 grows too large to ship as one piece
+Superseded by 2026-12-22
 
 ### 2026-12-21 — Slice 1 is setup, a profile from the CV, posting analysis, and a saved record
 Why: analysis is what the owner copy-pastes by hand most often, and it decides whether any documents are needed at all.
@@ -140,3 +141,19 @@ Why: one thing to open, nothing to start, and form filling needs an extension an
 Supersedes: 2026-12-21 — AI through a local bridge to the official CLIs, using existing subscriptions (only the local server as the bridge; subscriptions and CLIs stay)
 Rejected: keeping the app and its server and adding a small extension beside it (two things to start and keep in step). An extension without a helper was never possible: it cannot run the CLIs.
 By: user (planning-architect) · revisit if: the tool must run in other browsers, or Chrome stops allowing extensions added by hand
+
+### 2026-12-22 — Gemini is added through the Antigravity CLI, as a second provider
+Why: the owner wants to use the Google subscription too. Third-party guides report that personal subscriptions no longer work in Gemini CLI, and the Antigravity CLI passed the safety test with every tool blocked.
+Supersedes: 2026-12-21 — Claude Code and Gemini CLI are both supported in slice 1 (only Gemini CLI as the tool; two providers stay)
+Rejected: Gemini CLI, as planned first.
+By: user (planning-architect) · revisit if: an update of the Antigravity CLI no longer passes the check in `docs/security.md`, or Google's terms rule out scripted use
+
+### 2026-12-22 — For Gemini, apply offers Helium and Neon
+Why: the shortest list: a fast model and a stronger one.
+Rejected: adding Carbon (reported to use up the limit fastest); all four, with Hydrogen (Helium replaces it).
+By: user (planning-architect) · revisit if: Google retires one of them, or Neon turns out too weak for letters
+
+### 2026-12-22 — Setup checks the connection in the provider step, with nothing preselected
+Why: a separate connection step held only one sentence and one button, costing a screen without adding a decision, and preselecting Claude Code chose a provider before the owner had picked one.
+Rejected: keeping three steps; starting the connection check automatically on selection (arrow keys select radio buttons as they move, which would trigger checks while navigating).
+By: user (planning-architect) · revisit if: connection setup grows into more than one check button

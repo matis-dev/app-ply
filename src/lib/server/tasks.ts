@@ -15,7 +15,7 @@ import {
 	pageSchema,
 	profileRequest
 } from '../schemas';
-import { checkLogin, generate } from './cli/claude';
+import { checkLogin, generate } from './cli/ai';
 import { fetchPosting } from './fetch-posting';
 import {
 	analysisPrompt,
@@ -44,7 +44,7 @@ const task =
 
 /** Everything the extension may ask the helper to do. */
 const tasks = {
-	check: task(checkRequest, (_body, signal) => checkLogin(signal)),
+	check: task(checkRequest, ({ provider }, signal) => checkLogin(provider, signal)),
 	posting: task(fetchRequest, ({ url }, signal) => fetchPosting(url, { signal })),
 	profile: task(profileRequest, ({ settings, sourceText }, signal) =>
 		generate({

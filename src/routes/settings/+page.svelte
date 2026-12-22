@@ -11,6 +11,7 @@
 	import ModelFields from '#lib/ui/ModelFields.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
+	import ProviderField from '#lib/ui/ProviderField.svelte';
 
 	let { data }: PageProps = $props();
 	// svelte-ignore state_referenced_locally
@@ -35,6 +36,8 @@
 <div class="stack narrow">
 	<h1 tabindex="-1">{m.nav_settings()}</h1>
 	<form class="stack" onsubmit={save}>
+		<h2>{m.setup_provider()}</h2>
+		<ProviderField bind:settings />
 		<h2>{m.setup_model()}</h2>
 		<ModelFields bind:settings />
 		{#if problem}<Problem code={problem} />{/if}
@@ -43,7 +46,7 @@
 	<section class="stack">
 		<h2>{m.setup_connection()}</h2>
 		<p>{m.setup_connection_text({ name: providers[settings.provider].name })}</p>
-		<Connection provider={settings.provider} />
+		{#key settings.provider}<Connection provider={settings.provider} />{/key}
 	</section>
 	<section class="stack">
 		<h2>{m.settings_storage()}</h2>

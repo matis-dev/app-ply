@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { z } from 'zod';
 	import { m } from '#lib/paraglide/messages.js';
 	import { post } from '../api';
@@ -9,30 +10,38 @@
 
 	type Props = { provider: ProviderId; connected?: boolean };
 	let { provider, connected = $bindable(false) }: Props = $props();
-	let checking = $state(false);
+	let controller = $state<AbortController>();
 	let problem = $state<ErrorCode>();
 
 	export async function check() {
-		checking = true;
+		controller?.abort();
+		const run = (controller = new AbortController());
 		connected = false;
 		problem = undefined;
-		const result = await post('check', { provider }, z.literal(true));
-		checking = false;
+		const result = await post('check', { provider }, z.literal(true), run.signal);
+		if (controller !== run) return;
+		controller = undefined;
 		if (result.ok) {
 			connected = true;
 			notify(m.connection_ok({ name: providers[provider].name }));
 		} else problem = result.code;
 	}
+
+	onDestroy(() => {
+		const run = controller;
+		controller = undefined;
+		run?.abort();
+	});
 </script>
 
 {#if problem}<Problem code={problem} />{/if}
-{#if checking}
+{#if controller}
 	<p>{m.connection_checking()}</p>
 {:else if connected}
 	<p class="connected">{m.connection_ok({ name: providers[provider].name })}</p>
 {/if}
 <div class="row">
-	<button type="button" onclick={check} disabled={checking}>
+	<button type="button" onclick={check} disabled={!!controller}>
 		{connected || problem ? m.connection_again() : m.connection_check()}
 	</button>
 </div>

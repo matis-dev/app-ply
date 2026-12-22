@@ -50,7 +50,7 @@ export function install({ hosts, helper }: Places, node: string, searchPath: str
 	mkdirSync(hosts, { recursive: true });
 	const host = {
 		name: HELPER,
-		description: 'Runs Claude Code and prints PDFs for the apply extension.',
+		description: 'Runs the AI tool and prints PDFs for the apply extension.',
 		path: start,
 		type: 'stdio',
 		allowed_origins: [ORIGIN]

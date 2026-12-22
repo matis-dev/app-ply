@@ -1,10 +1,20 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analysis, settings } from '../../../../tests/samples.ts';
+import { analysis, gemini, settings } from '../../../../tests/samples.ts';
 import { analysisSchema } from '../../schemas';
-import { checkLogin, claudeArgs, generate, parseClaudeOutput } from './claude';
+import { agyArgs, parseAgyOutput } from './agy';
+import { checkLogin, generate } from './ai';
+import { claudeArgs, parseClaudeOutput } from './claude';
 import { runCli } from './run-cli';
 
 const fake = resolve('e2e/bin/claude');
@@ -28,6 +38,14 @@ const task = (prompt: string) => ({
 	schema: analysisSchema,
 	signal
 });
+/** Runs with a search path that holds none of the tools. */
+const withoutTools = async <T>(run: () => Promise<T>) => {
+	const path = process.env.PATH;
+	vi.stubEnv('PATH', folder);
+	const result = await run();
+	vi.stubEnv('PATH', path);
+	return result;
+};
 const isRunning = (pid: number) => {
 	try {
 		return process.kill(pid, 0);
@@ -40,6 +58,7 @@ beforeEach(() => {
 	folder = mkdtempSync(join(tmpdir(), 'apply-spec-'));
 	log = join(folder, 'log.json');
 	vi.stubEnv('FAKE_CLI_LOG', log);
+	vi.stubEnv('PATH', `${resolve('e2e/bin')}:${process.env.PATH}`);
 });
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -48,10 +67,10 @@ afterEach(() => {
 
 describe('generate', () => {
 	it('returns the validated answer', async () => {
-		expect(await generate(task('posting'), fake)).toEqual({ ok: true, data: analysis });
+		expect(await generate(task('posting'))).toEqual({ ok: true, data: analysis });
 	});
 	it('also reads the list-of-events output shape', async () => {
-		expect(await generate(task('[[fake:array]]'), fake)).toEqual({ ok: true, data: analysis });
+		expect(await generate(task('[[fake:array]]'))).toEqual({ ok: true, data: analysis });
 	});
 	it.each([
 		['rate-limited', 'rate-limited'],
@@ -60,28 +79,28 @@ describe('generate', () => {
 		['bad-token', 'not-logged-in'],
 		['api-error', 'failed']
 	])('reports %s once, without a retry', async (mode, code) => {
-		expect(await generate(task(`[[fake:${mode}]]`), fake)).toEqual({ ok: false, code });
+		expect(await generate(task(`[[fake:${mode}]]`))).toEqual({ ok: false, code });
 		expect(lastCall().calls).toBe(1);
 	});
 	it('retries once when the answer has the wrong shape', async () => {
-		const result = await generate(task('[[fake:bad-shape]]'), fake);
+		const result = await generate(task('[[fake:bad-shape]]'));
 		expect(result).toEqual({ ok: false, code: 'invalid-output' });
 		expect(lastCall().calls).toBe(2);
 	});
 	it('says when the tool is not installed', async () => {
-		const result = await generate(task('posting'), 'no-such-tool-here');
+		const result = await withoutTools(() => generate(task('posting')));
 		expect(result).toEqual({ ok: false, code: 'not-installed' });
 	});
 	it('a posting with a shell payload travels on stdin only, never as an argument', async () => {
 		const payload = `"; touch ${join(folder, 'pwned')}; $(touch ${join(folder, 'pwned')})`;
-		await generate(task(payload), fake);
+		await generate(task(payload));
 		expect(lastCall().input).toBe(payload);
 		expect(lastCall().args.join(' ')).not.toContain('pwned');
 		expect(existsSync(join(folder, 'pwned'))).toBe(false);
 	});
 	it('never hands an API key to the tool, so runs stay on the subscription', async () => {
 		vi.stubEnv('ANTHROPIC_API_KEY', 'placeholder');
-		await generate(task('posting'), fake);
+		await generate(task('posting'));
 		expect(lastCall().key).toBeUndefined();
 	});
 });
@@ -133,17 +152,17 @@ describe('parseClaudeOutput', () => {
 
 describe('checkLogin', () => {
 	it('confirms a login', async () => {
-		expect(await checkLogin(signal, fake)).toEqual({ ok: true, data: true });
+		expect(await checkLogin('claude', signal)).toEqual({ ok: true, data: true });
 	});
 	it('reports a logged-out tool, a missing tool, and an unknown reply', async () => {
 		vi.stubEnv('FAKE_CLI_LOGGED_OUT', '1');
-		expect(await checkLogin(signal, fake)).toEqual({ ok: false, code: 'not-logged-in' });
-		expect(await checkLogin(signal, 'no-such-tool-here')).toEqual({
+		expect(await checkLogin('claude', signal)).toEqual({ ok: false, code: 'not-logged-in' });
+		expect(await withoutTools(() => checkLogin('claude', signal))).toEqual({
 			ok: false,
 			code: 'not-installed'
 		});
 		vi.stubEnv('FAKE_CLI_AUTH_REPLY', 'surprise');
-		expect(await checkLogin(signal, fake)).toEqual({ ok: false, code: 'failed' });
+		expect(await checkLogin('claude', signal)).toEqual({ ok: false, code: 'failed' });
 	});
 });
 
@@ -196,5 +215,124 @@ describe('runCli', () => {
 			timeoutMs: 5000
 		});
 		expect(run).toEqual({ ok: true, data: { stdout: '', exitCode: 0 } });
+	});
+});
+
+describe('Gemini', () => {
+	type AgyCall = { calls: number; args: string[]; input: string; agent: string } & {
+		cwd: string;
+		home: string;
+		env: string[];
+		pid: number;
+	};
+	const call = () => JSON.parse(readFileSync(log, 'utf8')) as AgyCall;
+	const ask = (prompt: string, signal = task('').signal) =>
+		generate({ ...task(prompt), settings: gemini, signal });
+
+	/** The tool gets almost nothing from the environment, so a script in front sets it for the test. */
+	const useStandIn = (loginExit = 0) => {
+		const script = `#!/bin/sh\nFAKE_CLI_LOG='${log}' FAKE_CLI_LOGIN_EXIT=${loginExit} exec '${resolve('e2e/bin/agy')}' "$@"\n`;
+		writeFileSync(join(folder, 'agy'), script, { mode: 0o755 });
+		vi.stubEnv('PATH', `${folder}:${process.env.PATH}`);
+	};
+	beforeEach(() => useStandIn());
+
+	it('returns the validated answer', async () => {
+		expect(await ask('posting')).toEqual({ ok: true, data: analysis });
+	});
+	it('gives the AI no tool except the one that returns the answer', async () => {
+		await ask('posting');
+		const { agent, args } = call();
+		expect(agent).toMatch(/^---\nname: apply\n[^]*\n---\nAnalyse\.\n$/);
+		expect(agent).toContain('\ntools: [finish]\nexcludeDefaultComponents: true\n');
+		expect(args.slice(0, 2)).toEqual(['--agent', 'apply']);
+		expect(args).toContain('--disable-slash-commands');
+		expect(args).not.toContain('--dangerously-skip-permissions');
+		expect(JSON.parse(args[args.indexOf('--settings') + 1])).toEqual({
+			toolPermission: 'strict',
+			permissions: {
+				allow: [],
+				ask: [],
+				deny: ['command', 'read_file', 'write_file', 'read_url', 'execute_url', 'mcp'].map(
+					(action) => `${action}(*)`
+				)
+			}
+		});
+	});
+	it('passes the model, the effort, and the schema', () => {
+		const args = agyArgs(gemini, analysisSchema);
+		const valueOf = (flag: string) => args[args.indexOf(flag) + 1];
+		expect(valueOf('--model')).toBe('gemini-4-neon');
+		expect(valueOf('--effort')).toBe('medium');
+		expect(JSON.parse(valueOf('--json-schema'))).toMatchObject({ type: 'object' });
+	});
+	it('a posting with a shell payload travels on stdin only', async () => {
+		const payload = `"; touch ${join(folder, 'pwned')}; $(touch ${join(folder, 'pwned')})`;
+		await ask(payload);
+		expect(call().input).toBe(payload);
+		expect(call().args.join(' ') + call().agent).not.toContain('pwned');
+		expect(existsSync(join(folder, 'pwned'))).toBe(false);
+	});
+	it('keeps API keys and everything else in the environment from the tool', async () => {
+		vi.stubEnv('GEMINI_API_KEY', 'placeholder');
+		vi.stubEnv('AGY_ADC_AUTH', 'placeholder');
+		await ask('posting');
+		const allowed =
+			/^(PATH|HOME|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|PWD|OLDPWD|SHLVL|_|FAKE_.+)$/;
+		expect(call().env.filter((name) => !allowed.test(name))).toEqual([]);
+	});
+	it.each(['posting', '[[fake:api-error]]'])(
+		'deletes the copy that the tool keeps, after "%s"',
+		async (prompt) => {
+			await ask(prompt);
+			expect(call().home).toContain('apply-cli-');
+			expect(call().home).toBe(call().cwd);
+			expect(existsSync(call().home)).toBe(false);
+		}
+	);
+	it('stops the tool and deletes the copy when it is cancelled', async () => {
+		const controller = new AbortController();
+		const run = ask('[[fake:hang]]', controller.signal);
+		const { pid, home } = await vi.waitFor(call, { timeout: 5000 });
+		expect(existsSync(home)).toBe(true);
+		controller.abort();
+		expect(await run).toEqual({ ok: false, code: 'cancelled' });
+		await vi.waitFor(() => expect(isRunning(pid)).toBe(false));
+		expect(existsSync(home)).toBe(false);
+	});
+	it.each([
+		['rate-limited', 'rate-limited', 1],
+		['no-model', 'model-unavailable', 1],
+		['api-error', 'failed', 1],
+		['no-reason', 'failed', 1],
+		['garbage', 'failed', 1],
+		['no-answer', 'invalid-output', 2],
+		['bad-shape', 'invalid-output', 2]
+	])('reports %s as %s after %i run(s)', async (mode, code, calls) => {
+		expect(await ask(`[[fake:${mode}]]`)).toEqual({ ok: false, code });
+		expect(call().calls).toBe(calls);
+	});
+	it('names a missing login as the reason of a failed run', async () => {
+		useStandIn(1);
+		expect(await ask('[[fake:api-error]]')).toEqual({ ok: false, code: 'not-logged-in' });
+	});
+	it('says when the tool is not installed', async () => {
+		const missing = { ok: false, code: 'not-installed' };
+		rmSync(join(folder, 'agy'));
+		expect(await withoutTools(() => ask('posting'))).toEqual(missing);
+		expect(await withoutTools(() => checkLogin('gemini', signal))).toEqual(missing);
+	});
+	it.each([
+		[0, { ok: true, data: true }],
+		[1, { ok: false, code: 'not-logged-in' }],
+		[2, { ok: false, code: 'failed' }]
+	])('reads only the exit code %i of the login check', async (exit, result) => {
+		useStandIn(exit);
+		expect(await checkLogin('gemini', signal)).toEqual(result);
+	});
+	it('does not take an answer from a run that failed', () => {
+		const stdout = JSON.stringify({ status: 'ERROR', structured_output: analysis });
+		const reply = parseAgyOutput({ stdout, exitCode: 0 }, analysisSchema);
+		expect(reply).toEqual({ ok: false, code: 'failed' });
 	});
 });

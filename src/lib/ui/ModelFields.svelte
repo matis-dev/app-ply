@@ -5,7 +5,13 @@
 
 	let { settings = $bindable() }: { settings: Settings } = $props();
 	const provider = $derived(providers[settings.provider]);
-	const models = { haiku: m.model_haiku, sonnet: m.model_sonnet, opus: m.model_opus };
+	const models = {
+		haiku: m.model_haiku,
+		sonnet: m.model_sonnet,
+		opus: m.model_opus,
+		'gemini-helium': m.model_helium,
+		'gemini-4-neon': m.model_neon
+	};
 	const efforts = {
 		low: m.effort_low,
 		medium: m.effort_medium,

@@ -78,6 +78,29 @@ test('a backup from the app before the extension is restored completely', async 
 	expect({ ...again, exportedAt }).toEqual(JSON.parse(old));
 });
 
+test('a backup made with Gemini brings Gemini back', async ({ page, seed, otherPage: other }) => {
+	await seed({ settings: 'gemini' });
+	await page.goto('#/settings');
+	const waiting = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download backup' }).click();
+	const content = await readFile(await (await waiting).path(), 'utf8');
+
+	await other.goto('#/setup');
+	await other.getByRole('radio', { name: 'Claude Code' }).check();
+	await other.getByRole('button', { name: 'Check connection' }).click();
+	await other.getByRole('button', { name: 'Next' }).click();
+	await other.getByRole('button', { name: 'Finish setup' }).click();
+	await expect(other).toHaveURL('#/profile');
+	await other.goto('#/settings');
+	await expect(other.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+	await other.getByLabel('Restore from a backup file').setInputFiles(asFile(content));
+	await other.getByRole('button', { name: 'Replace with backup' }).click();
+	await expect(other.getByRole('status')).toHaveText('Backup restored.');
+	await other.goto('#/settings');
+	await expect(other.getByRole('radio', { name: 'Gemini (Antigravity)' })).toBeChecked();
+	await expect(other.getByLabel('Model')).toHaveValue('gemini-4-neon');
+});
+
 test('a damaged file changes nothing', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/settings');
