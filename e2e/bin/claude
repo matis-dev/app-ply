@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code. The prompt picks the behaviour with a [[fake:...]] marker, and the
+// reply shapes are the ones recorded in docs/spikes/cli-bridge.md.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+const log = process.env.FAKE_CLI_LOG;
+if (args[0] === 'auth') {
+	const loggedIn = process.env.FAKE_CLI_LOGGED_OUT !== '1';
+	console.log(
+		process.env.FAKE_CLI_AUTH_REPLY ?? JSON.stringify({ loggedIn, email: 'x@y.example' })
+	);
+	process.exit(loggedIn ? 0 : 1);
+}
+
+const input = readFileSync(0, 'utf8');
+if (log) {
+	const calls = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')).calls + 1 : 1;
+	const { ANTHROPIC_API_KEY: key } = process.env;
+	writeFileSync(
+		log,
+		JSON.stringify({ calls, args, input, cwd: process.cwd(), pid: process.pid, key })
+	);
+}
+const mode = /\[\[fake:([\w-]+)\]\]/.exec(input)?.[1];
+const reply = (event) => {
+	process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', ...event }));
+	process.exitCode = event.is_error ? 1 : 0;
+};
+const failed = (status, result) => reply({ is_error: true, api_error_status: status, result });
+
+const samples = JSON.parse(readFileSync(new URL('./replies.json', import.meta.url), 'utf8'));
+const schema = args[args.indexOf('--json-schema') + 1];
+const answer = schema.includes('verdict') ? samples.analysis : samples.profile;
+
+if (mode === 'hang') {
+	const id = /\[\[pid:([\w-]+)\]\]/.exec(input)?.[1];
+	if (id) writeFileSync(join(tmpdir(), `fake-cli-${id}`), String(process.pid));
+	setInterval(() => {}, 1000);
+} else if (mode === 'rate-limited') failed(429, 'Usage limit reached');
+else if (mode === 'no-model') failed(404, 'There is an issue with the selected model');
+else if (mode === 'logged-out') failed(null, 'Not logged in · Please run /login');
+else if (mode === 'bad-token') failed(401, 'Unauthorized');
+else if (mode === 'api-error') failed(500, 'Server error');
+else if (mode === 'bad-shape') reply({ is_error: false, structured_output: { nope: true } });
+else if (mode === 'flood') process.stdout.write('x'.repeat(200_000));
+else if (mode === 'array')
+	process.stdout.write(
+		JSON.stringify([
+			{ type: 'system' },
+			{ type: 'result', is_error: false, structured_output: answer }
+		])
+	);
+else reply({ is_error: false, structured_output: answer });

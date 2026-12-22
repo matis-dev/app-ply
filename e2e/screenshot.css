@@ -1,0 +1,4 @@
+/* Notifications fade on a timer, so they stay out of the baselines. */
+.notification {
+	visibility: hidden;
+}

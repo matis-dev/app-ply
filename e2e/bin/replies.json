@@ -1,0 +1,44 @@
+{
+	"analysis": {
+		"company": {
+			"name": "Nordlicht Software GmbH",
+			"summary": "Nordlicht builds scheduling software for hospitals and clinics."
+		},
+		"role": {
+			"title": "Senior Frontend Engineer (m/w/d)",
+			"location": "Berlin",
+			"schedule": "Hybrid, three days a week on site",
+			"focus": [
+				"Own the web client used by ward staff.",
+				"Lead the move to a shared design system."
+			],
+			"stack": ["TypeScript", "React", "Node.js"]
+		},
+		"fit": {
+			"strengths": [
+				{
+					"point": "You have run React in production for years.",
+					"evidence": "Web engineer, 2022 to 2026"
+				}
+			],
+			"hurdles": [
+				{
+					"point": "Three days on site.",
+					"detail": "You live about an hour from Berlin by train."
+				}
+			]
+		},
+		"language": {
+			"posting": "German",
+			"recommended": "German",
+			"reason": "The posting is in German and asks for German documents."
+		},
+		"verdict": {
+			"recommendation": "apply",
+			"note": "The core stack matches; the commute is the open point."
+		}
+	},
+	"profile": {
+		"markdown": "## Summary\nFrontend engineer in Brandenburg.\n\n## Skills\nTypeScript, React"
+	}
+}
