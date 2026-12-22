@@ -173,25 +173,26 @@ test('settings: a change is saved and the theme choice survives a reload', async
 	await page.getByRole('button', { name: 'Save settings' }).click();
 	await expect(page.getByRole('status')).toHaveText('Settings saved.');
 
-	const theme = page.getByRole('button', { name: 'Dark theme' });
 	const startsDark = project.name === 'dark';
-	await expect(theme).toHaveAttribute('aria-pressed', String(startsDark));
-	await theme.click();
+	const offered = (dark: boolean) =>
+		page.getByRole('button', { name: dark ? 'Light theme' : 'Dark theme' });
+	await offered(startsDark).click();
+	await expect(offered(!startsDark)).toBeVisible();
 	await page.reload();
-	await expect(theme).toHaveAttribute('aria-pressed', String(!startsDark));
+	await expect(offered(!startsDark)).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', startsDark ? 'light' : 'dark');
 	await expect(page.getByLabel('Effort')).toHaveValue('low');
 });
 
-test('the theme button stays readable under the pointer, on and off', async ({ page, seed }) => {
+test('the theme button stays readable under the pointer in both themes', async ({ page, seed }) => {
 	await seed();
 	await page.goto('#/settings');
-	const theme = page.getByRole('button', { name: 'Dark theme' });
+	const theme = page.getByRole('button', { name: /^(Dark|Light) theme$/ });
 	for (const state of ['as it opens', 'switched']) {
 		if (state === 'switched') await theme.click();
 		await theme.hover();
 		const { violations, passes } = await new AxeBuilder({ page })
-			.include('button[aria-pressed]')
+			.include('button.theme')
 			.withRules(['color-contrast'])
 			.analyze();
 		expect(violations, state).toEqual([]);

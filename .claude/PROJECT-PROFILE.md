@@ -122,7 +122,7 @@
 - An error code in `src/lib/errors.ts` → `messages/en.json`
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/StyledPage.svelte`, `src/lib/documents/PlainPage.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
 - A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
-- A task in `src/lib/server/tasks.ts` → `tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
+- A task in `src/lib/server/tasks.ts` → `src/lib/server/tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups

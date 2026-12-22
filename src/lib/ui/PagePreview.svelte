@@ -34,18 +34,14 @@
 	});
 </script>
 
-<section
-	class="frame"
-	aria-label={m.doc_preview()}
-	bind:this={frame}
-	bind:clientWidth={width}
-	style:height="{(width * 297) / 210}px"
->
+<section class="frame" aria-label={m.doc_preview()} bind:this={frame} bind:clientWidth={width}>
 	<div style:--scale={width / PAGE_WIDTH}><DocumentPage {page} />{@render children?.()}</div>
 </section>
 
 <style>
 	.frame {
+		/* Not a height worked out from the measured width: the measuring would set off itself. */
+		aspect-ratio: 210 / 297;
 		overflow: hidden;
 		background: #fff;
 		box-shadow: 0 1px 6px var(--shadow);

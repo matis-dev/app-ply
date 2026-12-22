@@ -68,3 +68,49 @@ test('a PDF without text, and a failed build, leave a way forward', async ({
 	await expect(page.locator('.problem')).toContainText('not logged in');
 	await expect(page.locator('.problem')).toBeFocused();
 });
+
+test.describe('with scrollbars that take room', () => {
+	test.use({ scrollbars: true });
+
+	// At these heights the CV column overflows by less than its scrollbar would take back.
+	test('the CV follows the window without shaking or errors', async ({ page, seed }) => {
+		await seed({ cvDetails: true, photo: true });
+		await page.goto('#/profile');
+		const sheet = page.locator('.frame');
+		await sheet.locator('article').waitFor();
+		// Chrome lists this one among the extension's errors: a size that keeps changing itself.
+		const errors = await page.evaluateHandle(() => {
+			const seen: string[] = [];
+			addEventListener('error', ({ message }) => seen.push(message));
+			return seen;
+		});
+		for (const height of [742, 749, 756]) {
+			await page.setViewportSize({ width: 1400, height });
+			const { widths, tight } = await sheet.evaluate(async (frame) => {
+				const seen = new Set<number>();
+				for (let turn = 0; turn < 20; turn++) {
+					await new Promise((done) => requestAnimationFrame(done));
+					if (turn >= 8) seen.add(frame.clientWidth);
+				}
+				const column = frame.parentElement!;
+				const scrollbar = column.offsetWidth > column.clientWidth;
+				const fits = column.scrollHeight <= column.clientHeight;
+				return { widths: [...seen], tight: scrollbar && fits };
+			});
+			expect(widths, `${height}px high`).toHaveLength(1);
+			// If this fails, the layout has changed: pick heights where only the scrollbar makes it fit.
+			expect(tight, `${height}px high: the CV fits only because of its scrollbar`).toBe(true);
+		}
+		// These change the preview's width: a tall window, and one too narrow for three columns.
+		for (const [width, height] of [
+			[1400, 1000],
+			[900, 800],
+			[1400, 900]
+		]) {
+			const before = await sheet.evaluate((frame) => frame.clientWidth);
+			await page.setViewportSize({ width, height });
+			await expect.poll(() => sheet.evaluate((frame) => frame.clientWidth)).not.toBe(before);
+		}
+		expect(await errors.jsonValue()).toEqual([]);
+	});
+});

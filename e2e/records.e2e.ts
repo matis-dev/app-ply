@@ -77,7 +77,7 @@ test('the skip link comes first and the nav follows in order', async ({ page, se
 		await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
 	}
 	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'Dark theme' })).toBeFocused();
+	await expect(page.getByRole('button', { name: /^(Dark|Light) theme$/ })).toBeFocused();
 });
 
 test('fits a phone screen without sideways scrolling', async ({ page, seed, inspect }) => {

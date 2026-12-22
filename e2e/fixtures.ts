@@ -29,7 +29,11 @@ type Browser = {
 };
 
 /** A new browser with the extension in it and nothing saved. */
-async function launch(options: BrowserContextOptions, withHelper = true): Promise<Browser> {
+async function launch(
+	options: BrowserContextOptions,
+	withHelper = true,
+	scrollbars = false
+): Promise<Browser> {
 	const profile = mkdtempSync(join(tmpdir(), 'apply-e2e-'));
 	// Each browser gets its own helper, so that tests running side by side do not share one.
 	const places = { hosts: join(profile, 'NativeMessagingHosts'), helper: join(profile, 'helper') };
@@ -42,6 +46,8 @@ async function launch(options: BrowserContextOptions, withHelper = true): Promis
 		...options,
 		channel: 'chromium',
 		baseURL: APP,
+		// Test browsers hide scrollbars, so they take no room. A real window's do.
+		ignoreDefaultArgs: scrollbars ? ['--hide-scrollbars'] : [],
 		args: [
 			'--enable-unsafe-extension-debugging',
 			`--disable-extensions-except=${extension}`,
@@ -173,6 +179,8 @@ async function seed(
 
 /** Accessibility rules plus a screenshot, for one state in the project's theme. */
 async function inspect(page: Page, name: string) {
+	// Left where a test last clicked, the pointer may or may not highlight what is under it.
+	await page.mouse.move(0, 0);
 	await page.evaluate(() => document.fonts.ready);
 	const { violations } = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -188,6 +196,8 @@ async function inspect(page: Page, name: string) {
 type Fixtures = {
 	/** False leaves the helper out, as before `pnpm helper:install`. */
 	helper: boolean;
+	/** True shows scrollbars, for layouts that their width can upset. */
+	scrollbars: boolean;
 	browserWithTool: Browser;
 	seed: (state?: Seed) => Promise<void>;
 	inspect: (name: string) => Promise<void>;
@@ -202,8 +212,9 @@ type Fixtures = {
 
 export const test = base.extend<Fixtures>({
 	helper: [true, { option: true }],
-	browserWithTool: async ({ colorScheme, viewport, helper }, use) => {
-		const browser = await launch({ colorScheme, viewport }, helper);
+	scrollbars: [false, { option: true }],
+	browserWithTool: async ({ colorScheme, viewport, helper, scrollbars }, use) => {
+		const browser = await launch({ colorScheme, viewport }, helper, scrollbars);
 		await use(browser);
 		await browser.close();
 	},

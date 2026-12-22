@@ -48,8 +48,18 @@
 			{/each}
 		</nav>
 	{/if}
-	<button type="button" class="theme" aria-pressed={dark} onclick={toggleTheme}>
-		{m.theme_dark()}
+	<button type="button" class="theme" onclick={toggleTheme}>
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			{#if dark}
+				<circle cx="12" cy="12" r="4" />
+				<path
+					d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+				/>
+			{:else}
+				<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+			{/if}
+		</svg>
+		{dark ? m.theme_light() : m.theme_dark()}
 	</button>
 </header>
 
@@ -125,24 +135,28 @@
 	nav a[aria-current]:focus-visible {
 		outline-color: var(--focus);
 	}
+	/* Not a tab and not a sheet button: plain lettering on the cover, level with the tabs. */
 	.theme {
-		margin: 0 0 var(--space-2) auto;
-		border-color: var(--cover-ink);
+		display: inline-flex;
+		gap: var(--space-2);
+		align-items: center;
+		margin: 0 0 var(--space-1) auto;
+		padding-inline: var(--space-3);
+		border: 0;
 		color: var(--cover-ink);
+		font-size: var(--step-0);
 	}
-	.theme[aria-pressed='false']:hover {
+	.theme:hover {
 		background: var(--cover-raised);
-		border-color: var(--cover-ink);
 	}
-	.theme[aria-pressed='true'] {
-		background: var(--cover-ink);
-		color: var(--cover);
-	}
-	.theme[aria-pressed='true']:hover {
-		text-decoration: underline;
-	}
-	.theme[aria-pressed='true']:focus-visible {
-		outline-color: var(--cover);
+	.theme svg {
+		width: 1.125rem;
+		height: 1.125rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	main {
 		width: calc(100% - 2 * clamp(0.5rem, 2vw, 1.75rem));
