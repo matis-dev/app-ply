@@ -1,4 +1,6 @@
-# Spike: running the AI CLIs from the local server
+# Spike: running the AI CLIs from the local helper
+
+> Written when a local server started the CLIs. Since 2026-12-22 the extension's helper does (`docs/spikes/extension.md`). The invocation and all findings below stay the same.
 
 Facts for the provider adapters (plan step 6). Checked on 2026-12-21 on Linux. "Observed" means a real run showed it; "inferred" means it was not seen.
 

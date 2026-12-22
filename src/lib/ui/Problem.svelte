@@ -1,13 +1,32 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { errorMessages, type ErrorCode } from '../errors';
+	import { m } from '#lib/paraglide/messages.js';
+	import { notify } from './notifications.svelte.ts';
 
 	let { code, children }: { code: ErrorCode; children?: Snippet } = $props();
+	/** What to run in the project folder when the helper is the problem. */
+	const commands: Partial<Record<ErrorCode, string>> = {
+		'helper-missing': 'pnpm helper:install',
+		'helper-outdated': 'pnpm build && pnpm helper:install'
+	};
+	const command = $derived(commands[code]);
+
+	async function copy(text: string) {
+		await navigator.clipboard.writeText(text);
+		notify(m.copied());
+	}
 </script>
 
 <!-- Taking focus is the announcement, so this is not also a live region. -->
 <div class="problem" tabindex="-1" {@attach (node: HTMLElement) => node.focus()}>
 	<p>{errorMessages[code]()}</p>
+	{#if command}
+		<div class="row">
+			<code>{command}</code>
+			<button type="button" onclick={() => copy(command)}>{m.copy()}</button>
+		</div>
+	{/if}
 	{#if children}<div class="row">{@render children()}</div>{/if}
 </div>
 

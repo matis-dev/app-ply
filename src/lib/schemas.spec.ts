@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { analysis, record, settings } from '../../tests/samples.ts';
-import { analysisSchema, httpUrl, POSTING_MAX, recordSchema, settingsSchema } from './schemas';
+import { analysis, photo, record, settings } from '../../tests/samples.ts';
+import {
+	analysisSchema,
+	httpUrl,
+	photoSchema,
+	POSTING_MAX,
+	recordSchema,
+	settingsSchema
+} from './schemas';
 
 describe('schemas', () => {
 	it('accepts a complete record, with or without a link', () => {
@@ -20,4 +27,40 @@ describe('schemas', () => {
 		'rejects %s as a record link',
 		(url) => expect(httpUrl.safeParse(url).success).toBe(false)
 	);
+	it('still accepts a record saved by the first version of the app', () => {
+		// Frozen on purpose: do not build it from the samples, and do not update it.
+		const saved = {
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0009',
+			createdAt: '2026-12-01T10:00:00.000Z',
+			status: 'considering',
+			postingText: 'Frontend Engineer in Berlin.',
+			analysis: {
+				company: { name: 'Nordlicht', summary: 'Software.' },
+				role: { title: 'Engineer', location: 'Berlin', schedule: 'Hybrid', focus: [], stack: [] },
+				fit: { strengths: [], hurdles: [] },
+				language: { posting: 'German', recommended: 'German', reason: 'The posting is German.' },
+				verdict: { recommendation: 'consider', note: 'Check the commute.' }
+			}
+		};
+		expect(recordSchema.parse(saved)).toEqual(saved);
+	});
+	it('ties the applied status to its date', () => {
+		const accepts = (change: object) => recordSchema.safeParse({ ...record, ...change }).success;
+		expect(accepts({ status: 'applied', appliedAt: '2026-12-20' })).toBe(true);
+		expect(accepts({ status: 'applied' })).toBe(false);
+		expect(accepts({ appliedAt: '2026-12-20' })).toBe(false);
+		expect(accepts({ status: 'applied', appliedAt: '20.12.2026' })).toBe(false);
+	});
+	it('accepts an embedded image as the photo, and nothing that could load or run', () => {
+		expect(photoSchema.safeParse(photo).success).toBe(true);
+		for (const value of [
+			'data:image/svg+xml;base64,PHN2Zz4=',
+			'data:text/html;base64,PGI+',
+			'file:///etc/passwd',
+			'https://example.com/me.png',
+			`${photo}" onerror="alert(1)`,
+			`${photo}\n`
+		])
+			expect(photoSchema.safeParse(value).success, value).toBe(false);
+	});
 });

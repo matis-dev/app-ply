@@ -1,0 +1,89 @@
+import { readFile } from 'node:fs/promises';
+import { expect, record, test } from './fixtures';
+
+const asFile = (content: string) => ({
+	name: 'backup.json',
+	mimeType: 'application/json',
+	buffer: Buffer.from(content)
+});
+
+test('moves everything to an empty browser', async ({ page, seed, inspect, otherPage: other }) => {
+	await seed({ cvDetails: true, photo: true, records: [record] });
+	await page.goto('#/settings');
+	const waiting = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download backup' }).click();
+	const file = await waiting;
+	expect(file.suggestedFilename()).toMatch(/^apply-backup-\d{4}-\d{2}-\d{2}\.json$/);
+	const content = (await readFile(await file.path(), 'utf8')).replace(
+		/"exportedAt":"[^"]+"/,
+		'"exportedAt":"2026-12-21T10:00:00.000Z"'
+	);
+
+	// This browser changes afterwards; the dialog has to say what would be replaced.
+	const input = page.getByLabel('Restore from a backup file');
+	await input.setInputFiles(asFile(content));
+	await expect(page.getByRole('button', { name: 'Keep my data' })).toBeFocused();
+	await inspect('backup-confirm');
+	await page.keyboard.press('Escape');
+	await expect(input).toBeFocused();
+
+	await other.goto('#/settings');
+	await expect(other).toHaveURL('#/setup');
+	await other.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve) => {
+			const request = indexedDB.open('apply', 1);
+			request.onsuccess = () => resolve(request.result);
+		});
+		const write = db.transaction('settings', 'readwrite');
+		write
+			.objectStore('settings')
+			.put({ provider: 'claude', model: 'haiku', effort: 'low' }, 'current');
+		await new Promise((resolve) => (write.oncomplete = resolve));
+		db.close();
+	});
+	await other.goto('#/settings');
+	await other.getByLabel('Restore from a backup file').setInputFiles(asFile(content));
+	await expect(other.getByText('Records in this browser: 0.')).toBeVisible();
+	await other.getByRole('button', { name: 'Replace with backup' }).click();
+	await expect(other).toHaveURL('#/records');
+	await expect(other.getByRole('status')).toHaveText('Backup restored.');
+	await expect(other.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(other.getByRole('link', { name: 'Nordlicht' })).toBeVisible();
+	await other.goto('#/settings');
+	await expect(other.getByLabel('Model')).toHaveValue('sonnet');
+	await other.goto('#/profile/cv');
+	await expect(other.getByLabel('Name', { exact: true })).toHaveValue('Alex Müller');
+	await expect(other.getByRole('img', { name: 'Your photo' })).toBeVisible();
+});
+
+test('a backup from the app before the extension is restored completely', async ({
+	page,
+	seed
+}) => {
+	const old = await readFile(`${import.meta.dirname}/../tests/backup-slice-2.json`, 'utf8');
+	await seed({ profile: false });
+	await page.goto('#/settings');
+	await page.getByLabel('Restore from a backup file').setInputFiles(asFile(old));
+	await expect(page.getByText('Records in the backup from Dec 21, 2026: 2.')).toBeVisible();
+	await page.getByRole('button', { name: 'Replace with backup' }).click();
+	await expect(page.getByRole('status')).toHaveText('Backup restored.');
+	await expect(page.getByRole('link', { name: 'Applied Dec 21, 2026' })).toBeVisible();
+
+	// Saving again has to give the same file, apart from its own date.
+	await page.goto('#/settings');
+	const waiting = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download backup' }).click();
+	const again = JSON.parse(await readFile(await (await waiting).path(), 'utf8')) as object;
+	const { exportedAt } = JSON.parse(old) as { exportedAt: string };
+	expect({ ...again, exportedAt }).toEqual(JSON.parse(old));
+});
+
+test('a damaged file changes nothing', async ({ page, seed }) => {
+	await seed({ records: [record] });
+	await page.goto('#/settings');
+	const input = page.getByLabel('Restore from a backup file');
+	await input.setInputFiles(asFile('{"app":"apply","version":1,"records":[{}]}'));
+	await expect(page.getByText('This file is not a complete apply backup')).toBeVisible();
+	await page.goto('#/records');
+	await expect(page.getByRole('link', { name: 'Nordlicht' })).toBeVisible();
+});

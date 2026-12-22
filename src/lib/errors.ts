@@ -11,7 +11,8 @@ export const errorMessages = {
 	'invalid-output': m.error_invalid_output,
 	failed: m.error_failed,
 	'invalid-request': m.error_invalid_request,
-	'server-unreachable': m.error_server_unreachable,
+	'helper-missing': m.error_helper_missing,
+	'helper-outdated': m.error_helper_outdated,
 	'invalid-url': m.error_invalid_url,
 	'blocked-address': m.error_blocked_address,
 	'page-refused': m.error_page_refused,
@@ -21,7 +22,11 @@ export const errorMessages = {
 	'pdf-too-large': m.error_pdf_too_large,
 	'pdf-unreadable': m.error_pdf_unreadable,
 	'pdf-no-text': m.error_pdf_no_text,
-	storage: m.error_storage
+	storage: m.error_storage,
+	'chrome-missing': m.error_chrome_missing,
+	'render-failed': m.error_render_failed,
+	'photo-unreadable': m.error_photo_unreadable,
+	'backup-invalid': m.error_backup_invalid
 } as const;
 
 export type ErrorCode = keyof typeof errorMessages;

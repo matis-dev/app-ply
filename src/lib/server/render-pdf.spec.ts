@@ -1,0 +1,152 @@
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { facts, letterText, photo } from '../../../tests/samples.ts';
+import { fullCv } from '../../../tests/long.ts';
+import type { DocumentPageData } from '../schemas';
+import { PRINT_ARGS, printHtml, renderPdf } from './render-pdf';
+
+const { name, title, contact } = facts;
+const letter: DocumentPageData = {
+	type: 'letter',
+	language: 'de',
+	template: 'styled',
+	content: { name, title, contact, ...letterText }
+};
+const cv: DocumentPageData = {
+	type: 'cv',
+	language: 'en',
+	template: 'plain',
+	content: fullCv,
+	photo
+};
+const signal = new AbortController().signal;
+
+let folder: string;
+/** A stand-in browser: a script that runs in the print folder. */
+function browser(script: string) {
+	const path = join(folder, 'browser');
+	writeFileSync(
+		path,
+		`#!/bin/sh\necho "$PWD" > ${folder}/cwd\ncp page.html ${folder}/seen.html\n${script}\n`
+	);
+	chmodSync(path, 0o755);
+	return [path];
+}
+const usedFolder = () => readFileSync(join(folder, 'cwd'), 'utf8').trim();
+
+beforeEach(() => {
+	folder = mkdtempSync(join(tmpdir(), 'apply-spec-'));
+});
+afterEach(() => rmSync(folder, { recursive: true }));
+
+describe('printHtml', () => {
+	it.each(['styled', 'plain'] as const)('prints hostile text as text (%s)', (template) => {
+		const attack = '<script>alert(1)</script><img src="file:///etc/passwd" onerror="x()">';
+		const hostile = {
+			name: attack,
+			title: attack,
+			greeting: attack,
+			body: attack,
+			closing: attack
+		};
+		const html = printHtml({
+			...letter,
+			template,
+			content: {
+				...hostile,
+				contact: {
+					email: attack,
+					phone: attack,
+					street: attack,
+					city: attack,
+					linkedin: attack,
+					website: attack
+				}
+			}
+		});
+		expect(html).not.toMatch(/<script|<img/i);
+		expect(html).toContain('&lt;script');
+	});
+	it('forbids everything that is not embedded in the page', () => {
+		const html = printHtml(cv);
+		expect(html).toContain(
+			`content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"`
+		);
+		expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<style'));
+		const sources = [...html.matchAll(/(?:src="|url\()([^")#]{1,12})/g)].map((match) => match[1]);
+		expect(sources.length).toBeGreaterThan(2);
+		for (const source of sources) expect(source).toMatch(/^data:/);
+	});
+	it('puts the whole text on the page, in both templates and with or without a photo', () => {
+		for (const template of ['styled', 'plain'] as const)
+			for (const image of [photo, undefined]) {
+				const html = printHtml({ ...cv, template, photo: image });
+				for (const text of ['Oceanography', 'Dev skills', 'since 2026', fullCv.languages])
+					expect(html).toContain(text);
+				expect(html.includes('<img')).toBe(image !== undefined);
+			}
+	});
+	it('leaves out empty contact lines', () => {
+		const none = { email: '', phone: '', street: '', city: '', linkedin: '', website: '' };
+		const icons = (html: string) => html.match(/viewBox="0 0 24 24"/g)?.length ?? 0;
+		const withContact = (details: typeof none) =>
+			icons(
+				printHtml({
+					...letter,
+					content: { ...letter.content, contact: details }
+				})
+			);
+		expect(withContact(none)).toBe(0);
+		expect(withContact({ ...none, city: 'Berlin' })).toBe(1);
+		expect(withContact(contact)).toBe(5);
+	});
+});
+
+describe('renderPdf', () => {
+	const PDF = "printf '%%PDF-1.4 /Type /Page ' > page.pdf";
+
+	it('gives back the PDF and deletes the folder that held the personal data', async () => {
+		const result = await renderPdf(letter, signal, browser(PDF));
+		expect(result.ok && result.data.toString()).toBe('%PDF-1.4 /Type /Page ');
+		expect(readFileSync(join(folder, 'seen.html'), 'utf8')).toContain('Alex Müller');
+		expect(existsSync(usedFolder())).toBe(false);
+	});
+	it('never turns the browser sandbox off or lets the page reach files', () => {
+		expect(PRINT_ARGS.join(' ')).not.toMatch(/no-sandbox|disable-web-security|allow-file/);
+	});
+	it('tries the next browser, and says so when there is none', async () => {
+		const missing = join(folder, 'missing');
+		expect((await renderPdf(letter, signal, [missing, ...browser(PDF)])).ok).toBe(true);
+		expect(await renderPdf(letter, signal, [missing])).toEqual({
+			ok: false,
+			code: 'chrome-missing'
+		});
+	});
+	it.each([
+		['two pages', "printf '%%PDF-1.4 /Type /Page /Type/Page ' > page.pdf"],
+		['no file', 'exit 1'],
+		['an empty file', ': > page.pdf'],
+		['something that is not a PDF', "printf '<html>/Type /Page ' > page.pdf"],
+		['a file over the size limit', 'head -c 21000000 /dev/zero > page.pdf']
+	])('refuses %s', async (_, script) => {
+		expect(await renderPdf(letter, signal, browser(script))).toEqual({
+			ok: false,
+			code: 'render-failed'
+		});
+		expect(existsSync(usedFolder())).toBe(false);
+	});
+	it('stops the browser and deletes the folder when it is cancelled', async () => {
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 200);
+		const result = await renderPdf(letter, controller.signal, browser('exec sleep 30'));
+		expect(result).toEqual({ ok: false, code: 'cancelled' });
+		expect(existsSync(usedFolder())).toBe(false);
+	});
+	it('reports a browser that cannot start as a failed print', async () => {
+		const path = join(folder, 'not-executable');
+		writeFileSync(path, '');
+		expect(await renderPdf(letter, signal, [path])).toEqual({ ok: false, code: 'render-failed' });
+	});
+});

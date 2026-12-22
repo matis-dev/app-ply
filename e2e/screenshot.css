@@ -2,3 +2,13 @@
 .notification {
 	visibility: hidden;
 }
+
+/* A bar that sticks to the window lands in the middle of a full-page picture. */
+.save {
+	position: static !important;
+}
+
+/* Shows today's date, so a picture of it would be out of date tomorrow. */
+input[type='date'] {
+	visibility: hidden;
+}

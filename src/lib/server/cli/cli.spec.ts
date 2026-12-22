@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -165,6 +165,17 @@ describe('runCli', () => {
 		expect(await run).toEqual({ ok: false, code: 'cancelled' });
 		await vi.waitFor(() => expect(isRunning(pid)).toBe(false));
 		expect(existsSync(lastCall().cwd)).toBe(false);
+	});
+	it('removes what an interrupted run left behind, but not the folder of a running one', async () => {
+		vi.stubEnv('TMPDIR', folder);
+		const [old, fresh, other] = ['apply-cli-old', 'apply-cli-new', 'other'].map((name) =>
+			join(folder, name)
+		);
+		for (const path of [old, fresh, other]) mkdirSync(path);
+		const longAgo = new Date(Date.now() - 11 * 60_000);
+		for (const path of [old, other]) utimesSync(path, longAgo, longAgo);
+		await runCli(fake, ['auth'], { signal, timeoutMs: 5000 });
+		expect([old, fresh, other].map(existsSync)).toEqual([false, true, true]);
 	});
 	it('stops a tool that takes too long', async () => {
 		const run = await runCli(fake, args, { input: '[[fake:hang]]', signal, timeoutMs: 700 });

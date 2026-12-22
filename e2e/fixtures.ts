@@ -1,18 +1,114 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import {
+	chromium,
+	expect,
+	test as base,
+	type BrowserContext,
+	type BrowserContextOptions,
+	type Page
+} from '@playwright/test';
+import { EXTENSION_ID } from '../src/extension/manifest';
+import { install } from '../src/helper/install';
 import type { ApplicationRecord } from '../src/lib/schemas';
-import { record, settings } from '../tests/samples';
+import type { Result } from '../src/lib/errors';
+import type { TaskName } from '../src/lib/server/tasks';
+import { facts, greyPhoto, record, settings } from '../tests/samples';
+import { DIST } from './build';
+
+/** The tool's address. A page is named by what follows, such as `#/records`. */
+export const APP = `chrome-extension://${EXTENSION_ID}/index.html`;
+
+type Browser = {
+	context: BrowserContext;
+	/** The stand-in `claude` and browser come first on the helper's path: no test reaches a real AI. */
+	installHelper: () => void;
+	close: () => Promise<void>;
+};
+
+/** A new browser with the extension in it and nothing saved. */
+async function launch(options: BrowserContextOptions, withHelper = true): Promise<Browser> {
+	const profile = mkdtempSync(join(tmpdir(), 'apply-e2e-'));
+	// Each browser gets its own helper, so that tests running side by side do not share one.
+	const places = { hosts: join(profile, 'NativeMessagingHosts'), helper: join(profile, 'helper') };
+	cpSync(join(DIST, 'helper'), places.helper, { recursive: true });
+	const path = `${import.meta.dirname}/bin:${process.env.PATH}`;
+	const installHelper = () => void install(places, process.execPath, path);
+	if (withHelper) installHelper();
+	const extension = join(DIST, 'extension');
+	const context = await chromium.launchPersistentContext(profile, {
+		...options,
+		channel: 'chromium',
+		baseURL: APP,
+		args: [
+			'--enable-unsafe-extension-debugging',
+			`--disable-extensions-except=${extension}`,
+			`--load-extension=${extension}`
+		]
+	});
+	return {
+		context,
+		installHelper,
+		close: async () => {
+			await context.close();
+			rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+		}
+	};
+}
+
+/** Makes every `goto` a full page load, although only the part after the # changes. */
+function alwaysLoad(page: Page) {
+	const goto = page.goto.bind(page);
+	page.goto = async (url, options) => {
+		await goto('about:blank');
+		return goto(url, options);
+	};
+	return page;
+}
+
+/** Lets one task fail or succeed in a way that the stand-in tools cannot play. */
+async function answer(page: Page, task: TaskName, result: Result<unknown>) {
+	const part = Buffer.from(JSON.stringify(result)).toString('base64');
+	const replace = ({ task, part }: { task: string; part: string }) => {
+		const connect = chrome.runtime.connectNative.bind(chrome.runtime);
+		chrome.runtime.connectNative = (name) => {
+			const port = connect(name);
+			const listeners: ((message: unknown) => void)[] = [];
+			const post = port.postMessage.bind(port);
+			port.onMessage.addListener((message) => listeners.forEach((listener) => listener(message)));
+			return {
+				onMessage: {
+					addListener: (listener: (message: unknown) => void) => listeners.push(listener)
+				},
+				onDisconnect: port.onDisconnect,
+				disconnect: () => port.disconnect(),
+				postMessage: (message: { task: string }) =>
+					message.task === task
+						? listeners.forEach((listener) => listener({ part, last: true }))
+						: post(message)
+			} as unknown as chrome.runtime.Port;
+		};
+	};
+	await page.evaluate(replace, { task, part });
+}
 
 type Seed = {
 	settings?: boolean;
 	profile?: boolean;
+	cvDetails?: boolean;
+	photo?: boolean;
 	records?: ApplicationRecord[];
 	draft?: { url: string; text: string; running: boolean };
 };
 
 /** Fills IndexedDB the way a returning user would find it. */
-async function seed(page: Page, { settings: ready = true, profile = true, records, draft }: Seed) {
-	await page.goto('/setup');
+async function seed(
+	page: Page,
+	{ settings: ready = true, profile = true, cvDetails, photo, records, draft }: Seed
+) {
+	await page.goto('#/setup');
 	await page.getByRole('heading', { level: 1 }).waitFor();
 	await page.evaluate(
 		async (data) => {
@@ -24,6 +120,8 @@ async function seed(page: Page, { settings: ready = true, profile = true, record
 			const write = db.transaction(['settings', 'profile', 'drafts', 'records'], 'readwrite');
 			if (data.settings) write.objectStore('settings').put(data.settings, 'current');
 			if (data.profile) write.objectStore('profile').put(data.profile, 'current');
+			if (data.cvDetails) write.objectStore('profile').put(data.cvDetails, 'cv');
+			if (data.photo) write.objectStore('profile').put(data.photo, 'photo');
 			if (data.draft) write.objectStore('drafts').put(data.draft, 'current');
 			for (const row of data.records) write.objectStore('records').put(row);
 			await new Promise((resolve) => (write.oncomplete = resolve));
@@ -35,6 +133,8 @@ async function seed(page: Page, { settings: ready = true, profile = true, record
 				markdown: '## Skills\nTypeScript, React',
 				updatedAt: '2026-12-01T10:00:00.000Z'
 			},
+			cvDetails: cvDetails && { facts, updatedAt: '2026-12-02T10:00:00.000Z' },
+			photo: photo && greyPhoto,
 			records: records ?? [],
 			draft
 		}
@@ -55,11 +155,33 @@ async function inspect(page: Page, name: string) {
 	});
 }
 
-export const test = base.extend<{
+type Fixtures = {
+	/** False leaves the helper out, as before `pnpm helper:install`. */
+	helper: boolean;
+	browserWithTool: Browser;
 	seed: (state?: Seed) => Promise<void>;
 	inspect: (name: string) => Promise<void>;
-}>({
+	answer: (task: TaskName, result: Result<unknown>) => Promise<void>;
+	/** A second, empty browser. */
+	otherPage: Page;
+};
+
+export const test = base.extend<Fixtures>({
+	helper: [true, { option: true }],
+	browserWithTool: async ({ colorScheme, viewport, helper }, use) => {
+		const browser = await launch({ colorScheme, viewport }, helper);
+		await use(browser);
+		await browser.close();
+	},
+	context: async ({ browserWithTool }, use) => use(browserWithTool.context),
+	page: async ({ context }, use) => use(alwaysLoad(context.pages()[0])),
+	otherPage: async ({ colorScheme, viewport }, use) => {
+		const browser = await launch({ colorScheme, viewport });
+		await use(alwaysLoad(browser.context.pages()[0]));
+		await browser.close();
+	},
 	seed: async ({ page }, use) => use((state = {}) => seed(page, state)),
-	inspect: async ({ page }, use) => use((name) => inspect(page, name))
+	inspect: async ({ page }, use) => use((name) => inspect(page, name)),
+	answer: async ({ page }, use) => use((task, result) => answer(page, task, result))
 });
 export { expect, record };

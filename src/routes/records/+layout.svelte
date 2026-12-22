@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
-	import { formatDate } from '#lib/format.ts';
+	import { formatDate, formatDay } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { data, children }: LayoutProps = $props();
@@ -11,10 +11,16 @@
 <div class="stack">
 	<h1 tabindex="-1">{m.nav_records()}</h1>
 	{#if data.unreadable}<p>{m.records_unreadable({ count: data.unreadable })}</p>{/if}
+	{#if data.backupDue}
+		<p>
+			{m.backup_due()}
+			<a href={resolve('/settings')}>{m.backup_due_link()}</a>
+		</p>
+	{/if}
 	{#if data.records.length}
 		<div class="panes">
 			<ul>
-				{#each data.records as { id, createdAt, analysis } (id)}
+				{#each data.records as { id, createdAt, analysis, appliedAt } (id)}
 					<li>
 						<a
 							href={resolve('/records/[id]', { id })}
@@ -22,7 +28,11 @@
 						>
 							<strong>{analysis.company.name}</strong>
 							<span>{analysis.role.title}</span>
-							<span class="hint">{formatDate(createdAt)} · {m.status_considering()}</span>
+							<span class="hint">
+								{formatDate(createdAt)} · {appliedAt
+									? m.status_applied({ date: formatDay(appliedAt) })
+									: m.status_considering()}
+							</span>
 						</a>
 					</li>
 				{/each}

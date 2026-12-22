@@ -13,13 +13,13 @@
 	let dark = $state(document.documentElement.dataset.theme === 'dark');
 
 	const links = [
-		{ href: resolve('/'), label: m.nav_analyse },
-		{ href: resolve('/records'), label: m.nav_records },
-		{ href: resolve('/profile'), label: m.nav_profile },
-		{ href: resolve('/settings'), label: m.nav_settings }
-	];
-	const isCurrent = (href: string) =>
-		href === resolve('/') ? page.url.pathname === href : page.url.pathname.startsWith(href);
+		{ route: '/', label: m.nav_analyse },
+		{ route: '/records', label: m.nav_records },
+		{ route: '/profile', label: m.nav_profile },
+		{ route: '/settings', label: m.nav_settings }
+	] as const;
+	const isCurrent = (route: string) =>
+		route === '/' ? page.route.id === route : page.route.id?.startsWith(route);
 
 	function toggleTheme() {
 		dark = !dark;
@@ -39,9 +39,8 @@
 	<span class="brand">apply</span>
 	{#if data.settings}
 		<nav aria-label={m.nav_label()}>
-			{#each links as { href, label } (href)}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
-				<a {href} aria-current={isCurrent(href) ? 'page' : undefined}>{label()}</a>
+			{#each links as { route, label } (route)}
+				<a href={resolve(route)} aria-current={isCurrent(route) ? 'page' : undefined}>{label()}</a>
 			{/each}
 		</nav>
 	{/if}

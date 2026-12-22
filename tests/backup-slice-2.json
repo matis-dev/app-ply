@@ -1,0 +1,236 @@
+{
+	"app": "apply",
+	"version": 1,
+	"exportedAt": "2026-12-21T10:00:00.000Z",
+	"settings": { "provider": "claude", "model": "sonnet", "effort": "medium" },
+	"profile": {
+		"markdown": "# Alex Müller\nReact seit 2022, Łódź",
+		"updatedAt": "2026-12-20T10:00:00.000Z"
+	},
+	"cvDetails": {
+		"facts": {
+			"name": "Alex Müller",
+			"title": "Senior Web Engineer",
+			"contact": {
+				"email": "alex@example.com",
+				"phone": "+49 30 0000000",
+				"street": "Beispielweg 1",
+				"city": "10115 Berlin",
+				"linkedin": "alex-mueller",
+				"website": "alex.example"
+			},
+			"summary": "I build accessible web applications.",
+			"jobs": [
+				{
+					"start": "2022",
+					"title": "Senior Web Engineer",
+					"employer": "Hafen Digital GmbH",
+					"place": "Berlin, Germany",
+					"id": "job-a",
+					"bullets": ["Built the booking app in React.", "Led the accessibility reviews."]
+				},
+				{
+					"start": "2018",
+					"end": "2022",
+					"title": "Web Developer",
+					"employer": "Kiosk Labs",
+					"place": "Gdańsk, Poland",
+					"id": "job-b",
+					"bullets": ["Maintained PHP sites."]
+				}
+			],
+			"education": [
+				{ "start": "2014", "end": "2018", "title": "Computer Science", "place": "Gdańsk" }
+			],
+			"skills": [
+				{ "name": "Dev skills", "items": ["TypeScript", "React", "PHP"] },
+				{ "name": "UI/UX skills", "items": ["Figma", "WCAG"] }
+			],
+			"languages": { "de": "Polnisch, Englisch, Deutsch", "en": "Polish, English, German" }
+		},
+		"updatedAt": "2026-12-20T10:00:00.000Z"
+	},
+	"photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADklEQVR4nGPYt49h3z4ACO4C+Qh6NHcAAAAASUVORK5CYII=",
+	"draft": { "url": "", "text": "Half a posting", "running": false },
+	"records": [
+		{
+			"id": "0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0009",
+			"createdAt": "2026-12-20T10:00:00.000Z",
+			"status": "applied",
+			"appliedAt": "2026-12-21",
+			"postingText": "A second posting",
+			"analysis": {
+				"company": {
+					"name": "Nordlicht Software GmbH",
+					"summary": "Nordlicht builds scheduling software for hospitals and clinics."
+				},
+				"role": {
+					"title": "Senior Frontend Engineer (m/w/d)",
+					"location": "Berlin",
+					"schedule": "Hybrid, three days a week on site",
+					"focus": [
+						"Own the web client used by ward staff.",
+						"Lead the move to a shared design system."
+					],
+					"stack": ["TypeScript", "React", "Node.js"]
+				},
+				"fit": {
+					"strengths": [
+						{
+							"point": "You have run React in production for years.",
+							"evidence": "Web engineer, 2022 to 2026"
+						}
+					],
+					"hurdles": [
+						{
+							"point": "Three days on site.",
+							"detail": "You live about an hour from Berlin by train."
+						}
+					]
+				},
+				"language": {
+					"posting": "German",
+					"recommended": "German",
+					"reason": "The posting is in German and asks for German documents."
+				},
+				"verdict": {
+					"recommendation": "apply",
+					"note": "The core stack matches; the commute is the open point."
+				}
+			},
+			"documents": {
+				"template": "plain",
+				"photo": { "letter": true, "cv": true },
+				"letter": {
+					"de": {
+						"current": {
+							"name": "Alex Müller",
+							"title": "Senior Web Engineer",
+							"contact": {
+								"email": "alex@example.com",
+								"phone": "+49 30 0000000",
+								"street": "Beispielweg 1",
+								"city": "10115 Berlin",
+								"linkedin": "alex-mueller",
+								"website": "alex.example"
+							},
+							"greeting": "Sehr geehrtes Nordlicht-Team,",
+							"body": "hiermit bewerbe ich mich auf die Position als Senior Frontend Engineer (m/w/d) in Berlin.\n\nBei Hafen Digital habe ich die Buchungsanwendung in React gebaut und die Prüfungen zur Barrierefreiheit geleitet.\n\nVielen Dank für Ihre Zeit.",
+							"closing": "Mit freundlichen Grüßen"
+						},
+						"previous": {
+							"name": "Alex Müller",
+							"title": "Senior Web Engineer",
+							"contact": {
+								"email": "alex@example.com",
+								"phone": "+49 30 0000000",
+								"street": "Beispielweg 1",
+								"city": "10115 Berlin",
+								"linkedin": "alex-mueller",
+								"website": "alex.example"
+							},
+							"greeting": "Sehr geehrtes Nordlicht-Team,",
+							"body": "hiermit bewerbe ich mich auf die Position als Senior Frontend Engineer (m/w/d) in Berlin.\n\nBei Hafen Digital habe ich die Buchungsanwendung in React gebaut und die Prüfungen zur Barrierefreiheit geleitet.\n\nVielen Dank für Ihre Zeit.",
+							"closing": "Viele Grüße"
+						},
+						"request": "Kürzer."
+					}
+				},
+				"cv": {
+					"en": {
+						"current": {
+							"name": "Alex Müller",
+							"title": "Senior Web Engineer",
+							"contact": {
+								"email": "alex@example.com",
+								"phone": "+49 30 0000000",
+								"street": "Beispielweg 1",
+								"city": "10115 Berlin",
+								"linkedin": "alex-mueller",
+								"website": "alex.example"
+							},
+							"summary": "Ich baue barrierefreie Webanwendungen für Kliniken.",
+							"jobs": [
+								{
+									"start": "2022",
+									"title": "Senior Web Engineer",
+									"employer": "Hafen Digital GmbH",
+									"place": "Berlin, Germany",
+									"id": "job-a",
+									"bullets": ["Buchungsanwendung in React gebaut."]
+								},
+								{
+									"start": "2018",
+									"end": "2022",
+									"title": "Web Developer",
+									"employer": "Kiosk Labs",
+									"place": "Gdańsk, Poland",
+									"id": "job-b",
+									"bullets": ["Maintained PHP sites."]
+								}
+							],
+							"education": [
+								{ "start": "2014", "end": "2018", "title": "Computer Science", "place": "Gdańsk" }
+							],
+							"skills": [
+								{ "name": "Dev skills", "items": ["React", "TypeScript"] },
+								{ "name": "UI/UX skills", "items": ["WCAG"] }
+							],
+							"languages": "Polish, English, German"
+						},
+						"request": ""
+					}
+				},
+				"type": "cv",
+				"language": "en",
+				"running": false
+			}
+		},
+		{
+			"id": "0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0001",
+			"createdAt": "2026-12-01T10:00:00.000Z",
+			"status": "considering",
+			"url": "https://jobs.example/frontend",
+			"postingText": "Senior Frontend Engineer (m/w/d) in Berlin.",
+			"analysis": {
+				"company": {
+					"name": "Nordlicht Software GmbH",
+					"summary": "Nordlicht builds scheduling software for hospitals and clinics."
+				},
+				"role": {
+					"title": "Senior Frontend Engineer (m/w/d)",
+					"location": "Berlin",
+					"schedule": "Hybrid, three days a week on site",
+					"focus": [
+						"Own the web client used by ward staff.",
+						"Lead the move to a shared design system."
+					],
+					"stack": ["TypeScript", "React", "Node.js"]
+				},
+				"fit": {
+					"strengths": [
+						{
+							"point": "You have run React in production for years.",
+							"evidence": "Web engineer, 2022 to 2026"
+						}
+					],
+					"hurdles": [
+						{
+							"point": "Three days on site.",
+							"detail": "You live about an hour from Berlin by train."
+						}
+					]
+				},
+				"language": {
+					"posting": "German",
+					"recommended": "German",
+					"reason": "The posting is in German and asks for German documents."
+				},
+				"verdict": {
+					"recommendation": "apply",
+					"note": "The core stack matches; the commute is the open point."
+				}
+			}
+		}
+	]
+}

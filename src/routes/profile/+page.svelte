@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { beforeNavigate } from '$app/navigation';
 	import { onDestroy } from 'svelte';
+	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import { post } from '#lib/api.ts';
 	import type { ErrorCode } from '#lib/errors.ts';
@@ -55,7 +56,7 @@
 		sourceProblem = undefined;
 		notify(m.profile_building());
 		const result = await post(
-			'/api/ai/profile',
+			'profile',
 			{ settings: data.settings, sourceText },
 			builtProfileSchema,
 			run.signal
@@ -145,6 +146,7 @@
 					{m.profile_save()}
 				</button>
 				{#if unsaved}<span class="hint">{m.profile_unsaved()}</span>{/if}
+				{#if saved}<a href={resolve('/profile/cv')}>{m.cv_link()}</a>{/if}
 			</div>
 		</form>
 	</div>

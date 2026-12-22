@@ -6,6 +6,7 @@
 	import { providers } from '#lib/providers.ts';
 	import type { Settings } from '#lib/schemas.ts';
 	import { saveSettings } from '#lib/storage/db.ts';
+	import BackupSection from '#lib/ui/BackupSection.svelte';
 	import Connection from '#lib/ui/Connection.svelte';
 	import ModelFields from '#lib/ui/ModelFields.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
@@ -15,7 +16,6 @@
 	// svelte-ignore state_referenced_locally
 	let settings = $state<Settings>(data.settings!);
 	let problem = $state<ErrorCode>();
-	const persisted = navigator.storage?.persisted().catch(() => false) ?? Promise.resolve(false);
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -47,8 +47,7 @@
 	</section>
 	<section class="stack">
 		<h2>{m.settings_storage()}</h2>
-		<p>
-			{#await persisted then safe}{safe ? m.storage_protected() : m.storage_unprotected()}{/await}
-		</p>
+		<p>{m.storage_text()}</p>
 	</section>
+	<BackupSection />
 </div>

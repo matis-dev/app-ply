@@ -1,4 +1,11 @@
-import type { Analysis, ApplicationRecord, Settings } from '../src/lib/schemas.ts';
+import type {
+	Analysis,
+	ApplicationRecord,
+	CvFacts,
+	CvReply,
+	LetterText,
+	Settings
+} from '../src/lib/schemas.ts';
 
 export const settings: Settings = { provider: 'claude', model: 'sonnet', effort: 'medium' };
 
@@ -44,3 +51,62 @@ export const record: ApplicationRecord = {
 	postingText: 'Senior Frontend Engineer (m/w/d) in Berlin.',
 	analysis
 };
+
+export const facts: CvFacts = {
+	name: 'Alex Müller',
+	title: 'Senior Web Engineer',
+	contact: {
+		email: 'alex@example.com',
+		phone: '+49 30 0000000',
+		street: 'Beispielweg 1',
+		city: '10115 Berlin',
+		linkedin: 'alex-mueller',
+		website: 'alex.example'
+	},
+	summary: 'I build accessible web applications.',
+	jobs: [
+		{
+			id: 'job-a',
+			start: '2022',
+			title: 'Senior Web Engineer',
+			employer: 'Hafen Digital GmbH',
+			place: 'Berlin, Germany',
+			bullets: ['Built the booking app in React.', 'Led the accessibility reviews.']
+		},
+		{
+			id: 'job-b',
+			start: '2018',
+			end: '2022',
+			title: 'Web Developer',
+			employer: 'Kiosk Labs',
+			place: 'Gdańsk, Poland',
+			bullets: ['Maintained PHP sites.']
+		}
+	],
+	education: [{ start: '2014', end: '2018', title: 'Computer Science', place: 'Gdańsk' }],
+	skills: [
+		{ name: 'Dev skills', items: ['TypeScript', 'React', 'PHP'] },
+		{ name: 'UI/UX skills', items: ['Figma', 'WCAG'] }
+	],
+	languages: { de: 'Polnisch, Englisch, Deutsch', en: 'Polish, English, German' }
+};
+
+export const letterText: LetterText = {
+	greeting: 'Sehr geehrtes Nordlicht-Team,',
+	body: 'hiermit bewerbe ich mich auf die Position als Senior Frontend Engineer (m/w/d) in Berlin.\n\nBei Hafen Digital habe ich die Buchungsanwendung in React gebaut und die Prüfungen zur Barrierefreiheit geleitet.\n\nVielen Dank für Ihre Zeit.',
+	closing: 'Mit freundlichen Grüßen'
+};
+
+export const cvAnswer: CvReply = {
+	summary: 'Ich baue barrierefreie Webanwendungen für Kliniken.',
+	jobs: [{ id: 'job-a', bullets: ['Buchungsanwendung in React gebaut.'] }],
+	skills: ['React', 'TypeScript', 'WCAG']
+};
+
+/** One transparent pixel. */
+export const photo =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** A plain grey square, visible in screenshots. */
+export const greyPhoto =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADklEQVR4nGPYt49h3z4ACO4C+Qh6NHcAAAAASUVORK5CYII=';

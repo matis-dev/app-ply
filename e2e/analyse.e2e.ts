@@ -11,7 +11,7 @@ const text = 'Posting text';
 test('analyses a pasted posting and saves the record', async ({ page, seed, inspect }) => {
 	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
 	await seed();
-	await page.goto('/');
+	await page.goto('#/');
 	await inspect('analyse-empty');
 	await page.getByLabel(text).fill('Senior Frontend Engineer (m/w/d) in Berlin.');
 	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
@@ -32,19 +32,18 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 test('fetches a posting from its link; an unreadable link leads to pasting', async ({
 	page,
 	seed,
-	inspect
+	inspect,
+	answer
 }) => {
 	await seed();
-	await page.goto('/');
+	await page.goto('#/');
 	await page.getByLabel('Link to the posting').fill('http://127.0.0.1:9/job');
 	await page.getByRole('button', { name: 'Fetch posting' }).click();
 	await expect(page.locator('.problem')).toContainText('private network address');
 	await expect(page.locator('.problem')).toBeFocused();
 	await inspect('analyse-fetch-failed');
 
-	await page.route('**/api/posting/fetch', (route) =>
-		route.fulfill({ json: { ok: true, data: 'The fetched posting' } })
-	);
+	await answer('posting', { ok: true, data: 'The fetched posting' });
 	await page.getByLabel('Link to the posting').fill('https://jobs.example/new');
 	await page.getByRole('button', { name: 'Fetch posting' }).click();
 	await expect(page.getByLabel(text)).toHaveValue('The fetched posting');
@@ -57,7 +56,7 @@ test('fetches a posting from its link; an unreadable link leads to pasting', asy
 
 test('can be cancelled, and an AI failure can be run again', async ({ page, seed, inspect }) => {
 	await seed();
-	await page.goto('/');
+	await page.goto('#/');
 	await page.getByLabel(text).fill('[[fake:hang]]');
 	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
 	await expect(page.getByRole('article')).toHaveAttribute('aria-busy', 'true');
@@ -81,7 +80,7 @@ test('closing or leaving the page mid-analysis keeps the text for another run', 
 	seed
 }) => {
 	await seed();
-	await page.goto('/');
+	await page.goto('#/');
 	await page.getByLabel(text).fill('Keep me [[fake:hang]]');
 	await page.getByRole('button', { name: 'Analyse', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
@@ -98,40 +97,30 @@ test('closing or leaving the page mid-analysis keeps the text for another run', 
 
 test('warns when a link was analysed before', async ({ page, seed }) => {
 	await seed({ records: [record] });
-	await page.goto('/');
+	await page.goto('#/');
 	await page.getByLabel('Link to the posting').fill(record.url!);
 	await page.getByLabel(text).click();
 	await expect(page.getByText('You analysed this link on Dec 1, 2026.')).toBeVisible();
 	await page.getByRole('link', { name: 'Open that record' }).click();
-	await expect(page).toHaveURL(`/records/${record.id}`);
+	await expect(page).toHaveURL(`#/records/${record.id}`);
 });
 
 test('without a profile, points to creating one', async ({ page, seed, inspect }) => {
 	await seed({ profile: false, draft: { url: '', text: 'A posting', running: false } });
-	await page.goto('/');
+	await page.goto('#/');
 	await expect(page.getByRole('button', { name: 'Analyse', exact: true })).toBeDisabled();
 	await inspect('analyse-no-profile');
 	await page.getByRole('link', { name: 'Create your profile' }).click();
-	await expect(page).toHaveURL('/profile');
+	await expect(page).toHaveURL('#/profile');
 });
 
 test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 	const summary = '<img src=x onerror="document.title=\'pwned\'">';
 	const hostile = { ...record, analysis: { ...analysis, company: { name: 'X', summary } } };
 	await seed({ records: [hostile] });
-	await page.goto(`/records/${record.id}`);
+	await page.goto(`#/records/${record.id}`);
 	await expect(page.getByText(summary)).toBeVisible();
 	await expect(page.locator('article img')).toHaveCount(0);
-});
-
-test('the server refuses requests that do not come from the app', async ({ request }) => {
-	const send = (headers: Record<string, string>) =>
-		request.post('/api/provider/check', { headers, data: { provider: 'claude' } });
-	expect((await send({ origin: 'https://evil.example' })).status()).toBe(403);
-	expect((await send({ host: 'evil.example' })).status()).toBe(403);
-	// SvelteKit's own cross-site check may answer before ours does; either way it is refused.
-	expect([403, 415]).toContain((await send({ 'content-type': 'text/plain' })).status());
-	expect((await send({})).status()).toBe(200);
 });
 
 for (const [how, leave] of [
@@ -143,7 +132,7 @@ for (const [how, leave] of [
 		const id = randomUUID();
 		const pidFile = join(tmpdir(), `fake-cli-${id}`);
 		await seed();
-		await page.goto('/');
+		await page.goto('#/');
 		await page.getByLabel(text).fill(`[[fake:hang]] [[pid:${id}]]`);
 		await page.getByRole('button', { name: 'Analyse', exact: true }).click();
 		await expect.poll(() => existsSync(pidFile)).toBe(true);

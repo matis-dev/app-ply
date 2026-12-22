@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { providers, type ProviderId } from '#lib/providers.ts';
 	import type { Settings } from '#lib/schemas.ts';
-	import { getProfile, requestPersistence, saveSettings } from '#lib/storage/db.ts';
+	import { getProfile, saveSettings } from '#lib/storage/db.ts';
 	import Connection from '#lib/ui/Connection.svelte';
 	import ModelFields from '#lib/ui/ModelFields.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
@@ -31,7 +31,6 @@
 		problem = undefined;
 		try {
 			await saveSettings(settings);
-			await requestPersistence();
 			const next = (await getProfile()) ? resolve('/') : resolve('/profile');
 			await goto(next, { invalidateAll: true });
 		} catch {

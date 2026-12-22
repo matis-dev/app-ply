@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { record, settings } from '../../../tests/samples.ts';
+import { facts, photo, record, settings } from '../../../tests/samples.ts';
 
 let db: typeof import('./db');
 
@@ -80,10 +80,121 @@ describe('storage', () => {
 		open.mockRestore();
 		expect(await db.getSettings()).toBeUndefined();
 	});
-	it('reports whether the browser agreed to keep the data', async () => {
-		vi.stubGlobal('navigator', { storage: { persist: () => Promise.resolve(true) } });
-		expect(await db.requestPersistence()).toBe(true);
-		vi.stubGlobal('navigator', {});
-		expect(await db.requestPersistence()).toBe(false);
+});
+
+describe('backup reminder', () => {
+	const DAY = 24 * 60 * 60_000;
+	const later = (days: number) => Date.now() + days * DAY;
+
+	it('stays quiet while there is nothing to save', async () => {
+		expect(await db.isBackupDue()).toBe(false);
+		await db.saveDraft({ url: '', text: 'x', running: false });
+		expect(await db.isBackupDue()).toBe(false);
+	});
+	it.each([
+		['a record', () => db.saveRecord(record)],
+		['a photo', () => db.savePhoto(photo)],
+		['a removed photo', () => db.deletePhoto()]
+	])('asks for the first backup after saving %s', async (_name, change) => {
+		await change();
+		expect(await db.isBackupDue()).toBe(true);
+	});
+	it('comes back only when something changed and seven days have passed', async () => {
+		await db.saveRecord(record);
+		const before = new Date();
+		await db.noteBackup(before.toISOString());
+		expect(await db.isBackupDue(later(30))).toBe(false);
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		await db.updateRecord(record.id, { status: 'considering' });
+		expect(await db.isBackupDue(before.getTime() + 7 * DAY)).toBe(false);
+		expect(await db.isBackupDue(before.getTime() + 7 * DAY + 1)).toBe(true);
+	});
+	it('counts a restored file as the last backup', async () => {
+		await db.saveRecord(record);
+		await db.importAll((await db.exportAll()).backup);
+		expect(await db.isBackupDue(later(30))).toBe(false);
+	});
+});
+
+describe('partial changes', () => {
+	it('changes one part of a record and keeps the rest', async () => {
+		await db.saveRecord(record);
+		const change = { status: 'applied', appliedAt: '2026-12-20' } as const;
+		expect(await db.updateRecord(record.id, change)).toEqual({ ...record, ...change });
+		await db.updateRecord(record.id, { status: 'considering', appliedAt: undefined });
+		expect((await db.getRecord(record.id))?.status).toBe('considering');
+	});
+	it('does not bring back a deleted record', async () => {
+		expect(await db.updateRecord(record.id, { status: 'considering' })).toBeUndefined();
+		expect((await db.listRecords()).records).toEqual([]);
+	});
+	it('removes the photo', async () => {
+		await db.savePhoto(photo);
+		expect(await db.getPhoto()).toBe(photo);
+		await db.deletePhoto();
+		expect(await db.getPhoto()).toBeUndefined();
+	});
+});
+
+describe('backup', () => {
+	const profile = { markdown: '## Skills', updatedAt: '2026-12-01T10:00:00.000Z' };
+	const cvDetails = { facts, updatedAt: '2026-12-02T10:00:00.000Z' };
+	const asFile = (value: unknown) => new Blob([JSON.stringify(value)]);
+	async function fill() {
+		await db.saveSettings(settings);
+		await db.saveProfile(profile);
+		await db.saveCvDetails(cvDetails);
+		await db.savePhoto(photo);
+		await db.saveDraft({ url: '', text: 'draft', running: false });
+		await db.saveRecord(record);
+	}
+
+	it('brings everything back in an empty browser', async () => {
+		await fill();
+		const { backup, unreadable } = await db.exportAll();
+		expect(unreadable).toBe(0);
+		const file = asFile(backup);
+
+		globalThis.indexedDB = new IDBFactory();
+		vi.resetModules();
+		db = await import('./db');
+		const read = await db.readBackup(file);
+		if (!read.ok) throw new Error(read.code);
+		await db.importAll(read.data);
+		expect((await db.exportAll()).backup).toEqual({
+			...backup,
+			exportedAt: expect.any(String) as string
+		});
+		expect(await db.getCvDetails()).toEqual(cvDetails);
+	});
+	it('replaces what was there, and copes with an empty backup', async () => {
+		await fill();
+		const exportedAt = '2026-12-21T10:00:00.000Z';
+		await db.importAll({ app: 'apply', version: 1, exportedAt, records: [] });
+		expect(await db.getProfile()).toBeUndefined();
+		expect((await db.listRecords()).records).toEqual([]);
+	});
+	it('refuses a file that is not a complete backup', async () => {
+		await fill();
+		const { backup } = await db.exportAll();
+		const bad = [
+			new Blob(['not json']),
+			asFile({ ...backup, app: 'other' }),
+			asFile({ ...backup, version: 2 }),
+			asFile({ ...backup, records: [record, { id: 'broken' }] }),
+			asFile({ ...backup, records: [{ ...record, url: 'javascript:alert(1)' }] }),
+			asFile({ ...backup, photo: 'https://example.com/me.png' }),
+			{ size: db.BACKUP_MAX + 1 } as Blob
+		];
+		for (const file of bad)
+			expect(await db.readBackup(file)).toEqual({ ok: false, code: 'backup-invalid' });
+	});
+	it('leaves everything as it was when a write fails halfway', async () => {
+		await fill();
+		const { backup } = await db.exportAll();
+		const unstorable = { ...record, id: () => {} } as unknown as typeof record;
+		await expect(db.importAll({ ...backup, records: [unstorable] })).rejects.toThrow();
+		expect((await db.exportAll()).backup.records).toEqual([record]);
+		expect(await db.getProfile()).toEqual(profile);
 	});
 });

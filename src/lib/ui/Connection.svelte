@@ -16,7 +16,7 @@
 		checking = true;
 		connected = false;
 		problem = undefined;
-		const result = await post('/api/provider/check', { provider }, z.literal(true));
+		const result = await post('check', { provider }, z.literal(true));
 		checking = false;
 		if (result.ok) {
 			connected = true;

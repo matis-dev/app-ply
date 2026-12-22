@@ -8,6 +8,7 @@ node_modules
 .cloudflare
 /.svelte-kit
 /build
+/dist
 
 # OS
 .DS_Store
@@ -24,6 +25,7 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 # Playwright
 test-results
+/e2e/.dist
 # Paraglide
 src/lib/paraglide
 project.inlang/cache/

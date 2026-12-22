@@ -45,7 +45,7 @@
 		fetching = true;
 		fetchProblem = undefined;
 		notify(m.analyse_fetching());
-		const reply = await post('/api/posting/fetch', { url }, z.string());
+		const reply = await post('posting', { url }, z.string());
 		fetching = false;
 		if (reply.ok) {
 			text = reply.data;
@@ -65,7 +65,7 @@
 		const posting = text;
 		const link = httpUrl.safeParse(url).data;
 		const reply = await post(
-			'/api/ai/analyse',
+			'analyse',
 			{ settings: data.settings, profile: data.profile?.markdown, posting },
 			analysisSchema,
 			run.signal
@@ -191,20 +191,5 @@
 	.earlier {
 		padding: var(--space-3) var(--space-4);
 		border: 1px solid var(--warning);
-	}
-	.progress {
-		height: 3px;
-		background: linear-gradient(var(--text) 0 0) 0 0 / 30% 100% no-repeat var(--border);
-		animation: slide 1.6s ease-in-out infinite alternate;
-	}
-	@keyframes slide {
-		to {
-			background-position: 100% 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.progress {
-			animation: none;
-		}
 	}
 </style>

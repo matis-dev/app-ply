@@ -1,51 +1,96 @@
 # apply
 
-A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. Later slices draft cover letters and CVs in your own template and help fill in application forms.
+A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
 
 ## Who it is for
 
-One person running it on their own machine. It is not a hosted service: there are no accounts, and your data stays in your browser.
+One person running it on their own machine. It is not a hosted service: there are no accounts, and your data stays in your browser, inside the extension.
 
 ## How it works
 
-- **Interface and data:** a SvelteKit app in your browser. Your profile, postings, and analyses are stored in the browser's IndexedDB.
-- **AI:** the app's local server runs Claude Code, which you are already logged into, so calls use your existing subscription instead of a pay-per-use API key. The same server fetches job links. Gemini CLI support is planned.
+- **Extension:** apply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
+- **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs Claude Code, which you are already logged into, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
+
+Gemini CLI support is planned.
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and [Claude Code](https://code.claude.com/docs) installed and logged in (`claude auth login`).
+apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and [Claude Code](https://code.claude.com/docs) installed and logged in (`claude auth login`).
 
-```sh
-pnpm install
-pnpm start
-```
+1. Build apply and tell Chrome where its helper is:
 
-Open the address it prints (`http://localhost:4173`). On the first visit:
+   ```sh
+   pnpm install
+   pnpm build
+   pnpm helper:install
+   ```
+
+   The last command writes one file, `~/.config/google-chrome/NativeMessagingHosts/app.apply.helper.json`. It lets this extension, and no other, start the helper.
+2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", and select the folder `dist/extension`. Keep the folder where it is: Chrome loads the extension from there.
+3. Click the apply icon. Chrome may hide it behind the puzzle-piece button, where you can pin it.
+
+On the first visit:
 
 1. **Set up:** check the connection to Claude Code, then choose a model and effort level.
 2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile, and correct anything that is wrong. Every analysis uses only what the profile says.
 3. **Analyse a posting:** fetch it from a link or paste its text. The analysis is saved to Records with the date and a copy of the posting.
+4. **Fill in your CV details:** open them from the Profile page. The AI copies your jobs, dates, skills, and contact details from the profile; check every field, because your documents use them exactly as written. Add a photo here if you want one.
+5. **Create documents:** open a record and choose Create documents. Write a cover letter or adapt your CV, in German or English, in your own design or a plain one-column template. Edit the text, or say what should change. Then download the page as PDF, PNG, or JPEG.
+6. **Mark as applied:** set the date on the record.
 
-Always use the same address: the browser keeps separate data for `localhost` and `127.0.0.1`. There is no backup function yet, so clearing your browser's site data deletes your records.
+**Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Backup); Records reminds you when there are changes that are more than a week without one. The same file moves your data to another computer. It is not encrypted.
+
+The app does not store finished PDFs. It keeps the text and makes the PDF again when you download it.
+
+### Update
+
+```sh
+pnpm build
+pnpm helper:install
+```
+
+Then press the reload button of apply on `chrome://extensions`, and reopen any apply tab. Do this right after building: an open tab can miss files that the build has replaced. Your data stays.
+
+Run `pnpm helper:install` again after updating Node.js or moving this folder. It stores where Node.js and Claude Code are.
+
+### Move from the version before the extension
+
+Download a backup in the old app (Settings, Backup), then restore it in the extension's Settings.
+
+### Remove
+
+Download a backup if you want to keep your data. Run `pnpm helper:remove`, then remove apply on `chrome://extensions`.
+
+### What the extension may do
+
+| Permission | Why |
+|---|---|
+| Communicate with a program on your computer (`nativeMessaging`) | Starts the helper |
+| Unlimited storage (`unlimitedStorage`) | Chrome does not clear your data when the disk is full |
+
+It has no access to the websites you visit.
 
 ## Development
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Start the development server |
+| `pnpm build` | Build the extension and the helper into `dist/` |
+| `pnpm helper:install`, `pnpm helper:remove` | Tell Chrome where the helper is, or take that back |
 | `pnpm lint` | Check formatting and lint rules |
 | `pnpm check` | Generate the translations and check types |
 | `pnpm test:coverage` | Run the unit and security tests |
 | `pnpm test:e2e` | Run the browser, screenshot, and accessibility tests |
 
-Before the first browser test, run `pnpm exec playwright install --only-shell chromium`. No test calls a real AI: they use the stand-in tool in `e2e/bin`. Interface texts are in `messages/en.json`.
+Before the first browser test, run `pnpm exec playwright install chromium`. The tests build into `e2e/.dist`, so they do not touch the extension you use. No test calls a real AI: they use the stand-in tools in `e2e/bin`. Interface texts are in `messages/en.json`.
 
 ## Status
 
-Pre-release. The first slice works: setup, profile, analysis, and records. Next come cover letters and CVs in your own template. There is no Gemini CLI support yet.
+Pre-release. Setup, profile, analysis, records, cover letters, CVs, and backup work. There is no Gemini CLI support yet, and apply does not fill in application forms yet.
 
 ## Project docs
 
 - [CHANGELOG.md](CHANGELOG.md): what changed, and when.
 - [DECISIONS.md](DECISIONS.md): why the project is built this way, including what was rejected.
 - [docs/spikes/cli-bridge.md](docs/spikes/cli-bridge.md): how the app runs Claude Code safely, and what was tested.
+- [docs/spikes/pdf.md](docs/spikes/pdf.md): how the app prints PDFs safely, and what was tested.
+- [docs/spikes/extension.md](docs/spikes/extension.md): how the extension and its helper work together, and what was tested.

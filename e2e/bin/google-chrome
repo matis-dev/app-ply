@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// Prints with the headless Chromium Playwright has installed, so the tests need no Chrome.
+import { globSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+
+// Playwright names the path of its full browser; the headless one is its neighbour.
+const [cache, build] = chromium.executablePath().split(/chromium-(\d+)/);
+const [browser] = globSync(`${cache}chromium_headless_shell-${build}/*/chrome-headless-shell`);
+process.execve(browser, [browser, ...process.argv.slice(2)], process.env);

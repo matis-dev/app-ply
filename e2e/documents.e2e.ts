@@ -1,0 +1,319 @@
+import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { ApplicationRecord, Documents } from '../src/lib/schemas';
+import { fullCv, fullLetter } from '../tests/long';
+import { facts, letterText } from '../tests/samples';
+import { expect, record, test } from './fixtures';
+
+const { name, title, contact } = facts;
+const base: Documents = {
+	type: 'letter',
+	language: 'de',
+	template: 'styled',
+	photo: { letter: true, cv: false },
+	letter: {
+		de: { current: { name, title, contact, ...letterText }, request: '' },
+		en: { current: { ...fullLetter, greeting: 'Dear Nordlicht team,' }, request: '' }
+	},
+	cv: { en: { current: fullCv, request: '' } },
+	running: false
+};
+const withDocuments = (change: Partial<Documents> = {}): ApplicationRecord => ({
+	...record,
+	documents: { ...base, ...change }
+});
+/** High enough to show the whole A4 page beside the form. */
+const TALL = { width: 1280, height: 1400 };
+const path = `#/documents/${record.id}`;
+const preview = (page: Page) => page.getByRole('region', { name: 'Page preview' });
+
+async function downloadFrom(page: Page, button: string) {
+	const waiting = page.waitForEvent('download');
+	await page.getByRole('button', { name: button, exact: true }).click();
+	const file = await waiting;
+	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
+}
+async function textOf(bytes: Buffer) {
+	const task = getDocument({ data: new Uint8Array(bytes) });
+	const pdf = await task.promise;
+	expect(pdf.numPages).toBe(1);
+	const { items } = await (await pdf.getPage(1)).getTextContent();
+	await task.destroy();
+	return items
+		.map((item) => ('str' in item ? item.str + (item.hasEOL ? ' ' : '') : ''))
+		.join('')
+		.replace(/\s+/g, ' ');
+}
+
+test('from a record to a letter that is written, revised, undone, and downloaded', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await seed({ cvDetails: true, photo: true, records: [record] });
+	await page.goto(`#/records/${record.id}`);
+	await page.getByRole('link', { name: 'Create documents' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(page.getByRole('radio', { name: 'German' })).toBeChecked();
+	await inspect('documents-empty');
+
+	await page.getByRole('button', { name: 'Write letter' }).click();
+	await expect(page.getByRole('status')).toHaveText('Text ready. Check it before you send it.');
+	await expect(page.getByLabel('Greeting')).toHaveValue(letterText.greeting);
+	await expect(preview(page)).toContainText('Buchungsanwendung in React');
+	await expect(page.getByText('Fits on the page.')).toBeVisible();
+
+	await page.getByLabel('What should change?').fill('Mention the reviews.');
+	await page.getByRole('button', { name: 'Revise' }).click();
+	await expect(preview(page)).toContainText('Beispiele meiner Prüfungen');
+	await expect(page.getByLabel('What should change?')).toHaveValue('');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(preview(page)).not.toContainText('Beispiele meiner Prüfungen');
+	await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+
+	await page.getByLabel('Closing').fill('Viele Grüße aus Berlin');
+	const file = await downloadFrom(page, 'Download PDF');
+	expect(file.name).toBe('Alex-Mueller_Anschreiben_Nordlicht-Software-GmbH.pdf');
+	const text = await textOf(file.bytes);
+	const parts = [
+		name.toUpperCase(),
+		letterText.greeting,
+		'Vielen Dank für Ihre Zeit.',
+		'Viele Grüße aus Berlin'
+	];
+	const positions = parts.map((part) => text.indexOf(part));
+	expect(Math.min(...positions), text).toBeGreaterThanOrEqual(0);
+	expect(positions).toEqual([...positions].sort((a, b) => a - b));
+
+	await page.reload();
+	await expect(page.getByLabel('Closing')).toHaveValue('Viele Grüße aus Berlin');
+});
+
+test('keeps German and English apart, and every choice survives a reload', async ({
+	page,
+	seed
+}) => {
+	await seed({ cvDetails: true, records: [withDocuments()] });
+	await page.goto(path);
+	await page.getByRole('radio', { name: 'English' }).check();
+	await expect(preview(page)).toContainText('Dear Nordlicht team,');
+	await page.getByRole('radio', { name: 'Plain, one column' }).check();
+	await page.reload();
+	await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Plain, one column' })).toBeChecked();
+	await page.getByRole('radio', { name: 'German' }).check();
+	await expect(preview(page)).toContainText(letterText.greeting);
+});
+
+test('adapts the CV but never its facts', async ({ page, seed }) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto(path);
+	await page.getByRole('radio', { name: 'CV', exact: true }).check();
+	await page.getByRole('button', { name: 'Adapt CV' }).click();
+	const sheet = preview(page);
+	await expect(sheet).toContainText('Buchungsanwendung in React gebaut.');
+	await expect(sheet).toContainText('Berufserfahrung');
+	// The stand-in answer leaves this job out.
+	await expect(sheet).toContainText('Kiosk Labs');
+	await expect(sheet).toContainText('seit 2022');
+	await expect(sheet).toContainText('Polnisch, Englisch, Deutsch');
+
+	await page.getByText('Show original').first().click();
+	await expect(page.getByText('Built the booking app in React.')).toBeVisible();
+	await page.getByLabel('Tasks and results, one per line').first().fill('Eigene Zeile.\n\n');
+	await expect(sheet).toContainText('Eigene Zeile.');
+
+	const file = await downloadFrom(page, 'Download PDF');
+	expect(file.name).toBe('Alex-Mueller_Lebenslauf_Nordlicht-Software-GmbH.pdf');
+	const text = await textOf(file.bytes);
+	for (const part of ['KIOSK LABS', '2018 - 2022', 'WEB DEVELOPER', 'EIGENE ZEILE.'])
+		expect(text.toUpperCase()).toContain(part);
+});
+
+test('a text that is too long blocks the download until it is shortened', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await page.setViewportSize(TALL);
+	const body = `${fullLetter.body}\n\n${fullLetter.body}`;
+	const long = { current: { ...fullLetter, body }, request: '' };
+	await seed({ cvDetails: true, records: [withDocuments({ letter: { de: long } })] });
+	await page.goto(path);
+	await expect(page.getByText('Too long for the page')).toBeVisible();
+	for (const file of ['Download PDF', 'PNG', 'JPEG'])
+		await expect(page.getByRole('button', { name: file, exact: true })).toBeDisabled();
+	await inspect('documents-too-long');
+	await page.getByRole('button', { name: 'Shorten' }).click();
+	await expect(page.getByText('Fits on the page.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+});
+
+test('prints hostile text as text', async ({ page, seed }) => {
+	const attack = '<img src=x onerror="document.title=1"><script>document.title=2</script>';
+	const current = { name, title, contact, ...letterText, body: attack };
+	await seed({
+		cvDetails: true,
+		records: [withDocuments({ letter: { de: { current, request: '' } } })]
+	});
+	await page.goto(path);
+	await expect(preview(page)).toContainText(attack);
+	expect(await textOf((await downloadFrom(page, 'Download PDF')).bytes)).toContain('<script>');
+	await expect(page).toHaveTitle('Documents for Nordlicht Software GmbH · apply');
+});
+
+test('saves the page as PNG and JPEG', async ({ page, seed }) => {
+	await seed({ cvDetails: true, photo: true, records: [withDocuments()] });
+	await page.goto(path);
+	for (const [button, extension, type] of [
+		['PNG', 'png', 'image/png'],
+		['JPEG', 'jpg', 'image/jpeg']
+	]) {
+		const file = await downloadFrom(page, button);
+		expect(file.name).toBe(`Alex-Mueller_Anschreiben_Nordlicht-Software-GmbH.${extension}`);
+		const image = await page.evaluate(
+			async ({ data, type }) => {
+				const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+				const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+				const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+				context.drawImage(bitmap, 0, 0);
+				const { data: pixels } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+				let dark = 0;
+				for (let index = 0; index < pixels.length; index += 4) if (pixels[index] < 100) dark++;
+				return { width: bitmap.width, height: bitmap.height, share: dark / (pixels.length / 4) };
+			},
+			{ data: file.bytes.toString('base64'), type }
+		);
+		expect([image.width, image.height]).toEqual([1653, 2339]);
+		expect(image.share).toBeGreaterThan(0.005);
+	}
+});
+
+for (const [state, change] of [
+	['letter', {}],
+	['cv', { type: 'cv', language: 'en' }],
+	['letter-plain', { template: 'plain' }],
+	['cv-plain', { type: 'cv', language: 'en', template: 'plain', photo: { letter: true, cv: true } }]
+] as const satisfies [string, Partial<Documents>][])
+	test(`shows a full page: ${state}`, async ({ page, seed, inspect }) => {
+		await page.setViewportSize(TALL);
+		const letter = { de: { current: fullLetter, request: '' } };
+		await seed({ cvDetails: true, photo: true, records: [withDocuments({ letter, ...change })] });
+		await page.goto(path);
+		await expect(page.getByText('Fits on the page.')).toBeVisible();
+		await inspect(`documents-${state}`);
+	});
+
+test('the preview uses the same letter case as the PDF, and stays in view', async ({
+	page,
+	seed
+}) => {
+	const change = { type: 'cv', language: 'en', template: 'plain' } as const;
+	await seed({ cvDetails: true, records: [withDocuments(change)] });
+	await page.goto(path);
+	const heading = preview(page).getByRole('heading', { name: 'Experience' });
+	await expect(heading).toHaveCSS('text-transform', 'none');
+	expect(await textOf((await downloadFrom(page, 'Download PDF')).bytes)).toContain('Experience');
+	await page.getByLabel('Skills, one per line').last().scrollIntoViewIfNeeded();
+	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeInViewport();
+});
+
+test('a missing browser is explained', async ({ page, seed, answer }) => {
+	await seed({ cvDetails: true, records: [withDocuments()] });
+	await page.goto(path);
+	await answer('pdf', { ok: false, code: 'chrome-missing' });
+	await page.getByRole('button', { name: 'Download PDF' }).click();
+	const problem = page.getByText('Google Chrome or Chromium was not found');
+	await expect(problem).toBeVisible();
+	await expect(problem.locator('..')).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+});
+
+test('a failed run keeps the text', async ({ page, seed }) => {
+	const failing = { ...withDocuments(), postingText: '[[fake:rate-limited]]' };
+	await seed({ cvDetails: true, records: [failing] });
+	await page.goto(path);
+	await page.getByRole('button', { name: 'Write again' }).click();
+	await expect(page.getByText("Your subscription's usage limit is reached.")).toBeVisible();
+	await expect(preview(page)).toContainText(letterText.greeting);
+});
+
+test('leaving in the middle stops the AI tool, keeps the text, and offers the run again', async ({
+	page,
+	seed
+}, { project }) => {
+	const id = `documents-${project.name}`;
+	const file = join(tmpdir(), `fake-cli-${id}`);
+	rmSync(file, { force: true });
+	const hanging = { ...withDocuments(), postingText: `[[fake:hang]] [[pid:${id}]]` };
+	await seed({ cvDetails: true, records: [hanging] });
+	await page.goto(path);
+	await page.getByRole('button', { name: 'Write again' }).click();
+	await expect(page.getByRole('heading', { name: 'Writing…' })).toBeVisible();
+	await expect.poll(() => existsSync(file) && readFileSync(file, 'utf8')).toBeTruthy();
+	const pid = Number(readFileSync(file, 'utf8'));
+	await page.getByRole('link', { name: 'Back to the record' }).click();
+	await expect
+		.poll(() => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		})
+		.toBe(false);
+	rmSync(file, { force: true });
+
+	await page.getByRole('link', { name: 'Open documents' }).click();
+	await expect(page.getByText('closed before the text was finished')).toBeVisible();
+	await expect(page.getByLabel('Greeting')).toHaveValue(letterText.greeting);
+
+	await page.getByRole('button', { name: 'Write again' }).click();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByText('Cancelled. Your text is still here.')).toBeVisible();
+	rmSync(file, { force: true });
+});
+
+test('without CV details it leads to them', async ({ page, seed, inspect }) => {
+	await seed({ records: [record] });
+	await page.goto(path);
+	await inspect('documents-no-details');
+	await page.getByRole('link', { name: 'Edit CV details and photo' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('CV details');
+});
+
+test('works with the keyboard alone', async ({ page, seed }) => {
+	await seed({ cvDetails: true, records: [withDocuments()] });
+	await page.goto(path);
+	await page.getByRole('radio', { name: 'Cover letter' }).focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('radio', { name: 'CV', exact: true })).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('radio', { name: 'German' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('radio', { name: 'My design' })).toBeFocused();
+	await page.getByRole('button', { name: 'Download PDF' }).focus();
+	const waiting = page.waitForEvent('download');
+	await page.keyboard.press('Enter');
+	expect((await waiting).suggestedFilename()).toContain('.pdf');
+});
+
+test('fits a phone screen', async ({ page, seed, inspect }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await seed({ cvDetails: true, photo: true, records: [withDocuments()] });
+	for (const address of ['#/profile/cv', path]) {
+		await page.goto(address);
+		await page.getByRole('heading', { level: 1 }).waitFor();
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		expect(overflow, address).toBeLessThanOrEqual(0);
+	}
+	await expect(page.getByText('Fits on the page.')).toBeVisible();
+	await inspect('documents-phone');
+});

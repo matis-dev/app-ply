@@ -43,6 +43,7 @@ By: user (kickoff) · revisit if: storage eviction or moving between browsers be
 Why: the owner already pays for Anthropic and Google subscriptions and wants to use them rather than pay per API call. A browser page cannot use a subscription; the official CLIs (Claude Code, Gemini CLI) run on the owner's machine can, so SvelteKit's local server runs them. The same server fetches job links, which a browser page cannot do because of cross-origin rules.
 Rejected: pay-per-use API keys called from the browser; using the CLI bridge first and adding API keys later. Copying a subscription's login token into the app was never an option: it is against Anthropic's terms.
 By: user (kickoff) · revisit if: the tool is shared or hosted (a bridge to one person's CLIs cannot serve others), or the providers' terms for scripted CLI use rule it out
+Superseded by 2026-12-22
 
 ### 2026-12-21 — The provider is chosen at first launch, then a model and effort level, used throughout
 Why: the owner wants one provider for the whole process, picked up front, with model and effort under their control.
@@ -98,3 +99,44 @@ By: user (testing-architect) · revisit if: never
 Why: CV text extraction, one schema for AI output and storage, readable posting text from fetched pages, and a thin IndexedDB wrapper. Everything else uses built-ins.
 Rejected: none considered.
 By: user (planning-architect) · revisit if: a dependency is abandoned or flagged by an advisory
+
+### 2026-12-21 — PDFs are made with one click by the Chrome installed on the machine
+Why: the local server prints the same page the preview shows, so the file matches it and its text stays selectable. A test took about one second and needed no new package. This settles the route left open in "Generated documents keep the owner's existing visual style": the design is rebuilt as an HTML/CSS template.
+Rejected: the browser's print dialog (extra clicks, and the result depends on the dialog's settings).
+By: user (planning-architect) · revisit if: the tool must run where Chrome or Chromium is not installed
+
+### 2026-12-21 — For each job the AI may select, reorder, and reword the CV, using only facts from the profile
+Why: a CV aimed at the job is worth more than a fixed one. Employers, titles, and dates never change, and the owner can edit the text before making the PDF.
+Rejected: changing only the summary and order; translating only.
+By: user (planning-architect) · revisit if: reworded bullets turn out to overstate the facts
+
+### 2026-12-21 — The CV is one page
+Why: it matches the owner's design. The AI picks what matters most for the job, and the app warns when the text does not fit.
+Rejected: up to two pages (the second page would need a new layout).
+By: user (planning-architect) · revisit if: one page leaves out too much for senior roles
+
+### 2026-12-21 — Slice 2 also includes an applied date, backup and restore, a plain template, and PNG/JPEG export
+Why: the owner wants to see where and when they applied, to move the data to another browser, to have a version for application systems that misread two columns, and to save documents as images.
+Rejected: leaving any of the four for later.
+By: user (planning-architect) · revisit if: slice 2 grows too large to ship as one piece
+
+### 2026-12-22 — Facts for application forms are saved once by the owner; the AI only drafts longer texts
+Why: salary, notice period, and work permit must be exactly right on every form. The AI drafts open questions from the profile, and anything unknown stays empty.
+Rejected: letting the AI answer every question.
+By: user (planning-architect) · revisit if: too many questions stay empty on real forms
+
+### 2026-12-22 — The form helper is switched off on LinkedIn
+Why: LinkedIn's rules do not permit such browser extensions, and using one can get the account restricted.
+Rejected: using it there at the owner's own risk.
+By: user (planning-architect) · revisit if: LinkedIn changes its rules
+
+### 2026-12-22 — Form filling also includes analysing the open page, marking as applied from the panel, and remembering answers
+Why: postings behind a login can then be analysed, and the whole application is finished in one place.
+Rejected: leaving any of the three for later.
+By: user (planning-architect) · revisit if: form filling grows too large to ship as one piece
+
+### 2026-12-22 — The whole tool is a Chrome extension with a small local helper
+Why: one thing to open, nothing to start, and form filling needs an extension anyway. Chrome starts the helper when it is needed; the helper runs the official CLIs with the owner's own login, fetches links, and prints PDFs. SvelteKit and IndexedDB stay. The move is slice 3, and form filling becomes slice 4.
+Supersedes: 2026-12-21 — AI through a local bridge to the official CLIs, using existing subscriptions (only the local server as the bridge; subscriptions and CLIs stay)
+Rejected: keeping the app and its server and adding a small extension beside it (two things to start and keep in step). An extension without a helper was never possible: it cannot run the CLIs.
+By: user (planning-architect) · revisit if: the tool must run in other browsers, or Chrome stops allowing extensions added by hand

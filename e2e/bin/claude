@@ -33,7 +33,17 @@ const failed = (status, result) => reply({ is_error: true, api_error_status: sta
 
 const samples = JSON.parse(readFileSync(new URL('./replies.json', import.meta.url), 'utf8'));
 const schema = args[args.indexOf('--json-schema') + 1];
-const answer = schema.includes('verdict') ? samples.analysis : samples.profile;
+// Each task is recognised by a field only its schema has. A revision gets its own answer.
+const revised = /<request-/.test(input);
+const answer = schema.includes('verdict')
+	? samples.analysis
+	: schema.includes('greeting')
+		? samples[revised ? 'letterRevised' : 'letter']
+		: schema.includes('employer')
+			? samples.cvDetails
+			: schema.includes('bullets')
+				? samples[revised ? 'cvRevised' : 'cv']
+				: samples.profile;
 
 if (mode === 'hang') {
 	const id = /\[\[pid:([\w-]+)\]\]/.exec(input)?.[1];

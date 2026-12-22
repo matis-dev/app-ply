@@ -1,17 +1,31 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { z } from 'zod';
+import { z } from 'zod';
+import { fail, type Result } from '../errors';
 import {
+	backupSchema,
+	cvDetailsSchema,
 	draftSchema,
+	photoSchema,
 	profileSchema,
 	recordSchema,
 	settingsSchema,
 	type ApplicationRecord,
+	type Backup,
+	type CvDetails,
 	type Draft,
 	type Profile,
 	type Settings
 } from '../schemas';
 
 const CURRENT = 'current';
+const CV = 'cv';
+const PHOTO = 'photo';
+/** When the owner's data last changed, and when it was last saved to a file. */
+const CHANGED = 'changed';
+const BACKED_UP = 'backedUp';
+const BACKUP_EVERY_MS = 7 * 24 * 60 * 60_000;
+const STORES = ['settings', 'profile', 'drafts', 'records'];
+export const BACKUP_MAX = 200_000_000;
 let connection: Promise<IDBPDatabase> | undefined;
 
 function db() {
@@ -34,19 +48,58 @@ async function read<T>(store: string, key: string, schema: z.ZodType<T>): Promis
 
 export const getSettings = () => read('settings', CURRENT, settingsSchema);
 export const getProfile = () => read('profile', CURRENT, profileSchema);
+export const getCvDetails = () => read('profile', CV, cvDetailsSchema);
+export const getPhoto = () => read('profile', PHOTO, photoSchema);
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
 export const getRecord = (id: string) => read('records', id, recordSchema);
 
+const note = async (key: string, at = new Date().toISOString()) =>
+	void (await (await db()).put('settings', at, key));
+/** Takes the time the backup was made, so a change right after it still counts as new. */
+export const noteBackup = (exportedAt: string) => note(BACKED_UP, exportedAt);
+
+/** Saves something that belongs in a backup. */
+async function keep(store: string, value: unknown, key?: string) {
+	await (await db()).put(store, value, key);
+	await note(CHANGED);
+}
+async function discard(store: string, key: string) {
+	await (await db()).delete(store, key);
+	await note(CHANGED);
+}
+
 export const saveSettings = async (value: Settings) =>
-	void (await (await db()).put('settings', settingsSchema.parse(value), CURRENT));
+	keep('settings', settingsSchema.parse(value), CURRENT);
 export const saveProfile = async (value: Profile) =>
-	void (await (await db()).put('profile', profileSchema.parse(value), CURRENT));
+	keep('profile', profileSchema.parse(value), CURRENT);
+export const saveCvDetails = async (value: CvDetails) =>
+	keep('profile', cvDetailsSchema.parse(value), CV);
+export const savePhoto = async (value: string) => keep('profile', photoSchema.parse(value), PHOTO);
+export const deletePhoto = () => discard('profile', PHOTO);
 export const saveDraft = async (value: Draft) =>
 	void (await (await db()).put('drafts', draftSchema.parse(value), CURRENT));
 export const saveRecord = async (value: ApplicationRecord) =>
-	void (await (await db()).put('records', recordSchema.parse(value)));
+	keep('records', recordSchema.parse(value));
 
-export const deleteRecord = async (id: string) => (await db()).delete('records', id);
+/**
+ * Changes part of a stored record. A record deleted in another tab stays deleted: nothing is
+ * written, and nothing is returned.
+ */
+export async function updateRecord(
+	id: string,
+	change: Partial<Omit<ApplicationRecord, 'id'>>
+): Promise<ApplicationRecord | undefined> {
+	const transaction = (await db()).transaction('records', 'readwrite');
+	const stored = recordSchema.safeParse(await transaction.store.get(id)).data;
+	if (!stored) return undefined;
+	const updated = recordSchema.parse({ ...stored, ...change });
+	await transaction.store.put(updated);
+	await transaction.done;
+	await note(CHANGED);
+	return updated;
+}
+
+export const deleteRecord = (id: string) => discard('records', id);
 
 /** Newest first. `unreadable` counts rows that no longer match the schema. */
 export async function listRecords() {
@@ -65,11 +118,75 @@ export async function findRecordByUrl(url: string) {
 	return records.find((record) => record.url && withoutHash(record.url) === withoutHash(url));
 }
 
-/** Asks the browser not to clear our data when the disk runs low. */
-export async function requestPersistence(): Promise<boolean> {
+/** True when there are changes outside a backup, and the last one is a week old or never happened. */
+export async function isBackupDue(now = Date.now()): Promise<boolean> {
+	const [changed, backedUp] = await Promise.all(
+		[CHANGED, BACKED_UP].map((key) => read('settings', key, z.iso.datetime()))
+	);
+	if (!changed) return false;
+	return !backedUp || (changed > backedUp && now - Date.parse(backedUp) > BACKUP_EVERY_MS);
+}
+
+/** `unreadable` counts damaged records, which the backup cannot contain. */
+export async function exportAll(): Promise<{ backup: Backup; unreadable: number }> {
+	const [settings, profile, cvDetails, photo, draft, { records, unreadable }] = await Promise.all([
+		getSettings(),
+		getProfile(),
+		getCvDetails(),
+		getPhoto(),
+		getDraft(),
+		listRecords()
+	]);
+	const exportedAt = new Date().toISOString();
+	return {
+		backup: {
+			app: 'apply',
+			version: 1,
+			exportedAt,
+			settings,
+			profile,
+			cvDetails,
+			photo,
+			draft,
+			records
+		},
+		unreadable
+	};
+}
+
+export async function readBackup(file: Blob): Promise<Result<Backup>> {
+	if (file.size > BACKUP_MAX) return fail('backup-invalid');
 	try {
-		return await navigator.storage.persist();
+		return { ok: true, data: backupSchema.parse(JSON.parse(await file.text())) };
 	} catch {
-		return false;
+		return fail('backup-invalid');
+	}
+}
+
+/** Replaces everything in one transaction: either the whole backup is stored, or nothing changes. */
+export async function importAll(backup: Backup) {
+	const transaction = (await db()).transaction(STORES, 'readwrite');
+	const writes: Promise<unknown>[] = [transaction.done];
+	const put = (store: string, value: unknown, key?: string) => {
+		if (value !== undefined) writes.push(transaction.objectStore(store).put(value, key));
+	};
+	try {
+		for (const store of STORES) writes.push(transaction.objectStore(store).clear());
+		put('settings', backup.settings, CURRENT);
+		put('settings', backup.exportedAt, BACKED_UP);
+		put('profile', backup.profile, CURRENT);
+		put('profile', backup.cvDetails, CV);
+		put('profile', backup.photo, PHOTO);
+		put('drafts', backup.draft, CURRENT);
+		for (const record of backup.records) put('records', record);
+		await Promise.all(writes);
+	} catch (error) {
+		try {
+			transaction.abort();
+		} catch {
+			// The browser has already ended it, for example because the disk is full.
+		}
+		await Promise.allSettled(writes);
+		throw error;
 	}
 }

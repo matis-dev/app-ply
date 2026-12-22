@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import type { ErrorCode } from '#lib/errors.ts';
+	import { formatDay, today } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { deleteRecord } from '#lib/storage/db.ts';
+	import { deleteRecord, updateRecord } from '#lib/storage/db.ts';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
@@ -12,6 +13,19 @@
 	let { data }: PageProps = $props();
 	let dialog = $state<HTMLDialogElement>();
 	let problem = $state<ErrorCode>();
+	let day = $state(today());
+
+	async function setApplied(id: string, appliedAt?: string) {
+		problem = undefined;
+		try {
+			const status = appliedAt ? 'applied' : 'considering';
+			const stored = await updateRecord(id, { status, appliedAt });
+			await invalidateAll();
+			if (stored) notify(appliedAt ? m.applied_saved() : m.applied_undone());
+		} catch {
+			problem = 'storage';
+		}
+	}
 
 	async function remove(id: string) {
 		dialog?.close();
@@ -31,9 +45,24 @@
 </svelte:head>
 
 {#if data.record}
-	{const { id, analysis } = $derived(data.record)}
+	{const { id, analysis, appliedAt, documents } = $derived(data.record)}
 	<div class="stack">
 		{#if problem}<Problem code={problem} />{/if}
+		<div class="row actions">
+			<a class="button" href={resolve('/documents/[id]', { id })}>
+				{documents ? m.record_documents_open() : m.record_documents()}
+			</a>
+			{#if appliedAt}
+				<p>{m.applied_text({ date: formatDay(appliedAt) })}</p>
+				<button type="button" onclick={() => setApplied(id)}>{m.applied_undo()}</button>
+			{:else}
+				<label for="applied">{m.applied_date()}</label>
+				<input id="applied" type="date" max={today()} bind:value={day} />
+				<button type="button" disabled={!day} onclick={() => setApplied(id, day)}>
+					{m.applied_mark()}
+				</button>
+			{/if}
+		</div>
 		<AnalysisSheet record={data.record} />
 		<div class="row">
 			<button type="button" onclick={() => dialog?.showModal()}>{m.record_delete()}</button>
@@ -54,18 +83,7 @@
 {/if}
 
 <style>
-	dialog {
-		max-width: min(30rem, calc(100vw - 2rem));
-		padding: var(--space-6);
-		background: var(--surface);
-		border: 1px solid var(--border-control);
-		color: var(--text);
-	}
-	dialog::backdrop {
-		background: oklch(10% 0.01 270 / 0.6);
-	}
-	.danger {
-		border-color: var(--danger);
-		color: var(--danger);
+	.actions input {
+		width: auto;
 	}
 </style>

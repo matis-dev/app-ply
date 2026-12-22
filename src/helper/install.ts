@@ -1,0 +1,68 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { EXTENSION_ID } from '../extension/manifest.ts';
+import { HELPER } from '../lib/messages.ts';
+
+type Places = {
+	/** The folder where Chrome looks for helpers. */
+	hosts: string;
+	/** The folder with the built helper. */
+	helper: string;
+};
+export type Outcome = 'installed' | 'removed' | 'not-built' | 'not-ours';
+
+const ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
+const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/** A file with our name that we did not write stays as it is. */
+function isOurs(file: string) {
+	if (!existsSync(file)) return true;
+	try {
+		const { allowed_origins: origins } = JSON.parse(readFileSync(file, 'utf8')) as {
+			allowed_origins?: unknown;
+		};
+		return Array.isArray(origins) && origins.length === 1 && origins[0] === ORIGIN;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Tells Chrome where the helper is. A Chrome started from the desktop does not know the terminal's
+ * search path, so the start script keeps it, together with the full path of Node.
+ */
+export function install({ hosts, helper }: Places, node: string, searchPath: string): Outcome {
+	const program = join(helper, 'main.js');
+	const start = join(helper, 'apply-helper');
+	const file = join(hosts, `${HELPER}.json`);
+	if (!existsSync(program)) return 'not-built';
+	if (!isOurs(file)) return 'not-ours';
+
+	// Tools that pnpm adds for its own scripts are not the owner's.
+	const folders = searchPath
+		.split(':')
+		.filter((folder) => isAbsolute(folder) && !folder.includes('node_modules'));
+	writeFileSync(
+		start,
+		`#!/bin/sh\nPATH=${quote(folders.join(':'))}\nexport PATH\nexec ${quote(node)} ${quote(program)}\n`,
+		{ mode: 0o755 }
+	);
+	mkdirSync(hosts, { recursive: true });
+	const host = {
+		name: HELPER,
+		description: 'Runs Claude Code and prints PDFs for the apply extension.',
+		path: start,
+		type: 'stdio',
+		allowed_origins: [ORIGIN]
+	};
+	writeFileSync(file, `${JSON.stringify(host, null, '\t')}\n`);
+	return 'installed';
+}
+
+export function remove({ hosts, helper }: Places): Outcome {
+	const file = join(hosts, `${HELPER}.json`);
+	if (!isOurs(file)) return 'not-ours';
+	rmSync(file, { force: true });
+	rmSync(join(helper, 'apply-helper'), { force: true });
+	return 'removed';
+}
