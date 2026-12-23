@@ -121,3 +121,30 @@ test('marks a record as applied, shows the day, and takes it back', async ({ pag
 	await expect(page.getByRole('status')).toHaveText('No longer marked as applied.');
 	await expect(page.getByRole('link', { name: 'Nordlicht' })).toContainText('Analysed Dec 1, 2026');
 });
+
+test('analysis sections collapse and expand with pointer and keyboard', async ({ page, seed }) => {
+	await seed({ records: [record] });
+	await page.goto(`#/records/${record.id}`);
+
+	const fitToggle = page.getByRole('button', { name: 'Where you fit' });
+	const firstPoint = page.getByText(record.analysis.fit.strengths[0].point);
+	await expect(fitToggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(firstPoint).toBeVisible();
+
+	await fitToggle.click();
+	await expect(fitToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(firstPoint).toBeHidden();
+
+	await fitToggle.focus();
+	await page.keyboard.press('Enter');
+	await expect(fitToggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(firstPoint).toBeVisible();
+
+	const snapshotToggle = page.getByRole('button', { name: 'Saved posting text' });
+	await expect(snapshotToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByText(record.postingText)).toBeHidden();
+
+	await snapshotToggle.click();
+	await expect(snapshotToggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByText(record.postingText)).toBeVisible();
+});

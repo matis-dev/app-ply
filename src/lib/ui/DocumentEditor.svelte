@@ -23,6 +23,7 @@
 		type Settings
 	} from '../schemas';
 	import { updateRecord } from '../storage/db';
+	import { templateIds, type TemplateId } from '../templates';
 	import ApplicationViews from './ApplicationViews.svelte';
 	import LinesField from './LinesField.svelte';
 	import { notify } from './notifications.svelte.ts';
@@ -42,7 +43,13 @@
 	};
 	const IMAGE_TYPES = ['png', 'jpeg'] as const;
 	const languageNames = { de: m.language_de, en: m.language_en };
-	const templates = { styled: m.template_styled, plain: m.template_plain };
+	const templates: Record<TemplateId, { name: () => string; hint: () => string }> = {
+		styled: { name: m.template_styled, hint: m.template_styled_hint },
+		editorial: { name: m.template_editorial, hint: m.template_editorial_hint },
+		swiss: { name: m.template_swiss, hint: m.template_swiss_hint },
+		brief: { name: m.template_brief, hint: m.template_brief_hint },
+		plain: { name: m.template_plain, hint: m.template_plain_hint }
+	};
 	let { title, type, record, settings, profile, facts, photo }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -200,6 +207,29 @@
 	});
 </script>
 
+{#snippet writeActions()}
+	{#if interrupted}<p class="notice careful">{m.doc_interrupted()}</p>{/if}
+	<div class="row">
+		<button
+			type="button"
+			class={{ primary: !version }}
+			disabled={!!controller}
+			aria-describedby={waiting ? 'write-hint' : undefined}
+			onclick={() => write()}
+		>
+			{version ? m.doc_again() : type === 'letter' ? m.doc_write_letter() : m.doc_write_cv()}
+		</button>
+		{#if version?.previous}
+			<button type="button" disabled={!!controller} onclick={undo}>{m.doc_undo()}</button>
+		{/if}
+		{#if busy}
+			<button type="button" onclick={() => controller?.abort()}>{m.cancel()}</button>
+		{/if}
+		{#if waiting}<p class="hint" id="write-hint">{m.doc_wait()}</p>{/if}
+	</div>
+	{#if problem && !isElsewhere(problem)}<Problem code={problem.code} />{/if}
+{/snippet}
+
 <section class="pane">
 	<div class="stack result">
 		<ApplicationViews id={record.id} current={type} />
@@ -228,7 +258,7 @@
 							type="button"
 							disabled={!!controller}
 							aria-describedby={waiting ? 'write-hint' : undefined}
-							onclick={() => write(shortenRequest(linesTooMany))}
+							onclick={() => write(shortenRequest(linesTooMany, { ...documents, type }))}
 						>
 							{m.doc_shorten()}
 						</button>
@@ -288,17 +318,24 @@
 			{/each}
 		</div>
 	</fieldset>
-	<fieldset aria-describedby="template-hint">
+	<!-- Until there is a text, writing it is the main action, and no template changes what it says. -->
+	{#if !version}{@render writeActions()}{/if}
+	<fieldset class="field">
 		<legend>{m.doc_template()}</legend>
-		<div class="segments">
-			{#each ['styled', 'plain'] as const as template (template)}
-				<label>
-					<input type="radio" name="template" value={template} bind:group={documents.template} />
-					{templates[template]()}
-				</label>
-			{/each}
-		</div>
-		<p class="hint" id="template-hint">{m.doc_template_hint()}</p>
+		{#each templateIds as template (template)}
+			<div class="choice">
+				<input
+					id="template-{template}"
+					type="radio"
+					name="template"
+					value={template}
+					bind:group={documents.template}
+					aria-describedby="template-{template}-hint"
+				/>
+				<label for="template-{template}">{templates[template].name()}</label>
+				<span class="hint" id="template-{template}-hint">{templates[template].hint()}</span>
+			</div>
+		{/each}
 	</fieldset>
 	{#if photo}
 		<label class="check">
@@ -313,28 +350,8 @@
 		</p>
 	{/if}
 
-	{#if interrupted}<p class="notice careful">{m.doc_interrupted()}</p>{/if}
-	<div class="row">
-		<button
-			type="button"
-			class={{ primary: !version }}
-			disabled={!!controller}
-			aria-describedby={waiting ? 'write-hint' : undefined}
-			onclick={() => write()}
-		>
-			{version ? m.doc_again() : type === 'letter' ? m.doc_write_letter() : m.doc_write_cv()}
-		</button>
-		{#if version?.previous}
-			<button type="button" disabled={!!controller} onclick={undo}>{m.doc_undo()}</button>
-		{/if}
-		{#if busy}
-			<button type="button" onclick={() => controller?.abort()}>{m.cancel()}</button>
-		{/if}
-		{#if waiting}<p class="hint" id="write-hint">{m.doc_wait()}</p>{/if}
-	</div>
-	{#if problem && !isElsewhere(problem)}<Problem code={problem.code} />{/if}
-
 	{#if version}
+		{@render writeActions()}
 		<fieldset class="stack" disabled={busy}>
 			<legend class="visually-hidden">{m.doc_revise()}</legend>
 			<div class="field">
@@ -419,6 +436,55 @@
 			padding: var(--space-2) var(--space-2) var(--space-4);
 			margin-top: calc(-1 * var(--space-2));
 		}
+	}
+	.choice {
+		position: relative;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0 var(--space-3);
+		align-items: center;
+		min-height: 2.75rem;
+		padding: var(--space-2) var(--space-3);
+		background: var(--canvas);
+		border: 1px solid var(--border-control);
+		border-radius: var(--radius);
+	}
+	.choice:hover {
+		border-color: var(--text);
+		background: var(--tint);
+	}
+	.choice:has(:checked) {
+		border-color: var(--action);
+		background: var(--tint);
+	}
+	.choice:has(:focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.choice input {
+		position: relative;
+		z-index: 1;
+		grid-row: 1 / span 2;
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0;
+		cursor: pointer;
+	}
+	.choice input:focus-visible {
+		outline: none; /* The surrounding choice box carries the focus ring. */
+	}
+	.choice label {
+		font-size: var(--step-0);
+		line-height: 1.35;
+		cursor: pointer;
+	}
+	.choice label::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+	.choice .hint {
+		line-height: 1.35;
 	}
 	.check {
 		display: flex;

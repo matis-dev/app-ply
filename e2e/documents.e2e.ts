@@ -26,6 +26,10 @@ const withDocuments = (change: Partial<Documents> = {}): ApplicationRecord => ({
 	...record,
 	documents: { ...base, ...change }
 });
+const longLetter = (times: number) => ({
+	...fullLetter,
+	body: Array(times).fill(fullLetter.body).join('\n\n')
+});
 /** High enough to show the whole A4 page beside the form. */
 const TALL = { width: 1280, height: 1400 };
 const letterPath = `#/records/${record.id}/letter`;
@@ -63,6 +67,7 @@ test('from an application to a letter that is written, revised, undone, and down
 	);
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(page.getByRole('radio', { name: 'German' })).toBeChecked();
+	await expect(page.getByRole('button', { name: 'Write letter' })).toBeInViewport({ ratio: 1 });
 	await inspect('documents-empty');
 
 	await page.getByRole('button', { name: 'Write letter' }).click();
@@ -144,8 +149,7 @@ test('a text that is too long blocks the download until it is shortened', async 
 	inspect
 }) => {
 	await page.setViewportSize(TALL);
-	const body = `${fullLetter.body}\n\n${fullLetter.body}`;
-	const long = { current: { ...fullLetter, body }, request: '' };
+	const long = { current: longLetter(2), request: '' };
 	await seed({ cvDetails: true, records: [withDocuments({ letter: { de: long } })] });
 	await page.goto(letterPath);
 	await expect(page.getByText('Too long for the page')).toBeVisible();
@@ -156,6 +160,32 @@ test('a text that is too long blocks the download until it is shortened', async 
 	await expect(page.getByText('Fits on the page.')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
 });
+
+const again = fullCv.jobs.map((job) => ({ ...job, id: `${job.id}-again` }));
+const longCvs = {
+	jobs: { ...fullCv, jobs: [...fullCv.jobs, ...again] },
+	summary: { ...fullCv, summary: Array(6).fill(fullCv.summary).join('\n') }
+};
+for (const [template, part] of [
+	['editorial', 'letter'],
+	['swiss', 'letter'],
+	['brief', 'letter'],
+	['editorial', 'jobs'],
+	['swiss', 'jobs'],
+	['brief', 'jobs'],
+	// Swiss prints the summary in a column of its own.
+	['swiss', 'summary']
+] as const)
+	test(`a text that is too long is noticed: ${template}, ${part}`, async ({ page, seed }) => {
+		const change: Partial<Documents> =
+			part === 'letter'
+				? { letter: { de: { current: longLetter(3), request: '' } } } // Brief has room for two.
+				: { language: 'en', cv: { en: { current: longCvs[part], request: '' } } };
+		await seed({ cvDetails: true, records: [withDocuments({ template, ...change })] });
+		await page.goto(part === 'letter' ? letterPath : cvPath);
+		await expect(page.getByText('Too long for the page')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+	});
 
 test('prints hostile text as text', async ({ page, seed }) => {
 	const attack = '<img src=x onerror="document.title=1"><script>document.title=2</script>';
@@ -200,6 +230,21 @@ test('saves the page as PNG and JPEG', async ({ page, seed }) => {
 for (const [state, change] of [
 	['letter', {}],
 	['cv', { type: 'cv', language: 'en' }],
+	['letter-editorial', { template: 'editorial' }],
+	[
+		'cv-editorial',
+		{ type: 'cv', language: 'en', template: 'editorial', photo: { letter: true, cv: true } }
+	],
+	['letter-swiss', { template: 'swiss' }],
+	[
+		'cv-swiss',
+		{ type: 'cv', language: 'en', template: 'swiss', photo: { letter: true, cv: true } }
+	],
+	['letter-brief', { template: 'brief' }],
+	[
+		'cv-brief',
+		{ type: 'cv', language: 'en', template: 'brief', photo: { letter: true, cv: true } }
+	],
 	['letter-plain', { template: 'plain' }],
 	['cv-plain', { type: 'cv', language: 'en', template: 'plain', photo: { letter: true, cv: true } }]
 ] as const satisfies [string, Partial<Documents>][])
@@ -211,6 +256,30 @@ for (const [state, change] of [
 		await expect(page.getByText('Fits on the page.')).toBeVisible();
 		await inspect(`documents-${state}`);
 	});
+
+test('prints selectable single-page PDFs in Editorial, Swiss, and Brief', async ({
+	page,
+	seed
+}) => {
+	await seed({ cvDetails: true, photo: true, records: [withDocuments({ language: 'en' })] });
+	await page.goto(cvPath);
+	for (const label of ['Editorial', 'Swiss', 'Brief']) {
+		await page.getByRole('radio', { name: label }).check();
+		await expect(page.getByText('Fits on the page.')).toBeVisible();
+		const text = await textOf((await downloadFrom(page, 'Download PDF')).bytes);
+		for (const part of [name, 'Experience', 'Oceanography', 'since 2026', 'Dev skills'])
+			expect(text, label).toContain(part);
+		if (label === 'Brief') {
+			const order = ['About me', 'Experience', 'Education', 'Skills'].map((part) =>
+				text.indexOf(part)
+			);
+			expect(Math.min(...order), text).toBeGreaterThanOrEqual(0);
+			expect(order).toEqual([...order].sort((a, b) => a - b));
+		}
+	}
+	await page.reload();
+	await expect(page.getByRole('radio', { name: 'Brief' })).toBeChecked();
+});
 
 test('the preview uses the same letter case as the PDF, and stays in view', async ({
 	page,
@@ -413,6 +482,13 @@ test('works with the keyboard alone', async ({ page, seed }) => {
 	await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('radio', { name: 'My design' })).toBeFocused();
+	for (const label of ['Editorial', 'Swiss', 'Brief', 'Plain, one column']) {
+		await page.keyboard.press('ArrowDown');
+		await expect(page.getByRole('radio', { name: label })).toBeChecked();
+	}
+	await expect(page.getByRole('radio', { name: 'Brief' })).toHaveAccessibleDescription(
+		'One column with a header band, easy for application systems to read.'
+	);
 	await page.getByRole('button', { name: 'Download PDF' }).focus();
 	const waiting = page.waitForEvent('download');
 	await page.keyboard.press('Enter');

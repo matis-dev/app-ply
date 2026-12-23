@@ -64,7 +64,7 @@
 - **Type pairing:** Source Serif 4 (headings, no capitals) / IBM Plex Sans (everything else)
 - **Signature-moment convention:** the owner's CV is the way into the profile: click a part of it to edit it (`src/lib/ui/CvMap.svelte`)
 - **Every page:** one `h1` and one or two sentences that say what it is for. A button that cannot be used yet has the reason beside it
-- **Letters and CVs keep their own design:** Roboto Condensed, millimetres, paper colours. The app's look never reaches them
+- **Letters and CVs keep their own design:** millimetres and paper colours; the app's look never reaches them. My design and Plain use Roboto Condensed, Editorial and Brief use Source Serif 4 with IBM Plex Sans, Swiss uses IBM Plex Sans (`src/lib/templates.ts`)
 - **Design tokens live in:** `src/lib/styles/tokens.css`
 - **Component vocabulary:** the project's own primitives, built on native elements
 - **Themes shipped:** light and dark
@@ -122,13 +122,14 @@
 - A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
 - A field in `analyseRequest` → the shared `postingAndProfile` in `src/lib/schemas.ts` only if letters and CVs should accept it too
 - An error code in `src/lib/errors.ts` → `messages/en.json`
-- A document field in `src/lib/schemas.ts` → `src/lib/documents/StyledPage.svelte`, `src/lib/documents/PlainPage.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
+- A document field in `src/lib/schemas.ts` → `src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
+- A document template in `src/lib/templates.ts` (its `letterLine` is measured; measure again when the width or type size of a letter changes) → `src/lib/documents/DocumentPage.svelte`, `src/lib/server/render-pdf.ts`, `src/lib/ui/DocumentEditor.svelte`, `messages/en.json`, `src/lib/server/render-pdf.spec.ts`, `e2e/documents.e2e.ts`, `README.md`; raise `PROTOCOL` in `src/lib/messages.ts`
 - A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
 - A task in `src/lib/server/tasks.ts` → `src/lib/server/tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
-- `src/app.css` styles for headings, lists, or text → the reset in both document templates, or the preview differs from the PDF
+- `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`
 - A block in `src/lib/documents/StyledPage.svelte` → its `data-part` name and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
 

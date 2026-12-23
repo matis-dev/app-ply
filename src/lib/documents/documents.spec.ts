@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { analysis, cvAnswer, facts, letterText, photo } from '../../../tests/samples.ts';
 import { documentsSchema } from '../schemas';
+import { templateIds } from '../templates';
 import { buildCv } from './build-cv';
 import { cvWording, newDocuments, shortenRequest, toPage, withoutBlanks } from './edit';
-import { formatPeriod, suggestLanguage } from './labels';
+import { formatPeriod, labels, suggestLanguage } from './labels';
 
 describe('buildCv', () => {
 	it('uses the new wording and the order of the skills', () => {
@@ -48,6 +49,10 @@ describe('labels', () => {
 		expect(formatPeriod({ start: '2022' }, 'de')).toBe('seit 2022');
 		expect(formatPeriod({ start: '2022' }, 'en')).toBe('since 2022');
 	});
+	it('names the skills section in both languages', () => {
+		expect(labels.de.skills).toBe('Kenntnisse');
+		expect(labels.en.skills).toBe('Skills');
+	});
 	it.each([
 		['German', 'de'],
 		['Deutsch, formell', 'de'],
@@ -80,6 +85,11 @@ describe('documents of a record', () => {
 		expect(toPage(written)).not.toHaveProperty('photo');
 		expect(toPage({ ...written, type: 'cv' }, photo)).not.toHaveProperty('photo');
 	});
+	it('passes every template id through to the printable page', () => {
+		const written = { ...fresh, letter: { de: { current: letter, request: '' } } };
+		for (const template of templateIds)
+			expect(toPage({ ...written, template })?.template).toBe(template);
+	});
 	it('drop empty lines from the text fields', () => {
 		const typed = {
 			...cv,
@@ -100,6 +110,17 @@ describe('documents of a record', () => {
 		expect(buildCv(facts, wording, 'de').skills).toEqual(cv.skills);
 	});
 	it('ask for one line more than is missing', () => {
-		expect(shortenRequest(3)).toContain('about 4 printed lines');
+		expect(shortenRequest(3, fresh)).toContain('about 4 printed lines');
+	});
+	it.each([
+		['letter', 'styled', 55],
+		['letter', 'brief', 95],
+		['letter', 'plain', 105],
+		['cv', 'styled', 55],
+		['cv', 'brief', 55]
+	] as const)('count the characters of a line: %s, %s', (type, template, characters) => {
+		expect(shortenRequest(3, { type, template })).toContain(
+			`A line holds about ${characters} characters.`
+		);
 	});
 });

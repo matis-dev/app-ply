@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { providerIds, providers, type ProviderId } from './providers';
+import { templateIds } from './templates';
 
 export const POSTING_MAX = 60_000;
 export const PROFILE_MAX = 40_000;
@@ -135,7 +136,7 @@ export type LetterContent = z.infer<typeof letterContent>;
 const cvContent = cvFactsSchema.extend({ languages: short });
 export type CvContent = z.infer<typeof cvContent>;
 
-const templateSchema = z.enum(['styled', 'plain']);
+export const templateSchema = z.enum(templateIds);
 const pageBase = {
 	language: languageSchema,
 	template: templateSchema,

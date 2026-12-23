@@ -6,6 +6,7 @@ import type {
 	DocumentPageData,
 	Documents
 } from '../schemas';
+import { templates } from '../templates';
 import { suggestLanguage } from './labels';
 
 export const newDocuments = (analysis: Analysis): Documents => ({
@@ -45,5 +46,11 @@ export function toPage(documents: Documents, photo?: string): DocumentPageData |
 	return content && { type, content: withoutBlanks(content), ...base };
 }
 
-export const shortenRequest = (lines: number) =>
-	`The text is about ${lines + 1} printed lines too long for the page. A line holds about 55 characters. Shorten it by at least that much and keep the strongest points.`;
+/** Most lines of a CV are bullets that end before the edge, so there the template hardly matters. */
+const CV_LINE = 55;
+
+export const shortenRequest = (
+	lines: number,
+	{ type, template }: Pick<Documents, 'type' | 'template'>
+) =>
+	`The text is about ${lines + 1} printed lines too long for the page. A line holds about ${type === 'letter' ? templates[template].letterLine : CV_LINE} characters. Shorten it by at least that much and keep the strongest points.`;

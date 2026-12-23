@@ -161,8 +161,9 @@ describe('document tasks', () => {
 				refused
 			);
 	});
-	it('refuses a page that carries HTML of its own or a photo from an address', async () => {
+	it('refuses a page that carries HTML of its own, an unknown template, or a photo from an address', async () => {
 		expect(await call('pdf', { ...page, html: '<b>' })).toEqual(refused);
+		expect(await call('pdf', { ...page, template: 'modern' })).toEqual(refused);
 		expect(await call('pdf', { ...page, photo: 'http://192.168.0.1/x.png' })).toEqual(refused);
 	});
 	it('answers with a PDF as base64 text, or with the reason why there is none', async () => {

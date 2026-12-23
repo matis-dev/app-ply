@@ -8,8 +8,10 @@ import {
 	POSTING_MAX,
 	recordSchema,
 	researchSchema,
-	settingsSchema
+	settingsSchema,
+	templateSchema
 } from './schemas';
+import { templateIds } from './templates';
 
 describe('schemas', () => {
 	it('accepts a complete record, with or without a link', () => {
@@ -77,6 +79,11 @@ describe('schemas', () => {
 		expect(accepts({ status: 'applied' })).toBe(false);
 		expect(accepts({ appliedAt: '2026-12-20' })).toBe(false);
 		expect(accepts({ status: 'applied', appliedAt: '20.12.2026' })).toBe(false);
+	});
+	it('accepts every known template and rejects unknown names', () => {
+		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);
+		for (const bad of ['', 'modern', 'Styled', '__proto__'])
+			expect(templateSchema.safeParse(bad).success, bad).toBe(false);
 	});
 	it('accepts an embedded image as the photo, and nothing that could load or run', () => {
 		expect(photoSchema.safeParse(photo).success).toBe(true);

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { facts, letterText, photo } from '../../../tests/samples.ts';
 import { fullCv } from '../../../tests/long.ts';
 import type { DocumentPageData } from '../schemas';
+import { templateIds } from '../templates';
 import { PRINT_ARGS, printHtml, renderPdf } from './render-pdf';
 
 const { name, title, contact } = facts;
@@ -42,7 +43,7 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true }));
 
 describe('printHtml', () => {
-	it.each(['styled', 'plain'] as const)('prints hostile text as text (%s)', (template) => {
+	it.each(templateIds)('prints hostile text as text (%s)', (template) => {
 		const attack = '<script>alert(1)</script><img src="file:///etc/passwd" onerror="x()">';
 		const hostile = {
 			name: attack,
@@ -69,8 +70,8 @@ describe('printHtml', () => {
 		expect(html).not.toMatch(/<script|<img/i);
 		expect(html).toContain('&lt;script');
 	});
-	it('forbids everything that is not embedded in the page', () => {
-		const html = printHtml(cv);
+	it.each(templateIds)('forbids everything that is not embedded in the page (%s)', (template) => {
+		const html = printHtml({ ...cv, template });
 		expect(html).toContain(
 			`content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"`
 		);
@@ -79,8 +80,22 @@ describe('printHtml', () => {
 		expect(sources.length).toBeGreaterThan(2);
 		for (const source of sources) expect(source).toMatch(/^data:/);
 	});
-	it('puts the whole text on the page, in both templates and with or without a photo', () => {
-		for (const template of ['styled', 'plain'] as const)
+	it('embeds only the font families that each template uses', () => {
+		const families = (template: (typeof templateIds)[number]) => [
+			...new Set(
+				[...printHtml({ ...cv, template }).matchAll(/@font-face\{font-family:'([^']+)'/g)].map(
+					(match) => match[1]
+				)
+			)
+		];
+		expect(families('styled')).toEqual(['Roboto Condensed']);
+		expect(families('plain')).toEqual(['Roboto Condensed']);
+		expect(families('editorial')).toEqual(['Source Serif 4', 'IBM Plex Sans']);
+		expect(families('swiss')).toEqual(['IBM Plex Sans']);
+		expect(families('brief')).toEqual(['Source Serif 4', 'IBM Plex Sans']);
+	});
+	it('puts the whole text on the page, in every template and with or without a photo', () => {
+		for (const template of templateIds)
 			for (const image of [photo, undefined]) {
 				const html = printHtml({ ...cv, template, photo: image });
 				for (const text of ['Oceanography', 'Dev skills', 'since 2026', fullCv.languages])
@@ -101,6 +116,17 @@ describe('printHtml', () => {
 		expect(withContact(none)).toBe(0);
 		expect(withContact({ ...none, city: 'Berlin' })).toBe(1);
 		expect(withContact(contact)).toBe(5);
+	});
+	it.each([
+		['editorial', 'Kontakt'],
+		['swiss', 'Kontakt'],
+		['brief', '<ul']
+	] as const)('leaves out the whole contact block when it is empty (%s)', (template, block) => {
+		const none = { email: '', phone: '', street: '', city: '', linkedin: '', website: '' };
+		const withContact = (details: typeof none) =>
+			printHtml({ ...letter, template, content: { ...letter.content, contact: details } });
+		expect(withContact(contact)).toContain(block);
+		expect(withContact(none)).not.toContain(block);
 	});
 });
 
