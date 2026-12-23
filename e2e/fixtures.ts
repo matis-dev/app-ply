@@ -12,7 +12,7 @@ import {
 } from '@playwright/test';
 import { EXTENSION_ID } from '../src/extension/manifest';
 import { install } from '../src/helper/install';
-import type { ApplicationRecord } from '../src/lib/schemas';
+import type { ApplicationRecord, CvFacts } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
 import { facts, gemini, greyPhoto, record, settings } from '../tests/samples';
@@ -93,7 +93,9 @@ async function answer(page: Page, task: TaskName, result: Result<unknown>, { hol
 		const pending: (() => void)[] = [];
 		let released = !hold;
 		if (hold) {
-			(globalThis as Record<string, unknown>)[key] = () => {
+			(globalThis as Record<string, unknown>)[key] = async () => {
+				// The page saves before it asks. Released too early, the stand-in would answer instead.
+				while (!pending.length) await new Promise((resolve) => setTimeout(resolve, 10));
 				released = true;
 				chrome.runtime.connectNative = connect;
 				pending.splice(0).forEach((send) => send());
@@ -123,7 +125,7 @@ async function answer(page: Page, task: TaskName, result: Result<unknown>, { hol
 	return async () => {
 		await page.evaluate(async (k) => {
 			const store = globalThis as Record<string, unknown>;
-			if (typeof store[k] === 'function') (store[k] as () => void)();
+			if (typeof store[k] === 'function') await (store[k] as () => Promise<void>)();
 			delete store[k];
 			await new Promise((resolve) => setTimeout(resolve, 0));
 		}, key);
@@ -133,7 +135,8 @@ async function answer(page: Page, task: TaskName, result: Result<unknown>, { hol
 type Seed = {
 	settings?: boolean | 'gemini';
 	profile?: boolean;
-	cvDetails?: boolean;
+	/** True stands for the sample CV. */
+	cvDetails?: boolean | CvFacts;
 	photo?: boolean;
 	records?: ApplicationRecord[];
 	draft?: { url: string; text: string; running: boolean };
@@ -169,7 +172,10 @@ async function seed(
 				markdown: '## Skills\nTypeScript, React',
 				updatedAt: '2026-12-01T10:00:00.000Z'
 			},
-			cvDetails: cvDetails && { facts, updatedAt: '2026-12-02T10:00:00.000Z' },
+			cvDetails: cvDetails && {
+				facts: cvDetails === true ? facts : cvDetails,
+				updatedAt: '2026-12-02T10:00:00.000Z'
+			},
 			photo: photo && greyPhoto,
 			records: records ?? [],
 			draft

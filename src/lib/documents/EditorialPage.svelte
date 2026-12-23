@@ -13,6 +13,7 @@
 	const contactItems = $derived(
 		[contact.email, contact.phone, address, contact.linkedin, contact.website].filter(Boolean)
 	);
+	const more = $derived(page.type === 'cv' && page.length === 'more');
 	const senderLines = $derived(
 		[
 			contact.email,
@@ -32,20 +33,22 @@
 	const orgOf = (employer: string, place: string) => [employer, place].filter(Boolean).join(', ');
 </script>
 
-<article class={['page', page.type, { photo: page.photo }]} lang={page.language}>
+<article class={['page', page.type, { photo: page.photo, more }]} lang={page.language}>
 	<div class="topbar" aria-hidden="true"></div>
 	<div class="inner">
 		<header class="masthead">
 			<div>
-				<svelte:element this={main} class="name">{page.content.name}</svelte:element>
-				{#if page.content.title}<p class="role">{page.content.title}</p>{/if}
+				<svelte:element this={main} class="name" data-part="name">
+					{page.content.name}
+				</svelte:element>
+				{#if page.content.title}<p class="role" data-part="name">{page.content.title}</p>{/if}
 				{#if page.type === 'cv' && contactItems.length > 0}
-					<ul class="contact-inline">
+					<ul class="contact-inline" data-part="contact">
 						{#each contactItems as item, index (index)}<li>{item}</li>{/each}
 					</ul>
 				{/if}
 			</div>
-			{#if page.photo}<img class="portrait" src={page.photo} alt="" />{/if}
+			{#if page.photo}<img class="portrait" src={page.photo} alt="" data-part="photo" />{/if}
 		</header>
 
 		{#if page.type === 'letter'}
@@ -70,7 +73,7 @@
 		{:else}
 			<div class="body" data-fit>
 				{#if paragraphs.length > 0}
-					<section class="band">
+					<section class="band" data-part="about">
 						<svelte:element this={section} class="heading">{words.about}</svelte:element>
 						<div class="about">
 							{#each paragraphs as paragraph, index (index)}<p>{paragraph}</p>{/each}
@@ -78,7 +81,7 @@
 					</section>
 				{/if}
 				{#if page.content.jobs.length > 0}
-					<section class="band">
+					<section class="band" data-part="jobs">
 						<svelte:element this={section} class="heading">{words.experience}</svelte:element>
 						<div>
 							{#each page.content.jobs as job (job.id)}
@@ -102,7 +105,7 @@
 					</section>
 				{/if}
 				{#if page.content.education.length > 0}
-					<section class="band">
+					<section class="band" data-part="education">
 						<svelte:element this={section} class="heading">{words.education}</svelte:element>
 						<div>
 							{#each page.content.education as course, index (index)}
@@ -123,12 +126,12 @@
 						<svelte:element this={section} class="heading">{words.skills}</svelte:element>
 						<dl class="kv">
 							{#each page.content.skills as group, index (index)}
-								<dt>{group.name}</dt>
-								<dd>{group.items.join(', ')}</dd>
+								<dt data-part="skills">{group.name}</dt>
+								<dd data-part="skills">{group.items.join(', ')}</dd>
 							{/each}
 							{#if page.content.languages.trim()}
-								<dt>{words.languages}</dt>
-								<dd>{page.content.languages}</dd>
+								<dt data-part="languages">{words.languages}</dt>
+								<dd data-part="languages">{page.content.languages}</dd>
 							{/if}
 						</dl>
 					</section>
@@ -394,5 +397,39 @@
 			600 11pt / 5mm 'Source Serif 4',
 			Georgia,
 			serif;
+	}
+	/* Several pages: one column per sheet, wrapped downwards, so that every page keeps its margins. */
+	.more {
+		height: auto;
+		padding: 12mm 16mm;
+		box-sizing: border-box;
+	}
+	.more .inner {
+		position: static;
+		display: block;
+		column-count: 1;
+		column-height: 273mm;
+		column-wrap: wrap;
+		row-gap: 24mm;
+	}
+	.more .body {
+		overflow: visible;
+	}
+	/* A grid inside a grid moves on to the next page too early. */
+	.more .band {
+		position: relative;
+		display: block;
+		padding-left: 43mm;
+	}
+	.more .heading {
+		position: absolute;
+		left: 0;
+		width: 37mm;
+	}
+	.job,
+	.edu-row,
+	.kv dt,
+	.kv dd {
+		break-inside: avoid;
 	}
 </style>

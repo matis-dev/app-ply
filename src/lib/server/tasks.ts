@@ -100,8 +100,14 @@ const tasks = {
 			signal
 		})
 	),
-	cv: task(cvRequest, ({ settings, ...input }, signal) =>
-		generate({ settings, system: cvSystem, prompt: cvPrompt(input), schema: cvReply, signal })
+	cv: task(cvRequest, ({ settings, length, ...input }, signal) =>
+		generate({
+			settings,
+			system: cvSystem(length),
+			prompt: cvPrompt(input),
+			schema: cvReply,
+			signal
+		})
 	),
 	/** The PDF travels as base64 text. */
 	pdf: task(pageSchema, async (page, signal) => {

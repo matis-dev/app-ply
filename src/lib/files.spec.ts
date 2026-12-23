@@ -52,10 +52,11 @@ describe('readPhoto', () => {
 
 describe('toImage', () => {
 	const destroy = vi.fn(() => Promise.resolve());
-	const open = (render: () => Promise<void>) =>
+	const open = (render: () => Promise<void>, numPages = 1) =>
 		vi.fn(() => ({
 			destroy,
 			promise: Promise.resolve({
+				numPages,
 				getPage: () =>
 					Promise.resolve({
 						getViewport: ({ scale }: { scale: number }) => ({
@@ -74,7 +75,12 @@ describe('toImage', () => {
 			open(() => Promise.resolve())
 		);
 		expect(result.ok && result.data.type).toBe('image/jpeg');
-		expect(sizes).toEqual([[1653, 2339]]);
+		expect(sizes.at(-1)).toEqual([1653, 2339]);
+	});
+	it('puts several pages below each other', async () => {
+		const pdf = open(() => Promise.resolve(), 2);
+		expect((await toImage(new Blob(['%PDF']), 'png', pdf)).ok).toBe(true);
+		expect(sizes.at(-1)).toEqual([1653, 4678]);
 	});
 	it('reports a page that cannot be drawn, and still closes the file', async () => {
 		destroy.mockClear();

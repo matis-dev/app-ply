@@ -10,13 +10,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cvFactsReply, type CvFacts } from '#lib/schemas.ts';
 	import { changedSections, sections } from '#lib/sections.ts';
-	import { saveCvDetails } from '#lib/storage/db.ts';
+	import { saveCvDetails, saveTemplate } from '#lib/storage/db.ts';
+	import { templateIds } from '#lib/templates.ts';
 	import CvFields from '#lib/ui/CvFields.svelte';
 	import CvMap from '#lib/ui/CvMap.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import PhotoField from '#lib/ui/PhotoField.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 	import ProfileText from '#lib/ui/ProfileText.svelte';
+	import { templateNames } from '#lib/ui/template-names.ts';
 
 	const ROUTE = '/profile/[[section=profileSection]]';
 	const texts = {
@@ -40,6 +42,8 @@
 	let markdown = $state(data.profile?.markdown ?? '');
 	// svelte-ignore state_referenced_locally
 	let photo = $state(data.photo);
+	// svelte-ignore state_referenced_locally
+	let template = $state(data.template);
 	// svelte-ignore state_referenced_locally
 	let facts = $state<CvFacts | undefined>(data.details?.facts);
 	// svelte-ignore state_referenced_locally
@@ -94,6 +98,16 @@
 			saved = details;
 			facts = structuredClone(details.facts);
 			notify(m.cv_saved());
+		} catch {
+			problem = 'storage';
+		}
+	}
+
+	async function chooseTemplate() {
+		problem = undefined;
+		try {
+			await saveTemplate(template);
+			notify(m.map_template_saved({ name: templateNames[template].name() }));
 		} catch {
 			problem = 'storage';
 		}
@@ -165,7 +179,21 @@
 		<div class="stack map">
 			<h2 id="map-title">{facts ? m.map_title() : m.cv_empty()}</h2>
 			{#if facts}
-				<CvMap {facts} {photo} {section} />
+				<div class="template">
+					<label for="template">{m.doc_template()}</label>
+					<select
+						id="template"
+						bind:value={template}
+						onchange={chooseTemplate}
+						aria-describedby="template-hint"
+					>
+						{#each templateIds as id (id)}
+							<option value={id}>{templateNames[id].name()}</option>
+						{/each}
+					</select>
+					<p class="hint" id="template-hint">{m.map_template_hint()}</p>
+				</div>
+				<CvMap {facts} {photo} {section} {template} />
 			{:else}
 				<p>{m.cv_empty_text()}</p>
 				{@render filling()}
@@ -207,13 +235,22 @@
 		max-width: 46rem;
 		margin-inline: auto;
 	}
+	.template {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: var(--space-2) var(--space-3);
+		align-items: center;
+	}
+	.template .hint {
+		grid-column: 1 / -1;
+	}
 	/* The CV stays in view while its parts are edited beside it. */
 	@media (min-width: 69rem) {
 		.map {
 			position: sticky;
 			top: 0;
 			/* Small enough to show the whole A4 page at once, down to a readable size. */
-			max-width: clamp(30rem, (100vh - 8rem) * 210 / 297, 46rem);
+			max-width: clamp(30rem, (100vh - 12.5rem) * 210 / 297, 46rem);
 			max-height: 100vh;
 			overflow-y: auto;
 			padding: var(--space-2) var(--space-2) var(--space-4);

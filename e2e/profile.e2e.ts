@@ -84,7 +84,7 @@ test.describe('with scrollbars that take room', () => {
 			addEventListener('error', ({ message }) => seen.push(message));
 			return seen;
 		});
-		for (const height of [742, 749, 756]) {
+		for (const height of [826, 832, 838]) {
 			await page.setViewportSize({ width: 1400, height });
 			const { widths, tight } = await sheet.evaluate(async (frame) => {
 				const seen = new Set<number>();

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import type { DocumentPageData } from '../schemas';
@@ -22,3 +24,10 @@
 </script>
 
 <Template {page} {level} />
+
+<style>
+	/* `--fit` makes the type of a full page a little smaller. The page and its columns keep their size. */
+	:global([data-fit] > *) {
+		zoom: var(--fit, 1);
+	}
+</style>

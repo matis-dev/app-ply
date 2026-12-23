@@ -36,6 +36,7 @@
 		...(page.type === 'letter' ? [shade(bottom, -FADE)] : [])
 	]);
 	const dividerEnd = $derived(page.type === 'letter' ? heightAt(bottom, DIVIDER) : 297);
+	const more = $derived(page.type === 'cv' && page.length === 'more');
 	const id = $props.id();
 </script>
 
@@ -59,7 +60,7 @@
 	</section>
 {/snippet}
 
-<article class={['page', page.type, { photo: page.photo }]} lang={page.language}>
+<article class={['page', page.type, { photo: page.photo, more }]} lang={page.language}>
 	{#if page.photo}<img src={page.photo} alt="" data-part="photo" />{/if}
 	<svg class="cuts" viewBox="0 0 210 297" aria-hidden="true">
 		{#each shadows as { points, x2, y1, y2 }, index (index)}
@@ -79,6 +80,7 @@
 			fill="url(#{id}-divider)"
 		/>
 	</svg>
+	{#if more}<div class="divider"></div>{/if}
 
 	<header data-part="name">
 		<svelte:element this={main} class="name">{page.content.name}</svelte:element>
@@ -95,53 +97,57 @@
 			<p class="closing">{page.content.closing}<br />{page.content.name}</p>
 		</div>
 	{:else}
-		<div class="main" data-fit>
-			<section data-part="about">
-				<svelte:element this={section} class="heading">{words.about}</svelte:element>
-				{#each page.content.summary.split(/\n+/) as paragraph, index (index)}
-					<p class="about">{paragraph}</p>
-				{/each}
-			</section>
-			<section data-part="jobs">
-				<svelte:element this={section} class="heading">{words.experience}</svelte:element>
-				{#each page.content.jobs as job (job.id)}
-					<div class="job">
-						<p class="period">{formatPeriod(job, page.language)}</p>
-						<div>
-							<p class="role">{job.title}</p>
-							<p class="employer">{[job.employer, job.place].filter(Boolean).join(' - ')}</p>
-							<ul>
-								{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
-							</ul>
-						</div>
-					</div>
-				{/each}
-			</section>
-		</div>
-		<div class="side" data-fit>
-			<section data-part="education">
-				<svelte:element this={section} class="heading">{words.education}</svelte:element>
-				{#each page.content.education as course, index (index)}
-					<div class="course">
-						<p class="period">{formatPeriod(course, page.language)}</p>
-						<div>
-							<p class="role">{course.title}</p>
-							<p>{course.place}</p>
-						</div>
-					</div>
-				{/each}
-			</section>
-			{#each page.content.skills as { name, items }, index (index)}
-				<section data-part="skills">
-					<svelte:element this={section} class="heading">{name}</svelte:element>
-					<p class="skills">{items.join(', ')}</p>
-				</section>
-			{/each}
-			<section data-part="languages">
-				<svelte:element this={section} class="heading">{words.languages}</svelte:element>
-				<p class="skills">{page.content.languages}</p>
-			</section>
-			{@render contactBlock()}
+		<div class="flow">
+			<div class="columns">
+				<div class="main" data-fit>
+					<section data-part="about">
+						<svelte:element this={section} class="heading">{words.about}</svelte:element>
+						{#each page.content.summary.split(/\n+/) as paragraph, index (index)}
+							<p class="about">{paragraph}</p>
+						{/each}
+					</section>
+					<section data-part="jobs">
+						<svelte:element this={section} class="heading">{words.experience}</svelte:element>
+						{#each page.content.jobs as job (job.id)}
+							<div class="job">
+								<p class="period">{formatPeriod(job, page.language)}</p>
+								<div>
+									<p class="role">{job.title}</p>
+									<p class="employer">{[job.employer, job.place].filter(Boolean).join(' - ')}</p>
+									<ul>
+										{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
+									</ul>
+								</div>
+							</div>
+						{/each}
+					</section>
+				</div>
+				<div class="side" data-fit>
+					<section data-part="education">
+						<svelte:element this={section} class="heading">{words.education}</svelte:element>
+						{#each page.content.education as course, index (index)}
+							<div class="course">
+								<p class="period">{formatPeriod(course, page.language)}</p>
+								<div>
+									<p class="role">{course.title}</p>
+									<p>{course.place}</p>
+								</div>
+							</div>
+						{/each}
+					</section>
+					{#each page.content.skills as { name, items }, index (index)}
+						<section data-part="skills">
+							<svelte:element this={section} class="heading">{name}</svelte:element>
+							<p class="skills">{items.join(', ')}</p>
+						</section>
+					{/each}
+					<section data-part="languages">
+						<svelte:element this={section} class="heading">{words.languages}</svelte:element>
+						<p class="skills">{page.content.languages}</p>
+					</section>
+					{@render contactBlock()}
+				</div>
+			</div>
 		</div>
 	{/if}
 </article>
@@ -235,7 +241,7 @@
 	.letter:not(.photo) .main {
 		top: 47mm;
 	}
-	.cv .side {
+	.cv:not(.more) .side {
 		display: flex;
 		flex-direction: column;
 		gap: 5mm;
@@ -342,5 +348,64 @@
 		content: '-';
 		position: absolute;
 		left: 0;
+	}
+	/* Several pages: one column per sheet, wrapped downwards, so that every page keeps its margins. */
+	.more {
+		height: auto;
+		padding: 12mm 12mm 8mm 5mm;
+		box-sizing: border-box;
+	}
+	.more .flow {
+		column-count: 1;
+		column-height: 277mm;
+		column-wrap: wrap;
+		row-gap: 20mm;
+	}
+	.more .columns {
+		display: grid;
+		grid-template-columns: 68mm 108mm;
+		column-gap: 17mm;
+		align-items: start;
+		padding-top: 23mm;
+	}
+	.more.photo .columns {
+		padding-top: 66.5mm;
+	}
+	.more .side,
+	.more .main {
+		position: static;
+		grid-row: 1;
+		width: auto;
+	}
+	.more .side {
+		grid-column: 1;
+		margin-top: 13mm;
+	}
+	.more.photo .side {
+		margin-top: 9mm;
+	}
+	.more .main {
+		grid-column: 2;
+	}
+	.more .side section + section {
+		margin-top: 6mm;
+	}
+	.more .side section,
+	.job {
+		break-inside: avoid;
+	}
+	.heading {
+		break-after: avoid;
+	}
+	.more .cuts {
+		height: 297mm;
+	}
+	.divider {
+		position: absolute;
+		top: 297mm;
+		bottom: 0;
+		left: 77.7mm;
+		width: 1.4mm;
+		background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0));
 	}
 </style>

@@ -10,20 +10,23 @@
 	const main = $derived(`h${level}`);
 	const section = $derived(`h${level + 1}`);
 	const address = $derived([contact.street, contact.city].filter(Boolean).join(', '));
+	const more = $derived(page.type === 'cv' && page.length === 'more');
 	const details = $derived(
 		[contact.email, contact.phone, address, contact.linkedin, contact.website].filter(Boolean)
 	);
 </script>
 
 <!-- One column in reading order, for application systems that misread side-by-side columns. -->
-<article class={['page', page.type]} lang={page.language}>
+<article class={['page', page.type, { more }]} lang={page.language}>
 	<div class="content" data-fit>
 		<header>
-			{#if page.photo}<img src={page.photo} alt="" />{/if}
+			{#if page.photo}<img src={page.photo} alt="" data-part="photo" />{/if}
 			<div>
-				<svelte:element this={main} class="name">{page.content.name}</svelte:element>
-				<p class="title">{page.content.title}</p>
-				<p>{details.join(' · ')}</p>
+				<svelte:element this={main} class="name" data-part="name">
+					{page.content.name}
+				</svelte:element>
+				<p class="title" data-part="name">{page.content.title}</p>
+				<p data-part="contact">{details.join(' · ')}</p>
 			</div>
 		</header>
 		{#if page.type === 'letter'}
@@ -33,23 +36,31 @@
 			{/each}
 			<p>{page.content.closing}<br />{page.content.name}</p>
 		{:else}
-			<svelte:element this={section} class="heading">{words.about}</svelte:element>
-			<p>{page.content.summary}</p>
-			<svelte:element this={section} class="heading">{words.experience}</svelte:element>
+			<svelte:element this={section} class="heading" data-part="about">
+				{words.about}
+			</svelte:element>
+			<p data-part="about">{page.content.summary}</p>
+			<svelte:element this={section} class="heading" data-part="jobs">
+				{words.experience}
+			</svelte:element>
 			{#each page.content.jobs as job (job.id)}
-				<p class="role">
-					{[job.title, job.employer, job.place].filter(Boolean).join(', ')} ({formatPeriod(
-						job,
-						page.language
-					)})
-				</p>
-				<ul>
-					{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
-				</ul>
+				<div class="job" data-part="jobs">
+					<p class="role">
+						{[job.title, job.employer, job.place].filter(Boolean).join(', ')} ({formatPeriod(
+							job,
+							page.language
+						)})
+					</p>
+					<ul>
+						{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
+					</ul>
+				</div>
 			{/each}
-			<svelte:element this={section} class="heading">{words.education}</svelte:element>
+			<svelte:element this={section} class="heading" data-part="education">
+				{words.education}
+			</svelte:element>
 			{#each page.content.education as course, index (index)}
-				<p>
+				<p data-part="education">
 					{[course.title, course.place].filter(Boolean).join(', ')} ({formatPeriod(
 						course,
 						page.language
@@ -57,11 +68,13 @@
 				</p>
 			{/each}
 			{#each page.content.skills as { name, items }, index (index)}
-				<svelte:element this={section} class="heading">{name}</svelte:element>
-				<p>{items.join(', ')}</p>
+				<svelte:element this={section} class="heading" data-part="skills">{name}</svelte:element>
+				<p data-part="skills">{items.join(', ')}</p>
 			{/each}
-			<svelte:element this={section} class="heading">{words.languages}</svelte:element>
-			<p>{page.content.languages}</p>
+			<svelte:element this={section} class="heading" data-part="languages">
+				{words.languages}
+			</svelte:element>
+			<p data-part="languages">{page.content.languages}</p>
 		{/if}
 	</div>
 </article>
@@ -136,5 +149,24 @@
 	.page ul {
 		padding-left: 4.5mm;
 		list-style: disc;
+	}
+	/* Several pages: one column per sheet, wrapped downwards, so that every page keeps its margins. */
+	.more {
+		height: auto;
+		padding: 14mm 20mm;
+		box-sizing: border-box;
+	}
+	.more .content {
+		position: static;
+		column-count: 1;
+		column-height: 269mm;
+		column-wrap: wrap;
+		row-gap: 28mm;
+	}
+	.job {
+		break-inside: avoid;
+	}
+	.heading {
+		break-after: avoid;
 	}
 </style>

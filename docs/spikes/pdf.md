@@ -29,4 +29,5 @@ The Chrome sandbox stays on. `--no-sandbox` was never needed.
 - **No German hyphenation.** Chrome downloads its dictionaries into the profile, and a new profile has none. The templates turn hyphenation off, so the preview and the PDF break lines the same way. The owner's original letter is not hyphenated either.
 - **`filter: drop-shadow` turns text into an image**, and that text is then missing from the PDF. Shadows are drawn as gradients.
 - The variable font is embedded as Type 3. Extraction works; some strict PDF tools may not like it.
-- Text that is too long makes a second page, unless the template cuts it off. The app checks the fit before printing, and the server refuses a PDF that is not exactly one page.
+- Text that is too long makes a second page, unless the template cuts it off. The app checks the fit before printing, and the helper refuses a PDF that is not exactly one page, unless it is a CV that may have more.
+- **Several pages (tested 2026-12-23, Chrome 159 and Chromium 161).** The templates break a long CV themselves, with `column-height` and `column-wrap: wrap`, one column per sheet. The printed page is an `inline-block`, so Chrome cuts it at each A4 edge as it is. As a normal block, it was laid out again for paper, and further pages lost their top margin.

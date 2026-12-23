@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { withoutBlanks } from '../documents/edit';
+	import type { Fit } from '../documents/fit';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { CvFacts, DocumentPageData } from '../schemas';
 	import type { Section } from '../sections';
+	import type { TemplateId } from '../templates';
 	import PagePreview from './PagePreview.svelte';
 
-	let { facts, photo, section }: { facts: CvFacts; photo?: string; section: Section } = $props();
+	type Props = { facts: CvFacts; photo?: string; section: Section; template: TemplateId };
+	let { facts, photo, section, template }: Props = $props();
 
-	/** The blocks that StyledPage names with `data-part`, and where each one is edited. */
+	/** The blocks that every template names with `data-part`, and where each one is edited. */
 	const parts = {
 		photo: { section: 'person', label: m.map_photo },
 		name: { section: 'person', label: m.map_name },
@@ -24,61 +27,66 @@
 
 	/** Room around each block, so that small ones are easy to hit when the page is small. */
 	const MARGIN = 8;
+	/** The smallest height of a link on the screen, in pixels (WCAG 2.5.8). */
+	const LEAST = 24;
 	let overlay = $state<HTMLElement>();
 	let boxes = $state.raw<[Part, Box][]>([]);
-	let linesTooMany = $state(0);
+	let pages = $state(1);
 
 	const page = $derived.by((): DocumentPageData => {
 		const { languages, ...rest } = $state.snapshot(facts);
 		const content = withoutBlanks({ ...rest, languages: languages.en });
-		return { type: 'cv', language: 'en', template: 'styled', content, ...(photo && { photo }) };
+		// As many pages as it takes: this is where everything can be found and changed.
+		const base = { type: 'cv', language: 'en', length: 'more' } as const;
+		return { ...base, template, content, ...(photo && { photo }) };
 	});
 
-	/** Offsets ignore the scale of the preview, so the boxes fit at every width. */
+	/** Around all pieces of a block that goes on over a page, in the real size of the page. */
 	function boxOf(block: HTMLElement, sheet: HTMLElement): Box {
-		let left = 0;
-		let top = 0;
-		for (
-			let node: HTMLElement | null = block;
-			node && node !== sheet;
-			node = node.offsetParent as HTMLElement | null
-		) {
-			left += node.offsetLeft;
-			top += node.offsetTop;
-		}
-		return { left, top, right: left + block.offsetWidth, bottom: top + block.offsetHeight };
+		const page = sheet.getBoundingClientRect();
+		const scale = page.width / sheet.offsetWidth;
+		const { left, top, right, bottom } = block.getBoundingClientRect();
+		return {
+			left: (left - page.left) / scale,
+			top: (top - page.top) / scale,
+			right: (right - page.left) / scale,
+			bottom: (bottom - page.top) / scale
+		};
 	}
 
 	function measure() {
 		const sheet = overlay?.parentElement?.querySelector<HTMLElement>('article');
 		if (!sheet) return;
+		const least = LEAST * (sheet.offsetWidth / sheet.getBoundingClientRect().width);
 		const blocks = [...sheet.querySelectorAll<HTMLElement>('[data-part]')];
 		boxes = (Object.keys(parts) as Part[]).flatMap((part): [Part, Box][] => {
 			const all = blocks.filter((block) => block.dataset.part === part);
 			// Several blocks, such as the groups of skills, are one part.
 			const each = all.map((block) => boxOf(block, sheet));
+			if (!each.length) return [];
 			const top = Math.min(...each.map((box) => box.top)) - MARGIN;
-			if (!each.length || top >= sheet.offsetHeight) return [];
+			const bottom = Math.max(...each.map((box) => box.bottom)) + MARGIN;
+			const more = Math.max(0, least - (bottom - top)) / 2;
 			const box = {
 				left: Math.max(0, Math.min(...each.map(({ left }) => left)) - MARGIN),
-				top: Math.max(0, top),
+				top: Math.max(0, top - more),
 				right: Math.min(sheet.offsetWidth, Math.max(...each.map(({ right }) => right)) + MARGIN),
-				bottom: Math.min(sheet.offsetHeight, Math.max(...each.map(({ bottom }) => bottom)) + MARGIN)
+				bottom: Math.min(sheet.offsetHeight, bottom + more)
 			};
 			return [[part, box]];
 		});
 	}
 
 	/** The preview reports after every change, and again once the fonts are loaded. */
-	function measured(lines: number) {
-		linesTooMany = lines;
+	function measured(fit: Fit) {
+		pages = fit.pages;
 		measure();
 	}
 </script>
 
 <div class="group">
 	<p>{m.map_hint()}</p>
-	{#if linesTooMany}<p class="hint">{m.map_long()}</p>{/if}
+	{#if pages > 1}<p class="hint">{m.map_long()}</p>{/if}
 </div>
 <PagePreview {page} onfit={measured}>
 	<nav aria-label={m.map_label()} bind:this={overlay}>

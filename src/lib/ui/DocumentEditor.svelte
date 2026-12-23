@@ -5,21 +5,26 @@
 	import { post, postForPdf } from '../api';
 	import { buildCv } from '../documents/build-cv';
 	import { cvWording, newDocuments, shortenRequest, toPage } from '../documents/edit';
+	import type { Fit } from '../documents/fit';
 	import { formatPeriod, labels } from '../documents/labels';
+	import { measurePage } from '../documents/measure';
 	import { toImage } from '../documents/to-image';
 	import { download } from '../download';
-	import { errorMessages, fail, type ErrorCode } from '../errors';
+	import { errorMessages, fail, type ErrorCode, type Result } from '../errors';
 	import { fileName } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		cvLengths,
 		cvReply,
 		languages,
 		letterReply,
 		REQUEST_MAX,
 		type ApplicationRecord,
+		type CvContent,
 		type CvFacts,
 		type Documents,
 		type DocumentType,
+		type LetterContent,
 		type Settings
 	} from '../schemas';
 	import { updateRecord } from '../storage/db';
@@ -29,6 +34,7 @@
 	import { notify } from './notifications.svelte.ts';
 	import PagePreview from './PagePreview.svelte';
 	import Problem from './Problem.svelte';
+	import { templateNames } from './template-names';
 	import TextField from './TextField.svelte';
 
 	type Props = {
@@ -40,31 +46,35 @@
 		profile: string;
 		facts: CvFacts;
 		photo?: string;
+		/** What an application without documents starts with. */
+		template: TemplateId;
 	};
+	const SHORTEN_MAX = 2;
 	const IMAGE_TYPES = ['png', 'jpeg'] as const;
+	const lengthNames = { one: m.doc_length_one, more: m.doc_length_more };
 	const languageNames = { de: m.language_de, en: m.language_en };
-	const templates: Record<TemplateId, { name: () => string; hint: () => string }> = {
-		styled: { name: m.template_styled, hint: m.template_styled_hint },
-		editorial: { name: m.template_editorial, hint: m.template_editorial_hint },
-		swiss: { name: m.template_swiss, hint: m.template_swiss_hint },
-		brief: { name: m.template_brief, hint: m.template_brief_hint },
-		plain: { name: m.template_plain, hint: m.template_plain_hint }
-	};
-	let { title, type, record, settings, profile, facts, photo }: Props = $props();
+	let { title, type, record, settings, profile, facts, photo, template }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
-	let documents = $state<Documents>(record.documents ?? newDocuments(record.analysis));
+	let documents = $state<Documents>({
+		length: 'one',
+		...(record.documents ?? newDocuments(record.analysis, template))
+	});
 	let interrupted = $state(documents.running);
 	let controller = $state<AbortController>();
 	/** Which text the run is for. */
 	let writing = $state<DocumentType>();
-	/** `kind` is the document it is about. Without one it is about both. */
-	type Failure = { code: ErrorCode; kind?: DocumentType };
+	/**
+	 * `kind` is the document it is about. Without one it is about both. `written` means that the text
+	 * is there, and only making it shorter failed.
+	 */
+	type Failure = { code: ErrorCode; kind?: DocumentType; written?: boolean };
 	let problem = $state<Failure>();
 	let fileProblem = $state<Failure>();
 	let heading = $state<HTMLElement>();
 	let making = $state(false);
-	let linesTooMany = $state(0);
+	let fit = $state.raw<Fit>({ linesTooMany: 0, scale: 1, pages: 1 });
+	const linesTooMany = $derived(fit.linesTooMany);
 
 	const letter = $derived(documents.letter[documents.language]);
 	const cv = $derived(documents.cv[documents.language]);
@@ -72,7 +82,14 @@
 	const page = $derived(toPage({ ...documents, type }, photo));
 	const busy = $derived(!!controller && writing === type);
 	const waiting = $derived(!!controller && !busy);
+	const fitMessage = $derived.by(() => {
+		if (linesTooMany) return m.doc_too_long({ lines: linesTooMany });
+		if (fit.pages > 1) return m.doc_pages({ pages: fit.pages });
+		return fit.scale < 1 ? m.doc_fits_smaller() : m.doc_fits();
+	});
 	const isElsewhere = (failure?: Failure) => !!failure?.kind && failure.kind !== type;
+	const otherProblem = (failure?: Failure) =>
+		failure?.written ? m.doc_other_long() : m.doc_other_failed();
 	const originals = $derived(new Map(facts.jobs.map(({ id, bullets }) => [id, bullets])));
 
 	async function save() {
@@ -86,51 +103,119 @@
 		}
 	}
 
-	/** Asks for one text and puts it in place. The text before it stays as the undo step. */
-	async function ask(kind: DocumentType, request: string | undefined, signal: AbortSignal) {
+	/** Asks for one text. `before` is the text that a request is about. */
+	async function askLetter(
+		request: string | undefined,
+		before: LetterContent | undefined,
+		signal: AbortSignal
+	) {
+		const { name, title, contact } = facts;
+		const text = before && {
+			greeting: before.greeting,
+			body: before.body,
+			closing: before.closing
+		};
+		const { company, role, fit } = record.analysis;
 		const { language } = documents;
-		const base = { settings, profile, posting: record.postingText, language };
-		if (kind === 'letter') {
-			const { name, title, contact } = facts;
-			const before = $state.snapshot(letter?.current);
-			const text = before && {
-				greeting: before.greeting,
-				body: before.body,
-				closing: before.closing
-			};
-			const { company, role, fit } = record.analysis;
-			const reply = await post(
-				'letter',
-				{ ...base, analysis: { company, role, fit }, revision: request && { text, request } },
-				letterReply,
-				signal
-			);
-			if (!reply.ok) return reply;
-			const current = { name, title, contact, ...reply.data };
-			return {
-				ok: true,
-				data: () => (documents.letter[language] = { current, previous: before, request: '' })
-			} as const;
-		}
-		const before = $state.snapshot(cv?.current);
-		const text = before && cvWording(before);
+		const reply = await post(
+			'letter',
+			{
+				settings,
+				profile,
+				posting: record.postingText,
+				language,
+				analysis: { company, role, fit },
+				revision: request && { text, request }
+			},
+			letterReply,
+			signal
+		);
+		return reply.ok
+			? ({ ok: true, data: { name, title, contact, ...reply.data } } as const)
+			: reply;
+	}
+	async function askCv(
+		request: string | undefined,
+		before: CvContent | undefined,
+		signal: AbortSignal
+	) {
+		const { language, length = 'one' } = documents;
 		const reply = await post(
 			'cv',
 			{
-				...base,
+				settings,
+				profile,
+				posting: record.postingText,
+				language,
+				length,
 				jobs: facts.jobs,
 				skills: facts.skills,
-				revision: request && { text, request }
+				revision: request && { text: before && cvWording(before), request }
 			},
 			cvReply,
 			signal
 		);
+		return reply.ok ? ({ ok: true, data: buildCv(facts, reply.data, language) } as const) : reply;
+	}
+
+	/**
+	 * Writes one text and measures it. While it is too long for one page, it is shortened, up to
+	 * `SHORTEN_MAX` times. If that is not enough, the page says so and stays blocked. If it fails,
+	 * the text is kept as it is, and `stopped` says why.
+	 */
+	async function askUntilItFits<T extends LetterContent | CvContent>(
+		ask: (
+			request: string | undefined,
+			before: T | undefined,
+			signal: AbortSignal
+		) => Promise<Result<T>>,
+		toDocuments: (current: T) => Partial<Documents>,
+		{
+			kind,
+			request,
+			before,
+			signal
+		}: { kind: DocumentType; request?: string; before?: T; signal: AbortSignal }
+	): Promise<Result<T> & { stopped?: ErrorCode }> {
+		let reply = await ask(request, before, signal);
+		for (let round = 0; reply.ok && round < SHORTEN_MAX; round++) {
+			const written = { ...$state.snapshot(documents), ...toDocuments(reply.data), type: kind };
+			const { linesTooMany } = await measurePage(toPage(written, photo)!);
+			if (signal.aborted) return fail('cancelled');
+			if (!linesTooMany) break;
+			notify(m.doc_shortening());
+			const shorter = await ask(shortenRequest(linesTooMany, written), reply.data, signal);
+			if (!shorter.ok && shorter.code !== 'cancelled') return { ...reply, stopped: shorter.code };
+			reply = shorter;
+		}
+		return reply;
+	}
+
+	/** Puts the new text in place. The text before it stays as the undo step. */
+	async function replace(kind: DocumentType, request: string | undefined, signal: AbortSignal) {
+		const { language } = documents;
+		if (kind === 'letter') {
+			const before = $state.snapshot(letter?.current);
+			const reply = await askUntilItFits<LetterContent>(
+				askLetter,
+				(current) => ({ letter: { [language]: { current, request: '' } } }),
+				{ kind, request, before, signal }
+			);
+			if (!reply.ok) return reply;
+			const next = { current: reply.data, previous: before, request: '' };
+			const { stopped } = reply;
+			return { ok: true, stopped, data: () => (documents.letter[language] = next) } as const;
+		}
+		const before = $state.snapshot(cv?.current);
+		const reply = await askUntilItFits<CvContent>(
+			askCv,
+			(current) => ({ cv: { [language]: { current, request: '' } } }),
+			{ kind, request, before, signal }
+		);
 		if (!reply.ok) return reply;
-		const current = buildCv(facts, reply.data, language);
-		return {
-			ok: true,
-			data: () => (documents.cv[language] = { current, previous: before, request: '' })
-		} as const;
+		const next = { current: reply.data, previous: before, request: '' };
+		const { stopped } = reply;
+		return { ok: true, stopped, data: () => (documents.cv[language] = next) } as const;
 	}
 
 	async function write(request?: string) {
@@ -141,19 +226,18 @@
 		documents.running = true;
 		notify(m.doc_running());
 		await save();
-		const reply = await ask(kind, request, run.signal);
+		const reply = await replace(kind, request, run.signal);
 		// The page was left: the record stays marked as running, so coming back says so.
 		if (controller !== run) return;
 		controller = undefined;
 		documents.running = false;
 		if (reply.ok) {
 			reply.data();
-			notify(m.doc_done());
-		} else {
-			problem = { code: reply.code, kind };
-			if (isElsewhere(problem))
-				notify(reply.code === 'cancelled' ? m.error_cancelled() : m.doc_other_failed());
-		}
+			if (reply.stopped) problem = { code: reply.stopped, kind, written: true };
+			else notify(m.doc_done());
+		} else problem = { code: reply.code, kind };
+		if (isElsewhere(problem))
+			notify(problem?.code === 'cancelled' ? m.error_cancelled() : otherProblem(problem));
 		await save();
 		await invalidate('apply:records');
 	}
@@ -175,7 +259,7 @@
 		making = true;
 		fileProblem = undefined;
 		notify(m.doc_making());
-		const pdf = await postForPdf(page);
+		const pdf = await postForPdf({ ...page, scale: fit.scale });
 		const file = pdf.ok && format !== 'pdf' ? await asImage(pdf.data, format) : pdf;
 		making = false;
 		if (!file.ok) {
@@ -239,7 +323,7 @@
 				<button type="button" onclick={cancelOther}>{m.cancel()}</button>
 			</div>
 		{:else if isElsewhere(problem) && problem?.code !== 'cancelled'}
-			<p class="notice bad">{m.doc_other_failed()}</p>
+			<p class="notice bad">{otherProblem(problem)}</p>
 		{/if}
 		{#if busy}
 			<article class="stack" aria-labelledby="writing" aria-busy="true">
@@ -251,7 +335,7 @@
 			<div class="group">
 				<div class={['fit', { long: linesTooMany }]}>
 					<p id="fit">
-						{linesTooMany ? m.doc_too_long({ lines: linesTooMany }) : m.doc_fits()}
+						{fitMessage}
 					</p>
 					{#if linesTooMany}
 						<button
@@ -287,7 +371,7 @@
 				</div>
 			</div>
 			{#if fileProblem && !isElsewhere(fileProblem)}<Problem code={fileProblem.code} />{/if}
-			<PagePreview {page} onfit={(lines: number) => (linesTooMany = lines)} />
+			<PagePreview {page} onfit={(result: Fit) => (fit = result)} />
 		{:else}
 			<div class="group">
 				<h2>{type === 'letter' ? m.doc_empty_letter() : m.doc_empty_cv()}</h2>
@@ -318,6 +402,22 @@
 			{/each}
 		</div>
 	</fieldset>
+	{#if type === 'cv'}
+		<fieldset disabled={!!controller} aria-describedby="length-hint">
+			<legend>{m.doc_length()}</legend>
+			<div class="segments">
+				{#each cvLengths as length (length)}
+					<label>
+						<input type="radio" name="length" value={length} bind:group={documents.length} />
+						{lengthNames[length]()}
+					</label>
+				{/each}
+			</div>
+			<p class="hint" id="length-hint">
+				{documents.length === 'one' ? m.doc_length_one_hint() : m.doc_length_more_hint()}
+			</p>
+		</fieldset>
+	{/if}
 	<!-- Until there is a text, writing it is the main action, and no template changes what it says. -->
 	{#if !version}{@render writeActions()}{/if}
 	<fieldset class="field">
@@ -332,8 +432,8 @@
 					bind:group={documents.template}
 					aria-describedby="template-{template}-hint"
 				/>
-				<label for="template-{template}">{templates[template].name()}</label>
-				<span class="hint" id="template-{template}-hint">{templates[template].hint()}</span>
+				<label for="template-{template}">{templateNames[template].name()}</label>
+				<span class="hint" id="template-{template}-hint">{templateNames[template].hint()}</span>
 			</div>
 		{/each}
 	</fieldset>

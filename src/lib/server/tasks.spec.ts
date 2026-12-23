@@ -73,6 +73,7 @@ describe('tasks', () => {
 		await call('cv', {
 			...posting('A job'),
 			language: 'de',
+			length: 'one',
 			jobs: facts.jobs,
 			skills: facts.skills
 		});
@@ -129,7 +130,7 @@ describe('tasks', () => {
 describe('document tasks', () => {
 	const writing = { ...posting('A job'), language: 'de' };
 	const letter = { ...writing, analysis: letterAnalysis };
-	const cv = { ...writing, jobs: facts.jobs, skills: facts.skills };
+	const cv = { ...writing, length: 'one', jobs: facts.jobs, skills: facts.skills };
 	const { name, title, contact } = facts;
 	const page = {
 		type: 'letter',
@@ -151,6 +152,15 @@ describe('document tasks', () => {
 		expect(revised).not.toEqual({ ok: true, data: letterText });
 		const revisedCv = await call('cv', { ...cv, revision: { text: cvAnswer, request } });
 		expect(revisedCv).not.toEqual({ ok: true, data: cvAnswer });
+	});
+	it('tells the AI how long the CV may be', async () => {
+		const generate = vi.spyOn(ai, 'generate');
+		for (const length of ['one', 'more']) await call('cv', { ...cv, length });
+		expect(generate.mock.calls.map(([{ system }]) => system.includes('one page'))).toEqual([
+			true,
+			false
+		]);
+		expect(await call('cv', { ...cv, length: 'two' })).toEqual(refused);
 	});
 	it('refuses an unknown language, web findings, an empty request, and an oversized one', async () => {
 		expect(await call('letter', { ...letter, language: 'fr' })).toEqual(refused);

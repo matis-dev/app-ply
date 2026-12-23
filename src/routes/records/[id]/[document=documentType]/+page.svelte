@@ -26,6 +26,7 @@
 			profile={data.profile.markdown}
 			facts={data.details.facts}
 			photo={data.photo}
+			template={data.template}
 		/>
 	{/key}
 {:else}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CvRequest, Language, LetterRequest, Research } from '../schemas';
+import type { CvLength, CvRequest, Language, LetterRequest, Research } from '../schemas';
 
 /** A random tag name, so the text inside cannot close its own fence. */
 function fence(label: string, text: string) {
@@ -87,12 +87,20 @@ ${WRITING_RULES}
 - Never mention bad news about the company, such as layoffs or complaints by employees, even if the analysis does.
 - "closing" is only the closing phrase, for example "Mit freundlichen Grüßen" or "Kind regards". The name is added by the app.`;
 
-export const cvSystem = `You adapt the wording of a candidate's CV to one job posting.
+const cvLengthRules: Record<CvLength, string> = {
+	one: `The CV is one page: at most 24 bullets over all jobs, each under 90 characters. Give the most relevant jobs the most bullets.
+- "summary" is two or three sentences in the first person, at most 350 characters, aimed at this posting.`,
+	more: `The CV may take several pages, so keep the detail: leave out a given bullet only if it says nothing to this posting. At most 10 bullets per job, each under 180 characters.
+- "summary" is three to five sentences in the first person, at most 600 characters, aimed at this posting.`
+};
+
+export const cvSystem = (
+	length: CvLength
+) => `You adapt the wording of a candidate's CV to one job posting.
 ${WRITING_RULES}
 - Return every job under its given "id". You cannot change employers, titles, or dates.
 - "bullets" hold what matters most for this posting, first things first. You may select, reorder, shorten, and reword the given bullets, and use facts the profile states about the same job. Never move a task from one job to another.
-- The CV is one page: at most 24 bullets over all jobs, each under 90 characters. Give the most relevant jobs the most bullets.
-- "summary" is two or three sentences in the first person, at most 350 characters, aimed at this posting.
+- ${cvLengthRules[length]}
 - Say only what the candidate can do. Never mention a missing skill, a gap, or something the profile does not show: a CV does not list weaknesses.
 - "skills" is a selection of the given skills, spelled exactly as given, the most relevant first. Leave out what does not help here.`;
 
@@ -120,5 +128,5 @@ export const cvPrompt = ({
 	jobs,
 	skills,
 	revision
-}: Omit<CvRequest, 'settings'>) =>
+}: Omit<CvRequest, 'settings' | 'length'>) =>
 	`Write the summary and the bullets in ${languageNames[language].split(',')[0]}.\n\n${fence('profile', profile)}\n\n${fence('jobs', JSON.stringify(jobs, null, 1))}\n\n${fence('skills', JSON.stringify(skills, null, 1))}\n\n${fence('posting', posting)}${revisionBlocks(revision)}`;

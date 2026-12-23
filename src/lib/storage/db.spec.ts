@@ -36,6 +36,11 @@ describe('storage', () => {
 		expect(await db.getDraft()).toEqual(draft);
 		expect(await db.getRecord(record.id)).toEqual(record);
 	});
+	it('starts with My design until another template is chosen', async () => {
+		expect(await db.getTemplate()).toBe('styled');
+		await db.saveTemplate('swiss');
+		expect(await db.getTemplate()).toBe('swiss');
+	});
 	it('refuses to save a value that breaks its schema', async () => {
 		await expect(db.saveRecord({ ...record, url: 'javascript:alert(1)' })).rejects.toThrow();
 		expect((await db.listRecords()).records).toEqual([]);
@@ -158,6 +163,7 @@ describe('backup', () => {
 		await db.saveProfile(profile);
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
+		await db.saveTemplate('brief');
 		await db.saveDraft({ url: '', text: 'draft', running: false });
 		await db.saveRecord(record);
 	}
@@ -179,6 +185,7 @@ describe('backup', () => {
 			exportedAt: expect.any(String) as string
 		});
 		expect(await db.getCvDetails()).toEqual(cvDetails);
+		expect(await db.getTemplate()).toBe('brief');
 	});
 	it('replaces what was there, and copes with an empty backup', async () => {
 		await fill();

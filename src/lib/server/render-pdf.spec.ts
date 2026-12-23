@@ -103,6 +103,10 @@ describe('printHtml', () => {
 				expect(html.includes('<img')).toBe(image !== undefined);
 			}
 	});
+	it('prints the type as small as the preview needed it', () => {
+		expect(printHtml({ ...letter, scale: 0.94 })).toContain('--fit: 0.94');
+		expect(printHtml(letter)).not.toContain('--fit: ');
+	});
 	it('leaves out empty contact lines', () => {
 		const none = { email: '', phone: '', street: '', city: '', linkedin: '', website: '' };
 		const icons = (html: string) => html.match(/viewBox="0 0 24 24"/g)?.length ?? 0;
@@ -149,6 +153,22 @@ describe('renderPdf', () => {
 			ok: false,
 			code: 'chrome-missing'
 		});
+	});
+	it('takes several pages only for a CV that may have them', async () => {
+		const pages = (count: number) =>
+			browser(`printf '%%PDF-1.4 ${'/Type /Page '.repeat(count)}' > page.pdf`);
+		const more: DocumentPageData = { ...cv, length: 'more' };
+		expect((await renderPdf(more, signal, pages(3))).ok).toBe(true);
+		expect((await renderPdf(more, signal, pages(1))).ok).toBe(true);
+		for (const [page, count] of [
+			[more, 0],
+			[cv, 2],
+			[{ ...cv, length: 'one' }, 2]
+		] as const)
+			expect(await renderPdf(page, signal, pages(count))).toEqual({
+				ok: false,
+				code: 'render-failed'
+			});
 	});
 	it.each([
 		['two pages', "printf '%%PDF-1.4 /Type /Page /Type/Page ' > page.pdf"],

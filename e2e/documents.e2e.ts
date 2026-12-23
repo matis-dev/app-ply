@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { ApplicationRecord, Documents } from '../src/lib/schemas';
+import { templateIds } from '../src/lib/templates';
 import { fullCv, fullLetter } from '../tests/long';
 import { facts, letterText } from '../tests/samples';
 import { expect, record, test } from './fixtures';
@@ -20,6 +21,7 @@ const base: Documents = {
 		en: { current: { ...fullLetter, greeting: 'Dear Nordlicht team,' }, request: '' }
 	},
 	cv: { en: { current: fullCv, request: '' } },
+	length: 'one',
 	running: false
 };
 const withDocuments = (change: Partial<Documents> = {}): ApplicationRecord => ({
@@ -42,11 +44,13 @@ async function downloadFrom(page: Page, button: string) {
 	const file = await waiting;
 	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
 }
-async function textOf(bytes: Buffer) {
+async function textOf(bytes: Buffer, pages = 1) {
 	const task = getDocument({ data: new Uint8Array(bytes) });
 	const pdf = await task.promise;
-	expect(pdf.numPages).toBe(1);
-	const { items } = await (await pdf.getPage(1)).getTextContent();
+	expect(pdf.numPages).toBe(pages);
+	const items = [];
+	for (let number = 1; number <= pages; number++)
+		items.push(...(await (await pdf.getPage(number)).getTextContent()).items);
 	await task.destroy();
 	return items
 		.map((item) => ('str' in item ? item.str + (item.hasEOL ? ' ' : '') : ''))
@@ -186,6 +190,167 @@ for (const [template, part] of [
 		await expect(page.getByText('Too long for the page')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
 	});
+
+const tooLong = {
+	ok: true,
+	data: {
+		summary: 'Lang.',
+		jobs: [{ id: 'job-a', bullets: Array<string>(20).fill('Viel zu lang. '.repeat(20)) }],
+		skills: ['React']
+	}
+} as const;
+test('one page: a CV that comes back too long is shortened before it is shown', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto(cvPath);
+	await expect(page.getByRole('radio', { name: 'One page' })).toBeChecked();
+	const release = await answer('cv', tooLong, { hold: true });
+	await page.getByRole('button', { name: 'Adapt CV' }).click();
+	await release();
+	await expect(page.getByRole('status')).toHaveText('Text ready. Check it before you send it.');
+	// Only the stand-in's answer to a request for a change says this.
+	await expect(preview(page)).toContainText('Ich leite Prüfungen zur Barrierefreiheit');
+	await expect(page.getByText('Fits on the page.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('one page: a CV is shortened twice at most, and then stays blocked', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto(cvPath);
+	// Each release uncovers the one before it. A fourth request would reach the stand-in, whose text fits.
+	const releases = [];
+	for (let run = 0; run < 3; run++) releases.unshift(await answer('cv', tooLong, { hold: true }));
+	await page.getByRole('button', { name: 'Adapt CV' }).click();
+	for (const release of releases) await release();
+	await expect(page.getByText('Too long for the page')).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('Text ready. Check it before you send it.');
+	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+});
+
+test('one page: when shortening fails, the text is kept and the reason is shown', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto(cvPath);
+	await answer('cv', { ok: false, code: 'rate-limited' });
+	const release = await answer('cv', tooLong, { hold: true });
+	await page.getByRole('button', { name: 'Adapt CV' }).click();
+	await release();
+	await expect(page.locator('.problem')).toContainText('usage limit');
+	await expect(page.locator('.problem')).toBeFocused();
+	await expect(page.getByRole('status')).not.toContainText('Text ready');
+	await expect(preview(page)).toContainText('Viel zu lang.');
+	await expect(page.getByText('Too long for the page')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+});
+
+test('one page: shortening that fails is reported beside the other document', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto(cvPath);
+	await answer('cv', { ok: false, code: 'rate-limited' });
+	const release = await answer('cv', tooLong, { hold: true });
+	await page.getByRole('button', { name: 'Adapt CV' }).click();
+	await page.getByRole('link', { name: 'Letter', exact: true }).click();
+	await release();
+	const notice = page.locator('.notice.bad');
+	await expect(notice).toContainText('written, but still too long');
+	await expect(page.locator('.problem')).toHaveCount(0);
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(page.locator('.problem')).toContainText('usage limit');
+});
+
+test('one page: cancelling while the text is shortened changes nothing', async ({
+	page,
+	seed,
+	answer
+}) => {
+	const cv = { de: { current: { ...fullCv, summary: 'Mein alter Text.' }, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ cv })] });
+	await page.goto(cvPath);
+	await answer('cv', tooLong, { hold: true }); // The request to shorten waits for good.
+	const release = await answer('cv', tooLong, { hold: true });
+	await page.getByRole('button', { name: 'Write again' }).click();
+	await release();
+	await expect(page.getByRole('status')).toHaveText('Too long for one page. Shortening…');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('.problem')).toContainText('Cancelled');
+	await expect(preview(page)).toContainText('Mein alter Text.');
+	await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('one page: a few lines too many only make the type smaller, in the file too', async ({
+	page,
+	seed
+}) => {
+	const [first, ...others] = fullCv.jobs;
+	const sheet = preview(page);
+	const missing = () =>
+		sheet
+			.locator('.main')
+			.evaluate((area) => [area.scrollHeight - area.clientHeight, area.clientHeight]);
+	const withBullets = (count: number) => ({
+		...fullCv,
+		jobs: [{ ...first, bullets: Array<string>(count).fill('One more line.') }, ...others]
+	});
+	let count = 6;
+	const notice = page.getByText('Fits on the page, with slightly smaller type.');
+	const change = (bullets: number): Partial<Documents> => ({
+		language: 'en',
+		cv: { en: { current: withBullets(bullets), request: '' } }
+	});
+	await seed({ cvDetails: true, records: [withDocuments(change(count))] });
+	await page.goto(cvPath);
+	const field = page.getByLabel('Tasks and results, one per line').first();
+	for (; count < 30 && !(await notice.isVisible()); count++)
+		await field.fill(Array(count).fill('One more line.').join('\n'));
+	await expect(notice).toBeVisible();
+	expect((await missing())[0]).toBeLessThanOrEqual(1);
+	const text = await textOf((await downloadFrom(page, 'Download PDF')).bytes);
+	expect(text.match(/One more line\./g)).toHaveLength(count - 1);
+	expect(text).toContain('Writing unit tests');
+});
+
+for (const template of templateIds)
+	test(`more pages: a long CV is printed completely, ${template}`, async ({ page, seed }) => {
+		const jobs = longCvs.jobs.jobs.map((job, index) => ({ ...job, employer: `Firm ${index}.` }));
+		const cv = { en: { current: { ...longCvs.jobs, jobs }, request: '' } };
+		const records = [withDocuments({ template, language: 'en', cv })];
+		await seed({ cvDetails: true, records });
+		await page.goto(cvPath);
+		await expect(page.getByText('Too long for the page')).toBeVisible();
+		await page.getByRole('radio', { name: 'More pages' }).check();
+		await expect(page.getByText('Number of pages: 2')).toBeVisible();
+		const text = await textOf((await downloadFrom(page, 'Download PDF')).bytes, 2);
+		for (const { employer } of jobs) expect(text).toContain(employer);
+		expect(text).toContain(fullCv.languages);
+		await page.reload();
+		await expect(page.getByRole('radio', { name: 'More pages' })).toBeChecked();
+	});
+
+test('more pages: an image shows them below each other', async ({ page, seed }) => {
+	const cv = { en: { current: longCvs.jobs, request: '' } };
+	await seed({
+		cvDetails: true,
+		records: [withDocuments({ language: 'en', length: 'more', cv })]
+	});
+	await page.goto(cvPath);
+	const { bytes } = await downloadFrom(page, 'PNG');
+	// Width and height, as every PNG file states them at its start.
+	expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1653, 2 * 2339]);
+});
 
 test('prints hostile text as text', async ({ page, seed }) => {
 	const attack = '<img src=x onerror="document.title=1"><script>document.title=2</script>';
@@ -480,6 +645,8 @@ test('works with the keyboard alone', async ({ page, seed }) => {
 	await expect(page.getByRole('radio', { name: 'German' })).toBeFocused();
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('radio', { name: 'One page' })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('radio', { name: 'My design' })).toBeFocused();
 	for (const label of ['Editorial', 'Swiss', 'Brief', 'Plain, one column']) {

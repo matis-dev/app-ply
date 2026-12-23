@@ -137,15 +137,28 @@ const cvContent = cvFactsSchema.extend({ languages: short });
 export type CvContent = z.infer<typeof cvContent>;
 
 export const templateSchema = z.enum(templateIds);
+/** A letter is always one page. */
+export const cvLengths = ['one', 'more'] as const;
+export type CvLength = (typeof cvLengths)[number];
+const lengthSchema = z.enum(cvLengths);
+/** How much smaller the type may get to make a text fit one page, tried in this order. */
+export const scales = [1, 0.98, 0.96, 0.94, 0.92] as const;
 const pageBase = {
 	language: languageSchema,
 	template: templateSchema,
+	scale: z.literal(scales).optional(),
 	photo: photoSchema.optional()
 };
 /** One printable page: the preview and the PDF are both drawn from this. */
 export const pageSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('letter'), content: letterContent, ...pageBase }),
-	z.strictObject({ type: z.literal('cv'), content: cvContent, ...pageBase })
+	z.strictObject({
+		type: z.literal('cv'),
+		content: cvContent,
+		/** Without it, one page. */
+		length: lengthSchema.optional(),
+		...pageBase
+	})
 ]);
 export type DocumentPageData = z.infer<typeof pageSchema>;
 export type DocumentType = DocumentPageData['type'];
@@ -164,6 +177,8 @@ export const documentsSchema = z.strictObject({
 	photo: z.strictObject({ letter: z.boolean(), cv: z.boolean() }),
 	letter: versions(letterContent),
 	cv: versions(cvContent),
+	/** Missing in records saved before there was a choice, which are one page. */
+	length: lengthSchema.optional(),
 	/** What the page shows, kept so that a return visit continues there. */
 	type: z.enum(['letter', 'cv']),
 	language: languageSchema,
@@ -231,6 +246,7 @@ export const cvRequest = z.strictObject({
 	...writingBase,
 	jobs: cvFactsSchema.shape.jobs,
 	skills: skillGroups,
+	length: lengthSchema,
 	revision: revision(cvReply)
 });
 export type CvRequest = z.infer<typeof cvRequest>;
@@ -243,6 +259,8 @@ export const backupSchema = z.strictObject({
 	profile: profileSchema.optional(),
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),
+	/** What new applications start with. */
+	template: templateSchema.optional(),
 	draft: draftSchema.optional(),
 	records: z.array(recordSchema)
 });

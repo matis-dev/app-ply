@@ -6,17 +6,18 @@ import type {
 	DocumentPageData,
 	Documents
 } from '../schemas';
-import { templates } from '../templates';
+import { templates, type TemplateId } from '../templates';
 import { suggestLanguage } from './labels';
 
-export const newDocuments = (analysis: Analysis): Documents => ({
+export const newDocuments = (analysis: Analysis, template: TemplateId = 'styled'): Documents => ({
 	type: 'letter',
 	language: suggestLanguage(analysis.language.recommended),
-	template: 'styled',
+	template,
 	// As in the owner's own files: the letter has the photo, the CV does not.
 	photo: { letter: true, cv: false },
 	letter: {},
 	cv: {},
+	length: 'one',
 	running: false
 });
 
@@ -36,14 +37,14 @@ export const cvWording = ({ summary, jobs, skills }: CvContent): CvReply => ({
 
 /** The page to preview and print, or nothing while that text is not written yet. */
 export function toPage(documents: Documents, photo?: string): DocumentPageData | undefined {
-	const { type, language, template } = documents;
+	const { type, language, template, length } = documents;
 	const base = { language, template, ...(photo && documents.photo[type] && { photo }) };
 	if (type === 'letter') {
 		const content = documents.letter[language]?.current;
 		return content && { type, content, ...base };
 	}
 	const content = documents.cv[language]?.current;
-	return content && { type, content: withoutBlanks(content), ...base };
+	return content && { type, content: withoutBlanks(content), length, ...base };
 }
 
 /** Most lines of a CV are bullets that end before the edge, so there the template hardly matters. */

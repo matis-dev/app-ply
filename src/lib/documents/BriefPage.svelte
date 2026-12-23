@@ -13,6 +13,7 @@
 	const contactItems = $derived(
 		[contact.email, contact.phone, address, contact.linkedin, contact.website].filter(Boolean)
 	);
+	const more = $derived(page.type === 'cv' && page.length === 'more');
 	const paragraphs = $derived(
 		page.type === 'cv' ? page.content.summary.split(/\n+/).filter((line) => line.trim()) : []
 	);
@@ -23,90 +24,94 @@
 </script>
 
 <!-- One column in reading order, for automated application systems without giving up layout craft. -->
-<article class={['page', page.type, { photo: page.photo }]} lang={page.language}>
-	<header class="band">
-		<div>
-			<svelte:element this={main} class="name">{page.content.name}</svelte:element>
-			{#if page.content.title}<p class="role">{page.content.title}</p>{/if}
-			{#if contactItems.length > 0}
-				<ul class="contacts">
-					{#each contactItems as item, index (index)}<li>{item}</li>{/each}
-				</ul>
-			{/if}
-		</div>
-		{#if page.photo}<img class="portrait" src={page.photo} alt="" />{/if}
-	</header>
-
-	<div class="content" data-fit>
-		{#if page.type === 'letter'}
-			<p class="greeting">{page.content.greeting}</p>
-			{#each page.content.body.split(/\n\s*\n/) as paragraph, index (index)}
-				<p class="paragraph">{paragraph}</p>
-			{/each}
-			<div class="closing">
-				<p>{page.content.closing}</p>
-				<p class="signature">{page.content.name}</p>
+<article class={['page', page.type, { photo: page.photo, more }]} lang={page.language}>
+	<div class="flow">
+		<header class="band">
+			<div>
+				<svelte:element this={main} class="name" data-part="name">
+					{page.content.name}
+				</svelte:element>
+				{#if page.content.title}<p class="role" data-part="name">{page.content.title}</p>{/if}
+				{#if contactItems.length > 0}
+					<ul class="contacts" data-part="contact">
+						{#each contactItems as item, index (index)}<li>{item}</li>{/each}
+					</ul>
+				{/if}
 			</div>
-		{:else}
-			{#if paragraphs.length > 0}
-				<section class="sec summary">
-					<svelte:element this={section} class="heading">{words.about}</svelte:element>
-					{#each paragraphs as paragraph, index (index)}<p>{paragraph}</p>{/each}
-				</section>
-			{/if}
-			{#if page.content.jobs.length > 0}
-				<section class="sec">
-					<svelte:element this={section} class="heading">{words.experience}</svelte:element>
-					{#each page.content.jobs as job (job.id)}
-						<div class="job">
-							<div class="row">
-								<p class="job-role">
-									{job.title}{#if placeOf(job.employer, job.place)}<span class="place">
-											— {placeOf(job.employer, job.place)}
+			{#if page.photo}<img class="portrait" src={page.photo} alt="" data-part="photo" />{/if}
+		</header>
+
+		<div class="content" data-fit>
+			{#if page.type === 'letter'}
+				<p class="greeting">{page.content.greeting}</p>
+				{#each page.content.body.split(/\n\s*\n/) as paragraph, index (index)}
+					<p class="paragraph">{paragraph}</p>
+				{/each}
+				<div class="closing">
+					<p>{page.content.closing}</p>
+					<p class="signature">{page.content.name}</p>
+				</div>
+			{:else}
+				{#if paragraphs.length > 0}
+					<section class="sec summary" data-part="about">
+						<svelte:element this={section} class="heading">{words.about}</svelte:element>
+						{#each paragraphs as paragraph, index (index)}<p>{paragraph}</p>{/each}
+					</section>
+				{/if}
+				{#if page.content.jobs.length > 0}
+					<section class="sec" data-part="jobs">
+						<svelte:element this={section} class="heading">{words.experience}</svelte:element>
+						{#each page.content.jobs as job (job.id)}
+							<div class="job">
+								<div class="row">
+									<p class="job-role">
+										{job.title}{#if placeOf(job.employer, job.place)}<span class="place">
+												— {placeOf(job.employer, job.place)}
+											</span>{/if}
+									</p>
+									<p class="period">{formatPeriod(job, page.language)}</p>
+								</div>
+								{#if job.bullets.length > 0}
+									<ul class="bullets">
+										{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
+									</ul>
+								{/if}
+							</div>
+						{/each}
+					</section>
+				{/if}
+				{#if page.content.education.length > 0}
+					<section class="sec" data-part="education">
+						<svelte:element this={section} class="heading">{words.education}</svelte:element>
+						{#each page.content.education as course, index (index)}
+							<div class="edu-row">
+								<p>
+									<strong>{course.title}</strong>{#if course.place}<span class="place">
+											— {course.place}
 										</span>{/if}
 								</p>
-								<p class="period">{formatPeriod(job, page.language)}</p>
+								<p class="period">{formatPeriod(course, page.language)}</p>
 							</div>
-							{#if job.bullets.length > 0}
-								<ul class="bullets">
-									{#each job.bullets as bullet, index (index)}<li>{bullet}</li>{/each}
-								</ul>
-							{/if}
-						</div>
-					{/each}
-				</section>
-			{/if}
-			{#if page.content.education.length > 0}
-				<section class="sec">
-					<svelte:element this={section} class="heading">{words.education}</svelte:element>
-					{#each page.content.education as course, index (index)}
-						<div class="edu-row">
-							<p>
-								<strong>{course.title}</strong>{#if course.place}<span class="place">
-										— {course.place}
-									</span>{/if}
-							</p>
-							<p class="period">{formatPeriod(course, page.language)}</p>
-						</div>
-					{/each}
-				</section>
-			{/if}
-			{#if hasSkills}
-				<section class="sec">
-					<svelte:element this={section} class="heading">{words.skills}</svelte:element>
-					<dl class="skill-table">
-						{#each page.content.skills as group, index (index)}
-							<dt>{group.name}</dt>
-							<dd>{group.items.join(', ')}</dd>
 						{/each}
-						{#if page.content.languages.trim()}
-							<dt>{words.languages}</dt>
-							<dd>{page.content.languages}</dd>
-						{/if}
-					</dl>
-				</section>
+					</section>
+				{/if}
+				{#if hasSkills}
+					<section class="sec">
+						<svelte:element this={section} class="heading">{words.skills}</svelte:element>
+						<dl class="skill-table">
+							{#each page.content.skills as group, index (index)}
+								<dt data-part="skills">{group.name}</dt>
+								<dd data-part="skills">{group.items.join(', ')}</dd>
+							{/each}
+							{#if page.content.languages.trim()}
+								<dt data-part="languages">{words.languages}</dt>
+								<dd data-part="languages">{page.content.languages}</dd>
+							{/if}
+						</dl>
+					</section>
+				{/if}
 			{/if}
-		{/if}
+		</div>
 	</div>
 </article>
 
@@ -145,6 +150,9 @@
 	}
 	.page ul {
 		list-style: none;
+	}
+	.flow {
+		display: contents;
 	}
 	.band {
 		background: var(--band);
@@ -307,5 +315,35 @@
 			Georgia,
 			serif;
 		color: var(--ink);
+	}
+	/* Several pages: one column per sheet, wrapped downwards, so that every page keeps its margins. */
+	.more {
+		display: block;
+		height: auto;
+		padding: 11mm 16mm;
+		box-sizing: border-box;
+	}
+	.more .flow {
+		display: block;
+		column-count: 1;
+		column-height: 275mm;
+		column-wrap: wrap;
+		row-gap: 22mm;
+	}
+	.more .band {
+		margin: -11mm -16mm 0;
+	}
+	.more .content {
+		padding: 6.5mm 0 0;
+		overflow: visible;
+	}
+	.job,
+	.edu-row,
+	.skill-table dt,
+	.skill-table dd {
+		break-inside: avoid;
+	}
+	.heading {
+		break-after: avoid;
 	}
 </style>

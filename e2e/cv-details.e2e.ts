@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
+import { fullCv } from '../tests/long';
 import { facts, greyPhoto } from '../tests/samples';
-import { expect, test } from './fixtures';
+import { templateIds } from '../src/lib/templates';
+import { expect, record, test } from './fixtures';
 
 const upload = {
 	name: 'me.png',
@@ -145,11 +147,18 @@ test('filling in uses the profile text that was saved a moment before', async ({
 	await expect(page.locator('.problem')).toContainText('usage limit');
 });
 
-for (const width of [1280, 360])
-	test(`every link lies over its part of the CV at ${width} px`, async ({ page, seed }) => {
+for (const [width, template] of [
+	...templateIds.map((template) => [1280, template] as const),
+	[360, 'styled']
+] as const)
+	test(`every link lies over its part of the CV: ${template}, ${width} px`, async ({
+		page,
+		seed
+	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		await seed({ cvDetails: true, photo: true });
 		await page.goto('#/profile/person');
+		await page.getByLabel('Template').selectOption(template);
 		await page.evaluate(() => document.fonts.ready);
 		for (const [name, text] of [
 			['Edit photo', undefined],
@@ -175,3 +184,71 @@ for (const width of [1280, 360])
 			expect(inside, name).toBe(true);
 		}
 	});
+
+test('links stay large enough to hit when the window gets smaller', async ({ page, seed }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await seed({ cvDetails: true, photo: true });
+	await page.goto('#/profile/person');
+	await page.getByLabel('Template').selectOption('plain'); // Its parts are single lines.
+	const links = page.getByRole('navigation', { name: 'Parts of your CV' }).getByRole('link');
+	await expect(links).toHaveCount(8);
+	const preview = page.getByRole('region', { name: 'Page preview' });
+	const smallest = () =>
+		links.evaluateAll((all) => Math.min(...all.map((link) => link.getBoundingClientRect().height)));
+	const before = (await preview.boundingBox())!.width;
+	await page.setViewportSize({ width: 360, height: 900 });
+	await expect.poll(async () => (await preview.boundingBox())!.width).toBeLessThan(before);
+	// Rounding in the browser can take away a hundredth of a pixel.
+	await expect.poll(smallest).toBeGreaterThanOrEqual(23.9);
+});
+
+/** More than one page holds, in both columns, as in the CV of someone with many years of work. */
+const longFacts = {
+	...fullCv,
+	jobs: ['', '-again'].flatMap((mark) => fullCv.jobs.map((job) => ({ ...job, id: job.id + mark }))),
+	skills: [...fullCv.skills, ...fullCv.skills],
+	languages: facts.languages
+};
+
+for (const template of templateIds)
+	test(`a long CV is shown to its last line: ${template}`, async ({ page, seed }) => {
+		await seed({ cvDetails: longFacts, photo: true });
+		await page.goto('#/profile/person');
+		await page.getByLabel('Template').selectOption(template);
+		await page.evaluate(() => document.fonts.ready);
+		const frame = page.locator('.frame');
+		await expect(frame.locator('.cut')).not.toHaveCount(0);
+		const { cut, onEdge } = await frame.evaluate((frame) => {
+			const { top, bottom, height } = frame.getBoundingClientRect();
+			const sheet = height / (frame.querySelectorAll('.cut').length + 1);
+			const lines = [...frame.querySelectorAll('article :is(li, p, dt, dd, h2, h3)')];
+			const textOf = (found: Element[]) => found.map((line) => line.textContent.trim());
+			const pageOf = (y: number) => Math.floor((y - top) / sheet);
+			return {
+				cut: textOf(lines.filter((line) => line.getBoundingClientRect().bottom > bottom + 1)),
+				onEdge: textOf(
+					lines.filter((line) =>
+						[...line.getClientRects()].some((box) => pageOf(box.top) !== pageOf(box.bottom - 1))
+					)
+				)
+			};
+		});
+		expect(cut).toEqual([]);
+		expect(onEdge).toEqual([]);
+	});
+
+test('the template chosen for the CV is kept, and new applications start with it', async ({
+	page,
+	seed
+}) => {
+	await seed({ cvDetails: true, records: [record] });
+	await page.goto('#/profile/person');
+	await page.getByLabel('Template').selectOption('Swiss');
+	await expect(page.getByRole('status')).toHaveText(
+		'New applications start with this template: Swiss'
+	);
+	await page.reload();
+	await expect(page.getByLabel('Template')).toHaveValue('swiss');
+	await page.goto(`#/records/${record.id}/letter`);
+	await expect(page.getByRole('radio', { name: 'Swiss' })).toBeChecked();
+});

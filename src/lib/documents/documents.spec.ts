@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analysis, cvAnswer, facts, letterText, photo } from '../../../tests/samples.ts';
-import { documentsSchema } from '../schemas';
+import { documentsSchema, type Documents } from '../schemas';
 import { templateIds } from '../templates';
 import { buildCv } from './build-cv';
 import { cvWording, newDocuments, shortenRequest, toPage, withoutBlanks } from './edit';
@@ -74,6 +74,24 @@ describe('documents of a record', () => {
 		expect(fresh.language).toBe('de');
 		expect(toPage(fresh)).toBeUndefined();
 		expect(toPage({ ...fresh, type: 'cv' })).toBeUndefined();
+	});
+	it('start with the chosen template, and with one page', () => {
+		expect(fresh).toMatchObject({ template: 'styled', length: 'one' });
+		expect(newDocuments(analysis, 'swiss').template).toBe('swiss');
+	});
+	it('saved before there was a choice of length stay valid', () => {
+		const { success } = documentsSchema.safeParse({ ...fresh, length: undefined });
+		expect(success).toBe(true);
+	});
+	it('pass the length on for a CV only', () => {
+		const written: Documents = {
+			...fresh,
+			length: 'more',
+			letter: { de: { current: letter, request: '' } },
+			cv: { de: { current: cv, request: '' } }
+		};
+		expect(toPage({ ...written, type: 'cv' })).toHaveProperty('length', 'more');
+		expect(toPage(written)).not.toHaveProperty('length');
 	});
 	it('show the photo only where it is switched on', () => {
 		const written = {

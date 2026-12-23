@@ -62,9 +62,12 @@ export const PRINT_ARGS = [
 	'page.html'
 ];
 
-const isOnePage = (pdf: Buffer) => {
+/** Only a CV that may be longer has more than one page. */
+const isComplete = (pdf: Buffer, page: DocumentPageData) => {
 	const text = pdf.toString('latin1');
-	return text.startsWith('%PDF-') && text.match(/\/Type\s*\/Page\b/g)?.length === 1;
+	const pages = text.match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+	const longer = page.type === 'cv' && page.length === 'more';
+	return text.startsWith('%PDF-') && (longer ? pages > 0 : pages === 1);
 };
 
 export async function renderPdf(
@@ -84,7 +87,7 @@ export async function renderPdf(
 		if (!run.ok && run.code === 'not-installed') continue;
 		if (!run.ok) return run.code === 'cancelled' ? run : fail('render-failed');
 		const { file } = run.data;
-		return file && isOnePage(file) ? { ok: true, data: file } : fail('render-failed');
+		return file && isComplete(file, page) ? { ok: true, data: file } : fail('render-failed');
 	}
 	return fail('chrome-missing');
 }

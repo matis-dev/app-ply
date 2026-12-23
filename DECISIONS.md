@@ -174,3 +174,15 @@ By: user (planning-architect) · revisit if: the extra time or quota per analysi
 Why: the owner wants polished alternatives alongside My design and the bare Plain template — covering an editorial rail, a Swiss asymmetric grid, and a styled single-column ATS layout — without adding new fonts or settings.
 Rejected: adding only one or two of the three; adding a default-template setting in Settings (switching per application stays one click).
 By: user (planning-architect) · revisit if: one of the new templates becomes the one used for most applications
+
+### 2026-12-23 — The owner chooses for each CV between one page and more pages
+Why: one page leaves out too much for a long career, and the profile cut off everything below the first page. One page must always stay inside the A4 borders: the type gets up to 8% smaller, then the AI shortens the text up to twice, and a text that is still too long cannot be downloaded. A letter stays one page.
+Supersedes: 2026-12-21 — The CV is one page
+Rejected: one or two pages at most; always one page.
+By: user (debugging-architect) · revisit if: the smaller type is hard to read on paper
+
+### 2026-12-23 — The template picked on the profile is the one new applications start with
+Why: the owner wants to see the whole CV in each template and keep the one that fits, without choosing it again for every application. Saved applications keep theirs.
+Supersedes: 2026-12-23 — Add Editorial, Swiss, and Brief templates; keep My design as the default (only the fixed default; My design is still the first choice)
+Rejected: a switch that only changes the preview.
+By: user (debugging-architect) · revisit if: different kinds of jobs need different templates

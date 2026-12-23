@@ -114,6 +114,8 @@
   - The helper is started by Chrome with Chrome's search path, not the terminal's. The start script keeps both, so a new Node version needs `pnpm helper:install` again.
   - Chrome ends the helper about two seconds after a page cancels or closes. Cleaning up must stay quick; leftovers older than ten minutes are removed by the next run.
   - Browser tests run and print in Playwright's Chromium, not in the installed Chrome. After a Chrome update, make one real PDF and compare it with `docs/spikes/pdf.md`.
+  - A page that cuts off its overflow looks fine with the short sample CV. Check every view that draws a document with a long one too (`longFacts` in `e2e/cv-details.e2e.ts`, `longCvs` in `e2e/documents.e2e.ts`).
+  - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
   - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APPLY_DIST` to another folder, as the browser tests do.
 
@@ -131,6 +133,6 @@
 - A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
 - `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`
-- A block in `src/lib/documents/StyledPage.svelte` → its `data-part` name and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
+- A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
 
 <!-- m-skills-fingerprint: 2756467879 -->
