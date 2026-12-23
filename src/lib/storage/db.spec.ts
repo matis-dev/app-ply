@@ -109,6 +109,19 @@ describe('backup reminder', () => {
 		expect(await db.isBackupDue(before.getTime() + 7 * DAY)).toBe(false);
 		expect(await db.isBackupDue(before.getTime() + 7 * DAY + 1)).toBe(true);
 	});
+	it('tells a watcher about every change to the answer, until it stops', async () => {
+		const changed = vi.fn();
+		const stop = db.watchBackup(changed);
+		await db.saveDraft({ url: '', text: 'x', running: false });
+		expect(changed).not.toHaveBeenCalled();
+		await db.saveRecord(record);
+		await db.noteBackup(new Date().toISOString());
+		await db.importAll((await db.exportAll()).backup);
+		expect(changed).toHaveBeenCalledTimes(3);
+		stop();
+		await db.deleteRecord(record.id);
+		expect(changed).toHaveBeenCalledTimes(3);
+	});
 	it('counts a restored file as the last backup', async () => {
 		await db.saveRecord(record);
 		await db.importAll((await db.exportAll()).backup);

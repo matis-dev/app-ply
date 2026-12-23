@@ -18,7 +18,8 @@ export const manifest = {
 	name: 'apply',
 	version: '0.0.1',
 	description: 'A personal assistant for job applications.',
-	minimum_chrome_version: '120',
+	/** The first version that knows `position-area`, which places the backup reminder. */
+	minimum_chrome_version: '129',
 	/** A public key. It keeps the id the same on every computer and in every folder. */
 	key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu8Y4OiIEukKE5RpUmooyBLykMglVYdwscqRkgYWGof+FRswI1zvicegUlSqTx3PiyeDhqPWK92EcrIYv+EdpVZ/psXdorr0asUKv2hBBKzIoeVJR9BZi5h+Jeoxam+2Oy1wwQdD3sCOokn+0Ws3PuBHVZNaBNeUfyhf6XYwpkLQ01XBi87ErYJ+sgjxBe6wv7CuXbD6NkO7RiAo9ZtYsiLU3eNFHA58FnVIx+j+eIAvI+AGx+LVVuyixNCnS0wHyTJsSkOrPrFOkV2cfEdyPCcWUkfWUAXO8vOeWelpG6FQ253aYSzFrQQCyDp+ozhcbk07bQiF17rBrpnYNINoj8wIDAQAB',
 	permissions: ['nativeMessaging', 'unlimitedStorage'],

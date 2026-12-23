@@ -53,8 +53,18 @@ export const getPhoto = () => read('profile', PHOTO, photoSchema);
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
 export const getRecord = (id: string) => read('records', id, recordSchema);
 
-const note = async (key: string, at = new Date().toISOString()) =>
-	void (await (await db()).put('settings', at, key));
+const watchers = new Set<() => void>();
+/** Calls back whenever the answer of `isBackupDue` may have changed. Returns how to stop. */
+export function watchBackup(changed: () => void) {
+	watchers.add(changed);
+	return () => void watchers.delete(changed);
+}
+const tellWatchers = () => watchers.forEach((changed) => changed());
+
+async function note(key: string, at = new Date().toISOString()) {
+	await (await db()).put('settings', at, key);
+	tellWatchers();
+}
 /** Takes the time the backup was made, so a change right after it still counts as new. */
 export const noteBackup = (exportedAt: string) => note(BACKED_UP, exportedAt);
 
@@ -189,4 +199,5 @@ export async function importAll(backup: Backup) {
 		await Promise.allSettled(writes);
 		throw error;
 	}
+	tellWatchers();
 }

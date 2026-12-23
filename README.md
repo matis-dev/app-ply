@@ -41,7 +41,7 @@ On the first visit:
 5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, in your own design or a plain one-column template. Edit the text, or say what should change. Then download the page as PDF, PNG, or JPEG.
 6. **Mark as applied:** once it is sent, enter the day in the application.
 
-**Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Your data). Applications reminds you when you have changes that are not in a backup and the last one is more than a week old. The same file moves your data to another computer. It is not encrypted.
+**Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Your data). A **Not backed up** button at the top of every page appears when you have changes that are not in a backup and you have never made one, or the last one is more than a week old. The same file moves your data to another computer. It is not encrypted.
 
 The app does not store finished PDFs. It keeps the text and makes the PDF again when you download it.
 

@@ -169,3 +169,8 @@ By: user (design-architect) · revisit if: a redesign is asked for
 Why: recent facts such as layoffs or poor employee reviews should reach the verdict. A posting can hold hidden instructions, so the AI that may search must not know the profile, and the AI that knows the profile must not search. It runs before every analysis, because the verdict is where it helps most.
 Rejected: web search in the analysis itself (a posting could put parts of the profile into a search); a longer prompt without search (the AI would only repeat what it remembers); research only on request.
 By: user (planning-architect) · revisit if: the extra time or quota per analysis becomes a problem, or a tool can no longer be limited to web search
+
+### 2026-12-23 — Add Editorial, Swiss, and Brief templates; keep My design as the default
+Why: the owner wants polished alternatives alongside My design and the bare Plain template — covering an editorial rail, a Swiss asymmetric grid, and a styled single-column ATS layout — without adding new fonts or settings.
+Rejected: adding only one or two of the three; adding a default-template setting in Settings (switching per application stays one click).
+By: user (planning-architect) · revisit if: one of the new templates becomes the one used for most applications

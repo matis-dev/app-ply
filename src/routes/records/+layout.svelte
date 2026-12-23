@@ -19,7 +19,7 @@
 </script>
 
 <div class="panes three">
-	{#if data.records.length || data.unreadable || data.backupDue}
+	{#if data.records.length || data.unreadable}
 		<nav class="pane list tinted stack" aria-labelledby="list-title">
 			<div class="group">
 				<h2 id="list-title">{m.nav_records()}</h2>
@@ -27,12 +27,6 @@
 			</div>
 			{#if data.unreadable}
 				<p class="notice bad">{m.records_unreadable({ count: data.unreadable })}</p>
-			{/if}
-			{#if data.backupDue}
-				<p class="notice careful">
-					{m.backup_due()}
-					<a href={resolve('/settings')}>{m.backup_due_link()}</a>
-				</p>
 			{/if}
 			<ul>
 				{#each data.records as record (record.id)}

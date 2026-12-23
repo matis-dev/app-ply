@@ -228,6 +228,7 @@
 	"backup_title": "Backup",
 	"backup_text": "One file with your profile, CV details, photo, applications, and documents. It is not encrypted, so keep it somewhere safe.",
 	"backup_download": "Download backup",
+	"backup_due_button": "Not backed up",
 	"backup_due": "You have changes that are not in a backup.",
 	"backup_due_link": "Download a backup in Settings",
 	"backup_downloaded": "Backup downloaded.",

@@ -6,6 +6,7 @@
 	import type { LayoutProps } from './$types';
 	import favicon from '#lib/assets/favicon.svg';
 	import { m } from '#lib/paraglide/messages.js';
+	import BackupReminder from '#lib/ui/BackupReminder.svelte';
 	import { notification } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
 
@@ -48,19 +49,22 @@
 			{/each}
 		</nav>
 	{/if}
-	<button type="button" class="theme" onclick={toggleTheme}>
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			{#if dark}
-				<circle cx="12" cy="12" r="4" />
-				<path
-					d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-				/>
-			{:else}
-				<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
-			{/if}
-		</svg>
-		{dark ? m.theme_light() : m.theme_dark()}
-	</button>
+	<div class="tools">
+		{#if data.settings}<BackupReminder />{/if}
+		<button type="button" class="theme" onclick={toggleTheme}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				{#if dark}
+					<circle cx="12" cy="12" r="4" />
+					<path
+						d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+					/>
+				{:else}
+					<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+				{/if}
+			</svg>
+			{dark ? m.theme_light() : m.theme_dark()}
+		</button>
+	</div>
 </header>
 
 <main id="main" tabindex="-1">
@@ -135,12 +139,17 @@
 	nav a[aria-current]:focus-visible {
 		outline-color: var(--focus);
 	}
+	.tools {
+		display: flex;
+		gap: var(--space-2);
+		align-items: center;
+		margin: 0 0 var(--space-1) auto;
+	}
 	/* Not a tab and not a sheet button: plain lettering on the cover, level with the tabs. */
 	.theme {
 		display: inline-flex;
 		gap: var(--space-2);
 		align-items: center;
-		margin: 0 0 var(--space-1) auto;
 		padding-inline: var(--space-3);
 		border: 0;
 		color: var(--cover-ink);
@@ -182,11 +191,14 @@
 		border-radius: var(--radius);
 		color: var(--canvas);
 	}
-	@media (max-width: 54rem) {
+	@media (max-width: 64rem) {
 		.brand {
 			margin-bottom: var(--space-2);
 		}
-		/* The tabs take their own row, so the open one still touches the sheet. */
+		/*
+		 * The tabs take their own row, so the open one still touches the sheet. Wide enough for the
+		 * backup reminder, which would otherwise wrap below them.
+		 */
 		nav {
 			order: 1;
 			width: 100%;

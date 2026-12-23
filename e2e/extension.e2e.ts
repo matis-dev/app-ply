@@ -129,22 +129,28 @@ test('an outdated helper is named, with the way to update it', async ({ page, se
 	await expect(page.locator('.problem')).toContainText('pnpm build && pnpm helper:install');
 });
 
-test('the list of applications reminds of a backup until one is made', async ({
-	page,
-	seed,
-	inspect
-}) => {
+test('the header reminds of a backup until one is made', async ({ page, seed, inspect }) => {
 	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
 	await seed({ records: [record] });
 	await page.goto(`#/records/${record.id}`);
-	const reminder = page.getByText('You have changes that are not in a backup.');
+	const reminder = page.getByRole('button', { name: 'Not backed up' });
+	const details = page.getByText('You have changes that are not in a backup.');
 	await expect(page.getByRole('button', { name: 'Mark as applied' })).toBeVisible();
 	await expect(reminder).toHaveCount(0);
 	await page.getByRole('button', { name: 'Mark as applied' }).click();
 	await expect(reminder).toBeVisible();
+	await expect(details).toBeHidden();
+
+	await reminder.press('Enter');
+	await expect(details).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(details).toBeHidden();
+	await expect(reminder).toBeFocused();
+	await reminder.click();
 	await inspect('records-backup-due');
 
 	await page.getByRole('link', { name: 'Download a backup in Settings' }).click();
+	await expect(details).toBeHidden();
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download backup' }).click();
 	await waiting;
@@ -152,4 +158,28 @@ test('the list of applications reminds of a backup until one is made', async ({
 	await page.getByRole('link', { name: 'Applications' }).click();
 	await expect(page.getByRole('heading', { name: 'Applications' })).toBeVisible();
 	await expect(reminder).toHaveCount(0);
+});
+
+test.describe('with scrollbars that take room', () => {
+	test.use({ scrollbars: true });
+
+	test('the open tab touches the sheet at every width while a backup is due', async ({
+		page,
+		seed
+	}) => {
+		await seed({ records: [record] });
+		await page.goto(`#/records/${record.id}`);
+		await page.getByRole('button', { name: 'Mark as applied' }).click();
+		await expect(page.getByRole('button', { name: 'Not backed up' })).toBeVisible();
+		const apart: number[] = [];
+		for (let width = 360; width <= 1280; width += 8) {
+			await page.setViewportSize({ width, height: 500 });
+			const gap = await page.evaluate(() => {
+				const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+				return box('main').top - box('header nav').bottom;
+			});
+			if (Math.abs(gap) > 1) apart.push(width);
+		}
+		expect(apart).toEqual([]);
+	});
 });
