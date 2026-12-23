@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { analysis } from '../tests/samples';
+import { analysis, research } from '../tests/samples';
 import type { Page } from '@playwright/test';
 import { expect, record, test } from './fixtures';
 
@@ -20,6 +20,11 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 	await expect(
 		page.getByText(`From your profile: ${analysis.fit.strengths[0].evidence}`)
 	).toBeVisible();
+	await expect(page.getByText(research.findings[1].text)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'company.example' })).toHaveAttribute(
+		'href',
+		research.findings[0].url
+	);
 	await expect(page).toHaveURL(/#\/records\/[0-9a-f-]{36}$/);
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(page.getByRole('link', { name: 'Write letter' })).toBeVisible();
@@ -113,7 +118,8 @@ test('can be cancelled, and an AI failure can be run again', async ({ page, seed
 	await page.getByLabel(text).fill('[[fake:hang]]');
 	await page.getByRole('button', { name: 'Analyse posting' }).click();
 	await expect(page.getByRole('article')).toHaveAttribute('aria-busy', 'true');
-	await expect(page.getByRole('status')).toHaveText('Analysing the posting…');
+	await expect(page.getByRole('status')).toHaveText('Looking up the company…');
+	await expect(page.getByRole('heading', { name: 'Looking up the company…' })).toBeVisible();
 	await inspect('analyse-running');
 	await page.getByRole('button', { name: 'Cancel' }).click();
 	await expect(page.locator('.problem')).toContainText('Cancelled.');
@@ -127,6 +133,63 @@ test('can be cancelled, and an AI failure can be run again', async ({ page, seed
 	await page.getByRole('button', { name: 'Run again' }).click();
 	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
 });
+
+test('a failed search does not stop the analysis', async ({ page, seed, answer }) => {
+	await seed();
+	await page.goto('#/');
+	await answer('research', { ok: false, code: 'timeout' });
+	await page.getByLabel(text).fill('A posting');
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
+	await expect(page.getByText('Based on the posting only.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Found on the web' })).toHaveCount(0);
+});
+
+test('the analysis follows the search, and can be cancelled too', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed();
+	await page.goto('#/');
+	await answer('research', { ok: true, data: research });
+	await page.getByLabel(text).fill('[[fake:hang]]');
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page.getByRole('status')).toHaveText('Analysing the posting…');
+	await expect(page.getByRole('heading', { name: 'Analysing the posting…' })).toBeVisible();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('.problem')).toContainText('Cancelled.');
+	await expect(page.locator('.problem')).toBeFocused();
+});
+
+for (const how of ['Cancel', 'Applications'] as const) {
+	test(`${how} during the search starts no analysis`, async ({ page, seed, answer }) => {
+		await seed({ records: [record] });
+		await page.goto('#/');
+		// Set up before `answer`, whose release puts this counter back and not the original.
+		await page.evaluate(() => {
+			const connect = chrome.runtime.connectNative.bind(chrome.runtime);
+			const counter = { runs: 0 };
+			Object.assign(globalThis, { counter });
+			chrome.runtime.connectNative = (name) => {
+				counter.runs++;
+				return connect(name);
+			};
+		});
+		const release = await answer('research', { ok: true, data: research }, { hold: true });
+		await page.getByLabel(text).fill('A posting');
+		await page.getByRole('button', { name: 'Analyse posting' }).click();
+		await expect(page.getByRole('status')).toHaveText('Looking up the company…');
+		await page.getByRole(how === 'Cancel' ? 'button' : 'link', { name: how }).click();
+		if (how === 'Cancel') await expect(page.locator('.problem')).toContainText('Cancelled.');
+		else await expect(page).toHaveURL(/#\/records/);
+		await release();
+		const runs = await page.evaluate(
+			() => (globalThis as unknown as { counter: { runs: number } }).counter.runs
+		);
+		expect(runs, 'only the search').toBe(1);
+	});
+}
 
 test('closing or leaving the page mid-analysis keeps the text for another run', async ({
 	page,
@@ -169,10 +232,15 @@ test('without a profile, points to creating one', async ({ page, seed, inspect }
 
 test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 	const summary = '<img src=x onerror="document.title=\'pwned\'">';
-	const hostile = { ...record, analysis: { ...analysis, company: { name: 'X', summary } } };
+	const hostile = {
+		...record,
+		analysis: { ...analysis, company: { name: 'X', summary } },
+		research: { findings: [{ text: `Web: ${summary}`, url: 'https://x.example/' }] }
+	};
 	await seed({ records: [hostile] });
 	await page.goto(`#/records/${record.id}`);
-	await expect(page.getByText(summary)).toBeVisible();
+	await expect(page.getByText(summary, { exact: true })).toBeVisible();
+	await expect(page.getByText(`Web: ${summary}`)).toBeVisible();
 	await expect(page.locator('article img')).toHaveCount(0);
 });
 

@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 
 type Samples = Record<
-	'analysis' | 'letter' | 'letterRevised' | 'cv' | 'cvRevised' | 'cvDetails' | 'profile',
+	| 'analysis'
+	| 'research'
+	| 'letter'
+	| 'letterRevised'
+	| 'cv'
+	| 'cvRevised'
+	| 'cvDetails'
+	| 'profile',
 	unknown
 >;
 const file = new URL('./replies.json', import.meta.url);
@@ -14,6 +21,7 @@ export const modeOf = (input: string) => /\[\[fake:([\w-]+)\]\]/.exec(input)?.[1
 export function answerFor(schema: string, input: string) {
 	const revised = /<request-/.test(input);
 	if (schema.includes('verdict')) return samples.analysis;
+	if (schema.includes('findings')) return samples.research;
 	if (schema.includes('greeting')) return samples[revised ? 'letterRevised' : 'letter'];
 	if (schema.includes('employer')) return samples.cvDetails;
 	if (schema.includes('bullets')) return samples[revised ? 'cvRevised' : 'cv'];

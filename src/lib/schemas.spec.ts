@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analysis, gemini, photo, record, settings } from '../../tests/samples.ts';
+import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
 import {
 	analysisSchema,
 	defaultSettings,
@@ -7,6 +7,7 @@ import {
 	photoSchema,
 	POSTING_MAX,
 	recordSchema,
+	researchSchema,
 	settingsSchema
 } from './schemas';
 
@@ -20,6 +21,18 @@ describe('schemas', () => {
 		expect(analysisSchema.safeParse({ ...analysis, html: '<b>' }).success).toBe(false);
 		const postingText = 'x'.repeat(POSTING_MAX + 1);
 		expect(recordSchema.safeParse({ ...record, postingText }).success).toBe(false);
+	});
+	it('accepts a record whose company was not looked up or not found', () => {
+		for (const value of [undefined, { findings: [] }])
+			expect(recordSchema.safeParse({ ...record, research: value }).success).toBe(true);
+	});
+	it('takes at most eight findings, and only web links as their source', () => {
+		const [finding] = research.findings;
+		const accepts = (findings: object[]) => researchSchema.safeParse({ findings }).success;
+		expect(accepts(Array<object>(8).fill(finding))).toBe(true);
+		expect(accepts(Array<object>(9).fill(finding))).toBe(false);
+		for (const url of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', ''])
+			expect(accepts([{ ...finding, url }]), url).toBe(false);
 	});
 	it('rejects a model name that is really a command-line flag', () => {
 		expect(settingsSchema.safeParse({ ...settings, model: '--tools=default' }).success).toBe(false);

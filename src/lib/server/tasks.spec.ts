@@ -1,6 +1,14 @@
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analysis, cvAnswer, facts, gemini, letterText, settings } from '../../../tests/samples.ts';
+import {
+	analysis,
+	cvAnswer,
+	facts,
+	gemini,
+	letterText,
+	research,
+	settings
+} from '../../../tests/samples.ts';
 import { POSTING_MAX } from '../schemas';
 import * as ai from './cli/ai';
 import { runTask } from './tasks';
@@ -9,6 +17,9 @@ const { signal } = new AbortController();
 const call = (task: string, body: unknown) => runTask(task, body, signal);
 const refused = { ok: false, code: 'invalid-request' };
 const posting = (text: string) => ({ settings, profile: 'React since 2022', posting: text });
+
+const { company, role, fit } = analysis;
+const letterAnalysis = { company, role, fit };
 
 beforeEach(() => {
 	vi.stubEnv('PATH', `${resolve('e2e/bin')}:${process.env.PATH}`);
@@ -23,6 +34,49 @@ describe('tasks', () => {
 	it('analyses a posting', async () => {
 		const reply = await call('analyse', posting('A job'));
 		expect(reply).toEqual({ ok: true, data: analysis });
+	});
+	it('analyses a posting with or without what the web says', async () => {
+		const generate = vi.spyOn(ai, 'generate');
+		for (const found of [research, { findings: [] }]) {
+			const reply = await call('analyse', { ...posting('A job'), research: found });
+			expect(reply).toEqual({ ok: true, data: analysis });
+		}
+		expect(generate.mock.calls.map(([{ prompt }]) => prompt.includes('Leipzig'))).toEqual([
+			true,
+			false
+		]);
+	});
+	it.each([settings, gemini])('looks up the company with $provider', async (chosen) => {
+		const generate = vi.spyOn(ai, 'generate');
+		const reply = await call('research', {
+			settings: { ...chosen, effort: 'high' },
+			posting: 'A job'
+		});
+		expect(reply).toEqual({ ok: true, data: research });
+		expect(generate.mock.calls[0][0]).toMatchObject({
+			search: true,
+			settings: { model: chosen.model, effort: 'medium' }
+		});
+	});
+	it('says why a search failed', async () => {
+		const reply = await call('research', { settings, posting: '[[fake:rate-limited]]' });
+		expect(reply).toEqual({ ok: false, code: 'rate-limited' });
+	});
+	it('never lets a run with the profile search the web', async () => {
+		const generate = vi.spyOn(ai, 'generate');
+		expect(await call('research', posting('A job'))).toEqual(refused);
+		expect(generate).not.toHaveBeenCalled();
+		await call('analyse', { ...posting('A job'), research });
+		await call('profile', { settings, sourceText: 'Ada, React' });
+		await call('cvDetails', { settings, profile: 'React since 2022' });
+		await call('letter', { ...posting('A job'), language: 'de', analysis: letterAnalysis });
+		await call('cv', {
+			...posting('A job'),
+			language: 'de',
+			jobs: facts.jobs,
+			skills: facts.skills
+		});
+		expect(generate.mock.calls.map(([{ search }]) => search)).toEqual(Array(5).fill(undefined));
 	});
 	it('builds a profile', async () => {
 		const reply = await call('profile', { settings, sourceText: 'Ada, React' });
@@ -74,8 +128,7 @@ describe('tasks', () => {
 
 describe('document tasks', () => {
 	const writing = { ...posting('A job'), language: 'de' };
-	const { company, role, fit } = analysis;
-	const letter = { ...writing, analysis: { company, role, fit } };
+	const letter = { ...writing, analysis: letterAnalysis };
 	const cv = { ...writing, jobs: facts.jobs, skills: facts.skills };
 	const { name, title, contact } = facts;
 	const page = {
@@ -99,8 +152,10 @@ describe('document tasks', () => {
 		const revisedCv = await call('cv', { ...cv, revision: { text: cvAnswer, request } });
 		expect(revisedCv).not.toEqual({ ok: true, data: cvAnswer });
 	});
-	it('refuses an unknown language, an empty request, and an oversized one', async () => {
+	it('refuses an unknown language, web findings, an empty request, and an oversized one', async () => {
 		expect(await call('letter', { ...letter, language: 'fr' })).toEqual(refused);
+		expect(await call('letter', { ...letter, research })).toEqual(refused);
+		expect(await call('cv', { ...cv, research })).toEqual(refused);
 		for (const request of [' ', 'x'.repeat(2001)])
 			expect(await call('letter', { ...letter, revision: { text: letterText, request } })).toEqual(
 				refused

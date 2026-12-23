@@ -1,0 +1,5 @@
+overrides:
+  # linkedom's latest version, 0.18.15, still asks for htmlparser2 10, whose domutils 3 has six
+  # advisories (GHSA-67qx-9g9r-35qr and others). They are fixed from 4.1.0, which css-select uses
+  # already. Remove this once linkedom asks for htmlparser2 11 or later.
+  'htmlparser2@10>domutils': ^4.1.0

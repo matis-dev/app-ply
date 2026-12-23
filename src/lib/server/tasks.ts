@@ -13,7 +13,9 @@ import {
 	letterReply,
 	letterRequest,
 	pageSchema,
-	profileRequest
+	profileRequest,
+	researchRequest,
+	researchSchema
 } from '../schemas';
 import { checkLogin, generate } from './cli/ai';
 import { fetchPosting } from './fetch-posting';
@@ -27,9 +29,12 @@ import {
 	letterPrompt,
 	letterSystem,
 	profilePrompt,
-	profileSystem
+	profileSystem,
+	researchPrompt,
+	researchSystem
 } from './prompts';
 import { renderPdf } from './render-pdf';
+import { withRealLinks } from './source-links';
 
 /** Ties a task to the schema its input must pass before anything runs. */
 const task =
@@ -55,11 +60,24 @@ const tasks = {
 			signal
 		})
 	),
-	analyse: task(analyseRequest, ({ settings, profile, posting }, signal) =>
+	/** The only run that may search the web, so it never gets the profile. */
+	research: task(researchRequest, async ({ settings, posting }, signal) => {
+		const reply = await generate({
+			// It collects facts and weighs nothing, so more effort would only take longer.
+			settings: { ...settings, effort: 'medium' },
+			system: researchSystem,
+			prompt: researchPrompt(posting),
+			schema: researchSchema,
+			search: true,
+			signal
+		});
+		return reply.ok ? { ok: true, data: await withRealLinks(reply.data, signal) } : reply;
+	}),
+	analyse: task(analyseRequest, ({ settings, profile, posting, research }, signal) =>
 		generate({
 			settings,
 			system: analysisSystem,
-			prompt: analysisPrompt(profile, posting),
+			prompt: analysisPrompt(profile, posting, research),
 			schema: analysisSchema,
 			signal
 		})

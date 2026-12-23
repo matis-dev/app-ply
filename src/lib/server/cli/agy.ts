@@ -4,21 +4,22 @@ import type { SettingsOf, Task } from './ai';
 import { parseJson, runCli, type CliOutput } from './run-cli';
 
 const RUN_TIMEOUT_MS = 5 * 60_000;
+const SEARCH_TIMEOUT_MS = 2 * 60_000;
 const CHECK_TIMEOUT_MS = 20_000;
 
 /** Where the tool looks for agents, seen from its working folder. */
 const AGENT_FILE = '.agents/agents/apply.md';
 
 /**
- * An agent without tools is what makes postings safe. `finish` only delivers the answer; without
- * it there is none. The system prompt is always our own text.
+ * An agent without tools is what makes postings safe; only the company research may search the web.
+ * `finish` delivers the answer; without it there is none. The system prompt is always our own text.
  */
-const agentFile = (system: string) => `---
+const agentFile = (system: string, search = false) => `---
 name: apply
 description: Answers from the given text only.
 mainAgent: true
 subagent: false
-tools: [finish]
+tools: [${search ? 'search_web, ' : ''}finish]
 excludeDefaultComponents: true
 ---
 ${system}
@@ -75,13 +76,13 @@ export function parseAgyOutput<T>({ stdout }: CliOutput, schema: z.ZodType<T>): 
 }
 
 export async function run<T>(task: Task<T, SettingsOf<'gemini'>>): Promise<Result<T>> {
-	const { settings, system, prompt, schema, signal } = task;
+	const { settings, system, prompt, schema, signal, search } = task;
 	const reply = await runCli('agy', agyArgs(settings, schema), {
 		input: prompt,
-		files: { [AGENT_FILE]: agentFile(system) },
+		files: { [AGENT_FILE]: agentFile(system, search) },
 		ownHome: true,
 		signal,
-		timeoutMs: RUN_TIMEOUT_MS
+		timeoutMs: search ? SEARCH_TIMEOUT_MS : RUN_TIMEOUT_MS
 	});
 	if (!reply.ok) return reply;
 	const result = parseAgyOutput(reply.data, schema);

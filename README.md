@@ -1,6 +1,6 @@
 # apply
 
-A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
+A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it looks up the company on the web, then analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
 
 ## Who it is for
 
@@ -11,7 +11,7 @@ One person running it on their own machine. It is not a hosted service: there ar
 - **Extension:** apply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
 - **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
 
-Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini.
+Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini. Each analysis is two runs: the first searches the web for the company and does not get your profile, the second gets your profile and cannot search. [docs/security.md](docs/security.md) explains why.
 
 ## Getting started
 
@@ -35,9 +35,9 @@ apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 2
 On the first visit:
 
 1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
-2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. Every analysis uses only what this text says.
+2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. It is all that an analysis knows about you.
 3. **Check your CV details:** open Profile and CV, then choose Fill in from my profile. The AI copies your jobs, dates, skills, and contact details from the text. Your CV appears in the middle: click a part of it to change it. Check every field, because your documents use them exactly as written. Add a photo under Photo and name if you want one.
-4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. The analysis opens under Applications and stays there with a copy of the posting.
+4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. apply looks up the company first, which can take a minute. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
 5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, in your own design or a plain one-column template. Edit the text, or say what should change. Then download the page as PDF, PNG, or JPEG.
 6. **Mark as applied:** once it is sent, enter the day in the application.
 

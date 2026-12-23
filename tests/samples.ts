@@ -3,7 +3,8 @@ import type {
 	ApplicationRecord,
 	CvFacts,
 	CvReply,
-	LetterText
+	LetterText,
+	Research
 } from '../src/lib/schemas.ts';
 
 export const settings = { provider: 'claude', model: 'sonnet', effort: 'medium' } as const;
@@ -43,13 +44,27 @@ export const analysis: Analysis = {
 	}
 };
 
+export const research: Research = {
+	findings: [
+		{
+			text: 'Nordlicht was founded in 2011 and has about 140 employees.',
+			url: 'https://www.company.example/about'
+		},
+		{
+			text: 'In October 2026 it announced that it will close its Leipzig office.',
+			url: 'https://news.example/nordlicht-leipzig'
+		}
+	]
+};
+
 export const record: ApplicationRecord = {
 	id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0001',
 	createdAt: '2026-12-01T10:00:00.000Z',
 	status: 'considering',
 	url: 'https://jobs.example/frontend',
 	postingText: 'Senior Frontend Engineer (m/w/d) in Berlin.',
-	analysis
+	analysis,
+	research
 };
 
 export const facts: CvFacts = {

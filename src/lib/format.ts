@@ -5,6 +5,9 @@ export const formatDate = (iso: string) =>
 		new Date(iso)
 	);
 
+/** The site a link leads to, as its label. */
+export const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+
 /** Letters that do not split into a base letter and an accent. */
 const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', ł: 'l', ø: 'o' };
 

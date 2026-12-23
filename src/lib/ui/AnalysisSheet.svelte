@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { siteOf } from '../format';
 	import type { ApplicationRecord } from '../schemas';
 	import { verdicts } from './verdicts';
 
@@ -36,6 +37,19 @@
 	<section class="group">
 		<h2>{m.sheet_company()}</h2>
 		<p>{analysis.company.summary}</p>
+		{#if record.research?.findings.length}
+			<h3>{m.sheet_web()}</h3>
+			<ul class="plain">
+				{#each record.research.findings as { text, url }, index (index)}
+					<li>
+						{text}
+						<a href={url} target="_blank" rel="external noreferrer">{siteOf(url)}</a>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="hint">{record.research ? m.sheet_web_nothing() : m.sheet_web_missing()}</p>
+		{/if}
 	</section>
 	<section class="group">
 		<h2>{m.sheet_job()}</h2>
@@ -56,6 +70,10 @@
 	}
 	h2 {
 		font-size: var(--step-2);
+	}
+	h3 {
+		margin-top: var(--space-2);
+		font: 600 var(--step-1) / 1.3 var(--font-body);
 	}
 	.notice p {
 		color: var(--text);

@@ -56,6 +56,19 @@ test('opens the newest application first, and deletes with the keyboard', async 
 	await expect(page.getByRole('link', { name: 'Nordlicht' })).toHaveCount(0);
 });
 
+test('says when nothing was found, and when nobody looked', async ({ page, seed }) => {
+	await seed({
+		records: [
+			{ ...record, research: { findings: [] } },
+			{ ...other, research: undefined }
+		]
+	});
+	await page.goto(`#/records/${record.id}`);
+	await expect(page.getByText('The web search found nothing certain')).toBeVisible();
+	await page.goto(`#/records/${other.id}`);
+	await expect(page.getByText('The company was not looked up on the web.')).toBeVisible();
+});
+
 test('an unknown application says so', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/records/nope');

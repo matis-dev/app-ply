@@ -10,8 +10,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analysis, gemini, settings } from '../../../../tests/samples.ts';
-import { analysisSchema } from '../../schemas';
+import { analysis, gemini, research, settings } from '../../../../tests/samples.ts';
+import { analysisSchema, researchSchema } from '../../schemas';
 import { agyArgs, parseAgyOutput } from './agy';
 import { checkLogin, generate } from './ai';
 import { claudeArgs, parseClaudeOutput } from './claude';
@@ -105,6 +105,27 @@ describe('generate', () => {
 	});
 });
 
+describe('a run that may search', () => {
+	it.each([
+		['claude', settings],
+		['gemini', gemini]
+	])('returns the validated answer with %s', async (_name, chosen) => {
+		const run = { ...task('posting'), settings: chosen, schema: researchSchema, search: true };
+		expect(await generate(run)).toEqual({ ok: true, data: research });
+	});
+	it('is not repeated after a wrong answer, which would double its time limit', async () => {
+		const result = await generate({ ...task('[[fake:bad-shape]]'), search: true });
+		expect(result).toEqual({ ok: false, code: 'invalid-output' });
+		expect(lastCall().calls).toBe(1);
+	});
+	it('reaches the tool with the search turned on', async () => {
+		await generate({ ...task('posting'), schema: researchSchema, search: true });
+		expect(lastCall().args).toContain('WebSearch');
+		await generate(task('posting'));
+		expect(lastCall().args).not.toContain('WebSearch');
+	});
+});
+
 describe('claudeArgs', () => {
 	const args = claudeArgs(settings, 'Analyse.', analysisSchema);
 	const valueOf = (flag: string) => args[args.indexOf(flag) + 1];
@@ -118,6 +139,15 @@ describe('claudeArgs', () => {
 		expect(args).toContain('--disable-slash-commands');
 		expect(args).toContain('--no-session-persistence');
 		expect(args).not.toContain('--bare');
+	});
+	it('allows no tool by name, and with search only the web search', () => {
+		expect(args).not.toContain('--allowedTools');
+		const tools = args.indexOf('--tools');
+		expect(claudeArgs(settings, 'Analyse.', analysisSchema, true)).toEqual([
+			...args.slice(0, tools),
+			...['--tools', 'WebSearch', '--allowedTools', 'WebSearch'],
+			...args.slice(tools + 2)
+		]);
 	});
 	it('passes the model, the effort, and a schema without $schema', () => {
 		expect(valueOf('--model')).toBe('sonnet');
@@ -258,6 +288,13 @@ describe('Gemini', () => {
 				)
 			}
 		});
+	});
+	it('adds the web search, and nothing else, for a run that may search', async () => {
+		await ask('posting');
+		const { agent, args } = call();
+		await generate({ ...task('posting'), settings: gemini, search: true });
+		expect(call().agent).toBe(agent.replace('tools: [finish]', 'tools: [search_web, finish]'));
+		expect(call().args).toEqual(args);
 	});
 	it('passes the model, the effort, and the schema', () => {
 		const args = agyArgs(gemini, analysisSchema);

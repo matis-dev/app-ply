@@ -59,6 +59,12 @@ export const analysisSchema = z.strictObject({
 });
 export type Analysis = z.infer<typeof analysisSchema>;
 
+/** What the web says about a company. An empty list means that nothing certain was found. */
+export const researchSchema = z.strictObject({
+	findings: z.array(z.strictObject({ text: long, url: httpUrl })).max(8)
+});
+export type Research = z.infer<typeof researchSchema>;
+
 export const builtProfileSchema = z.strictObject({ markdown: z.string().min(1).max(PROFILE_MAX) });
 
 export const languages = ['de', 'en'] as const;
@@ -174,6 +180,8 @@ export const recordSchema = z
 		url: httpUrl.optional(),
 		postingText: z.string().min(1).max(POSTING_MAX),
 		analysis: analysisSchema,
+		/** Missing when the search failed, and in records saved before there was one. */
+		research: researchSchema.optional(),
 		documents: documentsSchema.optional()
 	})
 	.refine(({ status, appliedAt }) => (status === 'applied') === (appliedAt !== undefined));
@@ -192,21 +200,26 @@ export const profileRequest = z.strictObject({
 	sourceText: z.string().trim().min(1).max(SOURCE_MAX)
 });
 
-export const analyseRequest = z.strictObject({
+/** Has no field for the profile on purpose: this is the one run that may search the web. */
+export const researchRequest = z.strictObject({
 	settings: settingsSchema,
-	profile: z.string().trim().min(1).max(PROFILE_MAX),
 	posting: z.string().trim().min(1).max(POSTING_MAX)
 });
+
+const postingAndProfile = researchRequest.extend({
+	profile: z.string().trim().min(1).max(PROFILE_MAX)
+});
+export const analyseRequest = postingAndProfile.extend({ research: researchSchema.optional() });
 
 export const fetchRequest = z.strictObject({ url: z.string().max(4000) });
 export const checkRequest = z.strictObject({ provider: z.enum(providerIds) });
 
-const profileText = analyseRequest.shape.profile;
+const profileText = postingAndProfile.shape.profile;
 export const cvDetailsRequest = z.strictObject({ settings: settingsSchema, profile: profileText });
 
 const revision = <T extends z.ZodType>(text: T) =>
 	z.strictObject({ text, request: z.string().trim().min(1).max(REQUEST_MAX) }).optional();
-const writingBase = { ...analyseRequest.shape, language: languageSchema };
+const writingBase = { ...postingAndProfile.shape, language: languageSchema };
 export const letterRequest = z.strictObject({
 	...writingBase,
 	analysis: analysisSchema.pick({ company: true, role: true, fit: true }),

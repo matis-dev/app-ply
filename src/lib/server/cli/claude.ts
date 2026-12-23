@@ -4,13 +4,18 @@ import type { SettingsOf, Task } from './ai';
 import { parseJson, runCli, type CliOutput } from './run-cli';
 
 const RUN_TIMEOUT_MS = 5 * 60_000;
+const SEARCH_TIMEOUT_MS = 2 * 60_000;
 const CHECK_TIMEOUT_MS = 20_000;
 
-/** Why each flag is here: docs/spikes/cli-bridge.md. `--tools ""` is what makes postings safe. */
+/**
+ * Why each flag is here: docs/spikes/cli-bridge.md. `--tools ""` is what makes postings safe. A
+ * search has to be allowed as well, or the tool refuses each one.
+ */
 export function claudeArgs(
 	settings: SettingsOf<'claude'>,
 	system: string,
-	schema: z.ZodType
+	schema: z.ZodType,
+	search = false
 ): string[] {
 	const jsonSchema: Record<string, unknown> = { ...z.toJSONSchema(schema) };
 	delete jsonSchema.$schema; // The CLI rejects this key.
@@ -21,7 +26,7 @@ export function claudeArgs(
 		'--json-schema',
 		JSON.stringify(jsonSchema),
 		'--tools',
-		'',
+		...(search ? ['WebSearch', '--allowedTools', 'WebSearch'] : ['']),
 		'--strict-mcp-config',
 		'--setting-sources',
 		'',
@@ -64,11 +69,11 @@ export function parseClaudeOutput<T>({ stdout }: CliOutput, schema: z.ZodType<T>
 }
 
 export async function run<T>(task: Task<T, SettingsOf<'claude'>>): Promise<Result<T>> {
-	const { settings, system, prompt, schema, signal } = task;
-	const reply = await runCli('claude', claudeArgs(settings, system, schema), {
+	const { settings, system, prompt, schema, signal, search } = task;
+	const reply = await runCli('claude', claudeArgs(settings, system, schema, search), {
 		input: prompt,
 		signal,
-		timeoutMs: RUN_TIMEOUT_MS
+		timeoutMs: search ? SEARCH_TIMEOUT_MS : RUN_TIMEOUT_MS
 	});
 	return reply.ok ? parseClaudeOutput(reply.data, schema) : reply;
 }

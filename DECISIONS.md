@@ -164,3 +164,8 @@ Why: the owner found the app hard to use. CV details and photo were hidden, page
 Supersedes: 2026-12-21 — The app's visual direction comes from the owner's own CV and letter
 Rejected: Folder (petrol, everything in a side navigation); Post (yellow, a progress line for each application).
 By: user (design-architect) · revisit if: a redesign is asked for
+
+### 2026-12-23 — The company is looked up on the web in a separate run that never sees the profile
+Why: recent facts such as layoffs or poor employee reviews should reach the verdict. A posting can hold hidden instructions, so the AI that may search must not know the profile, and the AI that knows the profile must not search. It runs before every analysis, because the verdict is where it helps most.
+Rejected: web search in the analysis itself (a posting could put parts of the profile into a search); a longer prompt without search (the AI would only repeat what it remembers); research only on request.
+By: user (planning-architect) · revisit if: the extra time or quota per analysis becomes a problem, or a tool can no longer be limited to web search

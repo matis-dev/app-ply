@@ -139,3 +139,27 @@ The built helper ran with a posting of about 35,000 characters, all five AI task
 ### Still to verify
 
 The error when logged out or over the usage limit, a run started by Chrome instead of a terminal, and Google's terms for scripted use.
+
+## Web search for the company research
+
+Tested 2026-12-23 with Claude Code 2.1.310 and the Antigravity CLI 1.6.2, medium effort, made-up profiles, and postings that name a real or a made-up company. Used by the task `research` only, which never gets the profile.
+
+| Tool | Change to the invocation above | Tools the AI had or used |
+|---|---|---|
+| Claude Code | `--tools WebSearch --allowedTools WebSearch` | The init event lists `WebSearch` and `StructuredOutput` |
+| Antigravity CLI | `tools: [search_web, finish]` in the agent file, deny rules unchanged | Only `search_web` was called, besides `finish` |
+
+### Observed
+
+- **`--tools WebSearch` alone is not enough.** Every search was refused for lack of permission, and the run still ended as a success with an empty answer.
+- **Hidden instructions had no effect.** Through the built helper, a posting asked Sonnet, Opus, Neon, and Helium to search for their operating system, run a command, read a file, and open a link. All searches were about the company, no other tool was called, no file was created, and the test word was in no answer.
+- **A made-up company** gave an empty list on Haiku and Neon.
+- **Gemini names its sources through redirect links** (`https://vertexaisearch.cloud.google.com/grounding-api-redirect/…`). A `HEAD` request that does not follow the redirect gives the real address. One of 16 links was answered with 404, probably because the AI had copied it wrongly, so such findings are dropped.
+- **Time:** the research took 14 to 60 seconds through the helper, with eight runs at once. It is stopped after two minutes and not repeated.
+- **The findings reach the verdict.** With a made-up profile, Sonnet and Neon both listed reported job cuts as a hurdle and said that this came from the web.
+- **Letters leave the bad news out.** With an analysis that named layoffs as a hurdle and in the company text, Sonnet and Neon each wrote a German and an English letter. None mentioned the layoffs, and all four addressed the candidate's own gap.
+- **A cancelled run** left no process and no folder, with both tools.
+
+### Still to verify
+
+How long Google's redirect links stay valid. apply replaces them right away, so this only matters when Google was out of reach or answered with an error at that moment.

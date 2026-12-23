@@ -8,7 +8,13 @@
 	import type { ErrorCode } from '#lib/errors.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { analysisSchema, httpUrl, POSTING_MAX, type ApplicationRecord } from '#lib/schemas.ts';
+	import {
+		analysisSchema,
+		httpUrl,
+		POSTING_MAX,
+		researchSchema,
+		type ApplicationRecord
+	} from '#lib/schemas.ts';
 	import { findRecordByUrl, saveDraft, saveRecord } from '#lib/storage/db.ts';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import { effortNames, modelNames } from '#lib/ui/model-names.ts';
@@ -24,6 +30,7 @@
 	let interrupted = $state(data.draft?.running ?? false);
 	let fetching = $state(false);
 	let controller = $state<AbortController>();
+	let researching = $state(false);
 	let fetchProblem = $state<ErrorCode>();
 	let problem = $state<ErrorCode>();
 	/** Only set when it could not be saved. A saved analysis opens as an application. */
@@ -34,6 +41,7 @@
 		if (!data.profile) return m.analyse_no_profile();
 		return text.trim() ? undefined : m.analyse_wait();
 	});
+	const phase = $derived(researching ? m.analyse_researching() : m.analyse_running());
 	const parts = [
 		{ title: m.gets_verdict, text: m.gets_verdict_text },
 		{ title: m.gets_fit, text: m.gets_fit_text },
@@ -74,13 +82,27 @@
 		problem = undefined;
 		interrupted = false;
 		unsaved = undefined;
-		notify(m.analyse_running());
+		researching = true;
+		notify(m.analyse_researching());
 		await keepDraft(true);
 		const posting = text;
 		const link = httpUrl.safeParse(url).data;
+		const found = await post(
+			'research',
+			{ settings: data.settings, posting },
+			researchSchema,
+			run.signal
+		);
+		if (controller !== run) return;
+		if (!run.signal.aborted) {
+			researching = false;
+			notify(m.analyse_running());
+		}
+		// The analysis also works without findings. After a cancel, `post` starts nothing.
+		const research = found.ok ? found.data : undefined;
 		const reply = await post(
 			'analyse',
-			{ settings: data.settings, profile: data.profile?.markdown, posting },
+			{ settings: data.settings, profile: data.profile?.markdown, posting, research },
 			analysisSchema,
 			run.signal
 		);
@@ -98,7 +120,8 @@
 			status: 'considering',
 			...(link && { url: link }),
 			postingText: posting,
-			analysis: reply.data
+			analysis: reply.data,
+			...(research && { research })
 		};
 		try {
 			await saveRecord(record);
@@ -203,7 +226,7 @@
 			<AnalysisSheet record={unsaved} />
 		{:else if controller || interrupted}
 			<article class="stack" aria-labelledby="run-title" aria-busy={!!controller}>
-				<h2 id="run-title">{controller ? m.analyse_running() : m.analyse_interrupted()}</h2>
+				<h2 id="run-title">{controller ? phase : m.analyse_interrupted()}</h2>
 				{#if controller}<div class="progress"></div>{/if}
 				<p>{controller ? m.analyse_running_hint() : m.analyse_interrupted_hint()}</p>
 			</article>

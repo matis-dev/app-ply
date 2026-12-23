@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** What the extension's pages and the helper say to each other. Raise it with every change. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 /** The name Chrome knows the helper by. */
 export const HELPER = 'app.apply.helper';
 /** Chrome refuses single messages above 1 MB from a helper, so replies travel in parts. */

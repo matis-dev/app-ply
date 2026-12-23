@@ -38,6 +38,18 @@
 			"note": "The core stack matches; the commute is the open point."
 		}
 	},
+	"research": {
+		"findings": [
+			{
+				"text": "Nordlicht was founded in 2011 and has about 140 employees.",
+				"url": "https://www.company.example/about"
+			},
+			{
+				"text": "In October 2026 it announced that it will close its Leipzig office.",
+				"url": "https://news.example/nordlicht-leipzig"
+			}
+		]
+	},
 	"profile": {
 		"markdown": "## Summary\nFrontend engineer in Brandenburg.\n\n## Skills\nTypeScript, React"
 	},
