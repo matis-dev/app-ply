@@ -10,19 +10,21 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cvFactsReply, type CvFacts } from '#lib/schemas.ts';
 	import { changedSections, sections } from '#lib/sections.ts';
-	import { saveCvDetails, saveTemplate } from '#lib/storage/db.ts';
-	import { templateIds } from '#lib/templates.ts';
+	import { saveCvDetails } from '#lib/storage/db.ts';
 	import CvFields from '#lib/ui/CvFields.svelte';
 	import CvMap from '#lib/ui/CvMap.svelte';
+	import { lengthNames } from '#lib/ui/length-names.ts';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import PhotoField from '#lib/ui/PhotoField.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 	import ProfileText from '#lib/ui/ProfileText.svelte';
+	import TemplateGallery from '#lib/ui/TemplateGallery.svelte';
 	import { templateNames } from '#lib/ui/template-names.ts';
 
 	const ROUTE = '/profile/[[section=profileSection]]';
 	const texts = {
 		text: { title: m.section_text, hint: m.section_text_hint },
+		template: { title: m.section_template, hint: m.section_template_hint },
 		person: { title: m.section_person, hint: m.section_person_hint },
 		contact: { title: m.section_contact, hint: m.section_contact_hint },
 		jobs: { title: m.section_jobs, hint: m.section_jobs_hint },
@@ -34,6 +36,7 @@
 	// svelte-ignore state_referenced_locally
 	const start = data.profile ? 'person' : 'text';
 	const section = $derived(page.params.section ?? start);
+	const editing = $derived(section !== 'text' && section !== 'template');
 
 	// Both texts live here, so a change in one section is known in all of them.
 	// svelte-ignore state_referenced_locally
@@ -44,6 +47,8 @@
 	let photo = $state(data.photo);
 	// svelte-ignore state_referenced_locally
 	let template = $state(data.template);
+	// svelte-ignore state_referenced_locally
+	let length = $state(data.length);
 	// svelte-ignore state_referenced_locally
 	let facts = $state<CvFacts | undefined>(data.details?.facts);
 	// svelte-ignore state_referenced_locally
@@ -103,16 +108,6 @@
 		}
 	}
 
-	async function chooseTemplate() {
-		problem = undefined;
-		try {
-			await saveTemplate(template);
-			notify(m.map_template_saved({ name: templateNames[template].name() }));
-		} catch {
-			problem = 'storage';
-		}
-	}
-
 	beforeNavigate(({ cancel, to, willUnload }) => {
 		if (!willUnload && to?.route.id === ROUTE) return;
 		if (changed.length && (willUnload || !confirm(m.profile_leave()))) cancel();
@@ -159,7 +154,16 @@
 						aria-current={section === name ? 'page' : undefined}
 					>
 						<strong>{texts[name].title()}</strong>
-						{#if changed.includes(name)}<span class="hint">{m.profile_unsaved()}</span>{/if}
+						{#if name === 'template'}
+							<span class="hint">
+								{m.template_summary({
+									template: templateNames[template].name(),
+									length: lengthNames[length]()
+								})}
+							</span>
+						{:else if changed.includes(name)}
+							<span class="hint">{m.profile_unsaved()}</span>
+						{/if}
 					</a>
 				</li>
 			{/each}
@@ -175,25 +179,37 @@
 		bind:markdown
 	/>
 
-	<section class="pane" hidden={section === 'text'} aria-labelledby="map-title">
+	<TemplateGallery
+		open={section === 'template'}
+		title={m.section_template()}
+		hint={m.section_template_hint()}
+		{facts}
+		{photo}
+		bind:template
+		bind:length
+	/>
+
+	<section class="pane" hidden={!editing} aria-labelledby="map-title">
 		<div class="stack map">
-			<h2 id="map-title">{facts ? m.map_title() : m.cv_empty()}</h2>
+			<div class="map-head">
+				<h2 id="map-title">{facts ? m.map_title() : m.cv_empty()}</h2>
+				{#if facts}
+					<p class="hint map-default">
+						{m.template_summary({
+							template: templateNames[template].name(),
+							length: lengthNames[length]()
+						})}
+						<a
+							href={resolve(ROUTE, { section: 'template' })}
+							aria-label={m.map_change_template_label()}
+						>
+							{m.map_change_template()}
+						</a>
+					</p>
+				{/if}
+			</div>
 			{#if facts}
-				<div class="template">
-					<label for="template">{m.doc_template()}</label>
-					<select
-						id="template"
-						bind:value={template}
-						onchange={chooseTemplate}
-						aria-describedby="template-hint"
-					>
-						{#each templateIds as id (id)}
-							<option value={id}>{templateNames[id].name()}</option>
-						{/each}
-					</select>
-					<p class="hint" id="template-hint">{m.map_template_hint()}</p>
-				</div>
-				<CvMap {facts} {photo} {section} {template} />
+				<CvMap {facts} {photo} {section} {template} {length} />
 			{:else}
 				<p>{m.cv_empty_text()}</p>
 				{@render filling()}
@@ -202,9 +218,9 @@
 		</div>
 	</section>
 
-	<div class="pane details stack" hidden={section === 'text'}>
+	<div class="pane details stack" hidden={!editing}>
 		<div class="group">
-			{#if section !== 'text'}<h1 tabindex="-1">{texts[section].title()}</h1>{/if}
+			{#if editing}<h1 tabindex="-1">{texts[section].title()}</h1>{/if}
 			<p class="hint">{texts[section].hint()}</p>
 		</div>
 		{#if outdated}<p class="notice careful">{m.cv_outdated()}</p>{/if}
@@ -223,7 +239,7 @@
 </div>
 
 <style>
-	/* Six sections fit on every screen, so this list never scrolls. */
+	/* Seven sections fit on every screen, so this list never scrolls. */
 	nav ul {
 		max-height: none;
 	}
@@ -235,14 +251,24 @@
 		max-width: 46rem;
 		margin-inline: auto;
 	}
-	.template {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: var(--space-2) var(--space-3);
-		align-items: center;
+	.map-head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-4);
+		justify-content: space-between;
+		align-items: baseline;
 	}
-	.template .hint {
-		grid-column: 1 / -1;
+	.map-default {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		align-items: baseline;
+	}
+	.map-default a {
+		display: inline-block;
+		padding: var(--space-1) var(--space-2);
+		margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+		font-weight: 600;
 	}
 	/* The CV stays in view while its parts are edited beside it. */
 	@media (min-width: 69rem) {
@@ -250,7 +276,7 @@
 			position: sticky;
 			top: 0;
 			/* Small enough to show the whole A4 page at once, down to a readable size. */
-			max-width: clamp(30rem, (100vh - 12.5rem) * 210 / 297, 46rem);
+			max-width: clamp(30rem, (100vh - 7.5rem) * 210 / 297, 46rem);
 			max-height: 100vh;
 			overflow-y: auto;
 			padding: var(--space-2) var(--space-2) var(--space-4);

@@ -41,6 +41,11 @@ describe('storage', () => {
 		await db.saveTemplate('swiss');
 		expect(await db.getTemplate()).toBe('swiss');
 	});
+	it('starts with one page until another CV length is chosen', async () => {
+		expect(await db.getLength()).toBe('one');
+		await db.saveLength('more');
+		expect(await db.getLength()).toBe('more');
+	});
 	it('refuses to save a value that breaks its schema', async () => {
 		await expect(db.saveRecord({ ...record, url: 'javascript:alert(1)' })).rejects.toThrow();
 		expect((await db.listRecords()).records).toEqual([]);
@@ -99,7 +104,8 @@ describe('backup reminder', () => {
 	it.each([
 		['a record', () => db.saveRecord(record)],
 		['a photo', () => db.savePhoto(photo)],
-		['a removed photo', () => db.deletePhoto()]
+		['a removed photo', () => db.deletePhoto()],
+		['a default length', () => db.saveLength('more')]
 	])('asks for the first backup after saving %s', async (_name, change) => {
 		await change();
 		expect(await db.isBackupDue()).toBe(true);
@@ -164,6 +170,7 @@ describe('backup', () => {
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
 		await db.saveTemplate('brief');
+		await db.saveLength('more');
 		await db.saveDraft({ url: '', text: 'draft', running: false });
 		await db.saveRecord(record);
 	}
@@ -186,6 +193,7 @@ describe('backup', () => {
 		});
 		expect(await db.getCvDetails()).toEqual(cvDetails);
 		expect(await db.getTemplate()).toBe('brief');
+		expect(await db.getLength()).toBe('more');
 	});
 	it('replaces what was there, and copes with an empty backup', async () => {
 		await fill();
@@ -204,6 +212,7 @@ describe('backup', () => {
 			asFile({ ...backup, records: [record, { id: 'broken' }] }),
 			asFile({ ...backup, records: [{ ...record, url: 'javascript:alert(1)' }] }),
 			asFile({ ...backup, photo: 'https://example.com/me.png' }),
+			asFile({ ...backup, length: 'two' }),
 			{ size: db.BACKUP_MAX + 1 } as Blob
 		];
 		for (const file of bad)

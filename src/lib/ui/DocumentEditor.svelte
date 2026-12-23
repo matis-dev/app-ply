@@ -22,6 +22,7 @@
 		type ApplicationRecord,
 		type CvContent,
 		type CvFacts,
+		type CvLength,
 		type Documents,
 		type DocumentType,
 		type LetterContent,
@@ -30,6 +31,7 @@
 	import { updateRecord } from '../storage/db';
 	import { templateIds, type TemplateId } from '../templates';
 	import ApplicationViews from './ApplicationViews.svelte';
+	import { lengthNames } from './length-names';
 	import LinesField from './LinesField.svelte';
 	import { notify } from './notifications.svelte.ts';
 	import PagePreview from './PagePreview.svelte';
@@ -48,17 +50,17 @@
 		photo?: string;
 		/** What an application without documents starts with. */
 		template: TemplateId;
+		length: CvLength;
 	};
 	const SHORTEN_MAX = 2;
 	const IMAGE_TYPES = ['png', 'jpeg'] as const;
-	const lengthNames = { one: m.doc_length_one, more: m.doc_length_more };
 	const languageNames = { de: m.language_de, en: m.language_en };
-	let { title, type, record, settings, profile, facts, photo, template }: Props = $props();
+	let { title, type, record, settings, profile, facts, photo, template, length }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let documents = $state<Documents>({
 		length: 'one',
-		...(record.documents ?? newDocuments(record.analysis, template))
+		...(record.documents ?? newDocuments(record.analysis, template, length))
 	});
 	let interrupted = $state(documents.running);
 	let controller = $state<AbortController>();

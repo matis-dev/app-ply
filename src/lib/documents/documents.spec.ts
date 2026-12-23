@@ -75,9 +75,12 @@ describe('documents of a record', () => {
 		expect(toPage(fresh)).toBeUndefined();
 		expect(toPage({ ...fresh, type: 'cv' })).toBeUndefined();
 	});
-	it('start with the chosen template, and with one page', () => {
+	it('start with the chosen template and length', () => {
 		expect(fresh).toMatchObject({ template: 'styled', length: 'one' });
-		expect(newDocuments(analysis, 'swiss').template).toBe('swiss');
+		expect(newDocuments(analysis, 'swiss', 'more')).toMatchObject({
+			template: 'swiss',
+			length: 'more'
+		});
 	});
 	it('saved before there was a choice of length stay valid', () => {
 		const { success } = documentsSchema.safeParse({ ...fresh, length: undefined });

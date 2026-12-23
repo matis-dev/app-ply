@@ -27,6 +27,7 @@
 			facts={data.details.facts}
 			photo={data.photo}
 			template={data.template}
+			length={data.length}
 		/>
 	{/key}
 {:else}

@@ -130,7 +130,7 @@
 - A task in `src/lib/server/tasks.ts` → `src/lib/server/tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
-- A stored key in `src/lib/storage/db.ts` → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
+- A stored key in `src/lib/storage/db.ts` (`template`, `length`, …) → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
 - `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`
 - A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile

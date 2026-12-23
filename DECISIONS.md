@@ -186,3 +186,8 @@ Why: the owner wants to see the whole CV in each template and keep the one that 
 Supersedes: 2026-12-23 — Add Editorial, Swiss, and Brief templates; keep My design as the default (only the fixed default; My design is still the first choice)
 Rejected: a switch that only changes the preview.
 By: user (debugging-architect) · revisit if: different kinds of jobs need different templates
+
+### 2026-12-23 — Profile has a dedicated Template and length gallery; both choices set the default for new applications
+Why: a dropdown above the CV hid the other four templates and forced clicking through each one blindly, while forcing multi-page mode hid whether a CV still fit on one page. A dedicated wide gallery shows all five live A4 sheets side by side with real fit readouts; on edit sections the CV stays one page when it fits and expands only when raw profile data overflows so every block stays clickable.
+Rejected: a 2-column miniature grid beside the full CV (miniatures too narrow); a text radio list beside the CV (still one template at a time); preview-only length toggle without saving a default; strict one-page clipping on edit sections (hides lower blocks from click-to-edit).
+By: user (design-architect, planning-architect) · revisit if: the number of templates grows beyond a single screen of cards

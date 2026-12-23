@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
 import {
 	analysisSchema,
+	backupSchema,
+	cvLengths,
 	defaultSettings,
 	httpUrl,
+	lengthSchema,
 	photoSchema,
 	POSTING_MAX,
 	recordSchema,
@@ -84,6 +87,16 @@ describe('schemas', () => {
 		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);
 		for (const bad of ['', 'modern', 'Styled', '__proto__'])
 			expect(templateSchema.safeParse(bad).success, bad).toBe(false);
+	});
+	it('accepts every known CV length and rejects unknown values', () => {
+		for (const length of cvLengths)
+			expect(lengthSchema.safeParse(length).success, length).toBe(true);
+		for (const bad of ['', 'two', 'One', '__proto__'])
+			expect(lengthSchema.safeParse(bad).success, bad).toBe(false);
+		const base = { app: 'apply', version: 1, exportedAt: '2026-12-23T10:00:00.000Z', records: [] };
+		expect(backupSchema.safeParse(base).success).toBe(true);
+		expect(backupSchema.safeParse({ ...base, length: 'more' }).success).toBe(true);
+		expect(backupSchema.safeParse({ ...base, length: 'two' }).success).toBe(false);
 	});
 	it('accepts an embedded image as the photo, and nothing that could load or run', () => {
 		expect(photoSchema.safeParse(photo).success).toBe(true);

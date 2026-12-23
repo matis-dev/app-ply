@@ -1,11 +1,20 @@
 import type { CvFacts } from './schemas';
 
-/** The parts of the profile, in the order the page lists them. All but the text are CV details. */
-export const sections = ['text', 'person', 'contact', 'jobs', 'education', 'skills'] as const;
+/** The parts of the profile, in the order the page lists them. All but text and template are CV details. */
+export const sections = [
+	'text',
+	'template',
+	'person',
+	'contact',
+	'jobs',
+	'education',
+	'skills'
+] as const;
 export type Section = (typeof sections)[number];
 
 const fields: Record<Section, readonly (keyof CvFacts)[]> = {
 	text: [],
+	template: [],
 	person: ['name', 'title', 'summary'],
 	contact: ['contact'],
 	jobs: ['jobs'],

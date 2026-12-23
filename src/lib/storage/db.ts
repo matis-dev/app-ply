@@ -5,6 +5,7 @@ import {
 	backupSchema,
 	cvDetailsSchema,
 	draftSchema,
+	lengthSchema,
 	photoSchema,
 	profileSchema,
 	recordSchema,
@@ -13,6 +14,7 @@ import {
 	type ApplicationRecord,
 	type Backup,
 	type CvDetails,
+	type CvLength,
 	type Draft,
 	type Profile,
 	type Settings
@@ -23,6 +25,7 @@ const CURRENT = 'current';
 const CV = 'cv';
 const PHOTO = 'photo';
 const TEMPLATE = 'template';
+const LENGTH = 'length';
 /** When the owner's data last changed, and when it was last saved to a file. */
 const CHANGED = 'changed';
 const BACKED_UP = 'backedUp';
@@ -56,6 +59,9 @@ export const getPhoto = () => read('profile', PHOTO, photoSchema);
 const getChosenTemplate = () => read('profile', TEMPLATE, templateSchema);
 /** What new applications start with, and how the profile shows the CV. */
 export const getTemplate = async (): Promise<TemplateId> => (await getChosenTemplate()) ?? 'styled';
+const getChosenLength = () => read('profile', LENGTH, lengthSchema);
+/** What new applications start with, and how the profile shows the CV. */
+export const getLength = async (): Promise<CvLength> => (await getChosenLength()) ?? 'one';
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
 export const getRecord = (id: string) => read('records', id, recordSchema);
 
@@ -93,6 +99,8 @@ export const saveCvDetails = async (value: CvDetails) =>
 export const savePhoto = async (value: string) => keep('profile', photoSchema.parse(value), PHOTO);
 export const saveTemplate = async (value: TemplateId) =>
 	keep('profile', templateSchema.parse(value), TEMPLATE);
+export const saveLength = async (value: CvLength) =>
+	keep('profile', lengthSchema.parse(value), LENGTH);
 export const deletePhoto = () => discard('profile', PHOTO);
 export const saveDraft = async (value: Draft) =>
 	void (await (await db()).put('drafts', draftSchema.parse(value), CURRENT));
@@ -147,13 +155,14 @@ export async function isBackupDue(now = Date.now()): Promise<boolean> {
 
 /** `unreadable` counts damaged records, which the backup cannot contain. */
 export async function exportAll(): Promise<{ backup: Backup; unreadable: number }> {
-	const [settings, profile, cvDetails, photo, template, draft, { records, unreadable }] =
+	const [settings, profile, cvDetails, photo, template, length, draft, { records, unreadable }] =
 		await Promise.all([
 			getSettings(),
 			getProfile(),
 			getCvDetails(),
 			getPhoto(),
 			getChosenTemplate(),
+			getChosenLength(),
 			getDraft(),
 			listRecords()
 		]);
@@ -168,6 +177,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			cvDetails,
 			photo,
 			template,
+			length,
 			draft,
 			records
 		},
@@ -199,6 +209,7 @@ export async function importAll(backup: Backup) {
 		put('profile', backup.cvDetails, CV);
 		put('profile', backup.photo, PHOTO);
 		put('profile', backup.template, TEMPLATE);
+		put('profile', backup.length, LENGTH);
 		put('drafts', backup.draft, CURRENT);
 		for (const record of backup.records) put('records', record);
 		await Promise.all(writes);

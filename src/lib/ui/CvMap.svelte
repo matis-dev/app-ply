@@ -3,13 +3,19 @@
 	import { withoutBlanks } from '../documents/edit';
 	import type { Fit } from '../documents/fit';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { CvFacts, DocumentPageData } from '../schemas';
+	import type { CvFacts, CvLength, DocumentPageData } from '../schemas';
 	import type { Section } from '../sections';
 	import type { TemplateId } from '../templates';
 	import PagePreview from './PagePreview.svelte';
 
-	type Props = { facts: CvFacts; photo?: string; section: Section; template: TemplateId };
-	let { facts, photo, section, template }: Props = $props();
+	type Props = {
+		facts: CvFacts;
+		photo?: string;
+		section: Section;
+		template: TemplateId;
+		length: CvLength;
+	};
+	let { facts, photo, section, template, length }: Props = $props();
 
 	/** The blocks that every template names with `data-part`, and where each one is edited. */
 	const parts = {
@@ -32,14 +38,32 @@
 	let overlay = $state<HTMLElement>();
 	let boxes = $state.raw<[Part, Box][]>([]);
 	let pages = $state(1);
+	/** True when `one` overflows the page and the map expands so lower parts stay clickable. */
+	let overflowed = $state(false);
 
-	const page = $derived.by((): DocumentPageData => {
+	const content = $derived.by(() => {
 		const { languages, ...rest } = $state.snapshot(facts);
-		const content = withoutBlanks({ ...rest, languages: languages.en });
-		// As many pages as it takes: this is where everything can be found and changed.
-		const base = { type: 'cv', language: 'en', length: 'more' } as const;
-		return { ...base, template, content, ...(photo && { photo }) };
+		return withoutBlanks({ ...rest, languages: languages.en });
 	});
+
+	$effect(() => {
+		void content;
+		void photo;
+		void template;
+		void length;
+		overflowed = false;
+	});
+
+	const effectiveLength = $derived<CvLength>(length === 'more' || overflowed ? 'more' : 'one');
+
+	const page = $derived.by((): DocumentPageData => ({
+		type: 'cv',
+		language: 'en',
+		length: effectiveLength,
+		template,
+		content,
+		...(photo && { photo })
+	}));
 
 	/** Around all pieces of a block that goes on over a page, in the real size of the page. */
 	function boxOf(block: HTMLElement, sheet: HTMLElement): Box {
@@ -79,6 +103,10 @@
 
 	/** The preview reports after every change, and again once the fonts are loaded. */
 	function measured(fit: Fit) {
+		if (length === 'one' && effectiveLength === 'one' && fit.linesTooMany > 0) {
+			overflowed = true;
+			return;
+		}
 		pages = fit.pages;
 		measure();
 	}
@@ -86,7 +114,9 @@
 
 <div class="group">
 	<p>{m.map_hint()}</p>
-	{#if pages > 1}<p class="hint">{m.map_long()}</p>{/if}
+	{#if pages > 1}
+		<p class="hint">{overflowed ? m.map_long_one() : m.map_long()}</p>
+	{/if}
 </div>
 <PagePreview {page} onfit={measured}>
 	<nav aria-label={m.map_label()} bind:this={overlay}>

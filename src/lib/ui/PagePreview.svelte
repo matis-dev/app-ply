@@ -8,10 +8,12 @@
 	type Props = {
 		page: DocumentPageData;
 		onfit: (fit: Fit) => void;
+		/** Inside a radio card the miniature is visual only; screen readers use the radio label and fit note. */
+		decorative?: boolean;
 		/** Drawn over the page, at its real size. */
 		children?: Snippet;
 	};
-	let { page, onfit, children }: Props = $props();
+	let { page, onfit, decorative = false, children }: Props = $props();
 
 	/** 210 mm in CSS pixels. The page keeps its real size and is only scaled to fit the column. */
 	const PAGE_WIDTH = 210 * MM;
@@ -35,9 +37,11 @@
 	});
 </script>
 
-<section
+<svelte:element
+	this={decorative ? 'div' : 'section'}
 	class="frame"
-	aria-label={m.doc_preview()}
+	aria-label={decorative ? undefined : m.doc_preview()}
+	aria-hidden={decorative ? 'true' : undefined}
 	style:aspect-ratio="210 / {297 * pages}"
 	bind:this={frame}
 	bind:clientWidth={width}
@@ -49,7 +53,7 @@
 		{/each}
 		{@render children?.()}
 	</div>
-</section>
+</svelte:element>
 
 <style>
 	.frame {

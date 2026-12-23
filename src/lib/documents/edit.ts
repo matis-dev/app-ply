@@ -2,6 +2,7 @@ import type {
 	Analysis,
 	CvContent,
 	CvFacts,
+	CvLength,
 	CvReply,
 	DocumentPageData,
 	Documents
@@ -9,7 +10,11 @@ import type {
 import { templates, type TemplateId } from '../templates';
 import { suggestLanguage } from './labels';
 
-export const newDocuments = (analysis: Analysis, template: TemplateId = 'styled'): Documents => ({
+export const newDocuments = (
+	analysis: Analysis,
+	template: TemplateId = 'styled',
+	length: CvLength = 'one'
+): Documents => ({
 	type: 'letter',
 	language: suggestLanguage(analysis.language.recommended),
 	template,
@@ -17,7 +22,7 @@ export const newDocuments = (analysis: Analysis, template: TemplateId = 'styled'
 	photo: { letter: true, cv: false },
 	letter: {},
 	cv: {},
-	length: 'one',
+	length,
 	running: false
 });
 

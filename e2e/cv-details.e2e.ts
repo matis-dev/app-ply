@@ -10,6 +10,14 @@ const upload = {
 	buffer: Buffer.from(greyPhoto.split(',')[1], 'base64')
 };
 
+const templateLabels = {
+	styled: 'My design',
+	editorial: 'Editorial',
+	swiss: 'Swiss',
+	brief: 'Brief',
+	plain: 'Plain, one column'
+} as const;
+
 const open = (page: Page, section: string) =>
 	page
 		.getByRole('navigation', { name: 'Profile sections' })
@@ -17,6 +25,11 @@ const open = (page: Page, section: string) =>
 		.click();
 const part = (page: Page, name: string) =>
 	page.getByRole('navigation', { name: 'Parts of your CV' }).getByRole('link', { name });
+async function pickTemplate(page: Page, id: keyof typeof templateLabels) {
+	await open(page, 'Template and length');
+	await page.getByRole('radio', { name: templateLabels[id] }).check();
+	await open(page, 'Photo and name');
+}
 
 test('fills in the details, keeps a correction, and saves', async ({ page, seed, inspect }) => {
 	await seed();
@@ -158,7 +171,7 @@ for (const [width, template] of [
 		await page.setViewportSize({ width, height: 900 });
 		await seed({ cvDetails: true, photo: true });
 		await page.goto('#/profile/person');
-		await page.getByLabel('Template').selectOption(template);
+		if (template !== 'styled') await pickTemplate(page, template);
 		await page.evaluate(() => document.fonts.ready);
 		for (const [name, text] of [
 			['Edit photo', undefined],
@@ -189,7 +202,7 @@ test('links stay large enough to hit when the window gets smaller', async ({ pag
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await seed({ cvDetails: true, photo: true });
 	await page.goto('#/profile/person');
-	await page.getByLabel('Template').selectOption('plain'); // Its parts are single lines.
+	await pickTemplate(page, 'plain'); // Its parts are single lines.
 	const links = page.getByRole('navigation', { name: 'Parts of your CV' }).getByRole('link');
 	await expect(links).toHaveCount(8);
 	const preview = page.getByRole('region', { name: 'Page preview' });
@@ -214,10 +227,11 @@ for (const template of templateIds)
 	test(`a long CV is shown to its last line: ${template}`, async ({ page, seed }) => {
 		await seed({ cvDetails: longFacts, photo: true });
 		await page.goto('#/profile/person');
-		await page.getByLabel('Template').selectOption(template);
+		if (template !== 'styled') await pickTemplate(page, template);
 		await page.evaluate(() => document.fonts.ready);
 		const frame = page.locator('.frame');
 		await expect(frame.locator('.cut')).not.toHaveCount(0);
+		await expect(page.getByText('New applications shorten it to one page.')).toBeVisible();
 		const { cut, onEdge } = await frame.evaluate((frame) => {
 			const { top, bottom, height } = frame.getBoundingClientRect();
 			const sheet = height / (frame.querySelectorAll('.cut').length + 1);
@@ -237,18 +251,117 @@ for (const template of templateIds)
 		expect(onEdge).toEqual([]);
 	});
 
-test('the template chosen for the CV is kept, and new applications start with it', async ({
-	page,
-	seed
-}) => {
-	await seed({ cvDetails: true, records: [record] });
+test('the CV goes back to one page once it fits with smaller type', async ({ page, seed }) => {
+	// In full size it takes two pages, so it only fits if the map tries one page again.
+	const [{ bullets }] = fullCv.jobs;
+	const jobs = fullCv.jobs.map((job) => ({ ...job, bullets }));
+	const summary = fullCv.summary.repeat(5);
+	await seed({ cvDetails: { ...fullCv, jobs, summary, languages: facts.languages } });
 	await page.goto('#/profile/person');
-	await page.getByLabel('Template').selectOption('Swiss');
+	const cuts = page.getByRole('region', { name: 'Page preview' }).locator('.cut');
+	const note = page.getByText('New applications shorten it to one page.');
+	const about = page.getByRole('textbox', { name: 'About me' });
+	await expect(note).toBeVisible();
+	await expect(cuts).toHaveCount(1);
+	await about.fill(fullCv.summary);
+	await expect(note).toBeHidden();
+	await expect(cuts).toHaveCount(0);
+	await about.fill(summary);
+	await expect(note).toBeVisible();
+	await about.fill(fullCv.summary);
+	await open(page, 'Template and length');
+	await expect(page.getByRole('radio', { name: 'My design' })).toHaveAccessibleDescription(
+		/Fits on the page, with slightly smaller type/
+	);
+});
+
+test('the template and length chosen on the profile are kept, and new applications start with them', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await seed({ cvDetails: true, photo: true, records: [record] });
+	await page.goto('#/profile/person');
+	await page.getByRole('link', { name: 'Change template and length' }).click();
+	await expect(page).toHaveURL('#/profile/template');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Template and length');
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(page.getByRole('radio', { name: 'My design' })).toHaveAccessibleDescription(
+		/Two columns with diagonal cuts.*Fits on the page\./
+	);
+	await inspect('profile-template');
+
+	await page.getByRole('radio', { name: 'Swiss' }).check();
 	await expect(page.getByRole('status')).toHaveText(
 		'New applications start with this template: Swiss'
 	);
+	await page.getByRole('radio', { name: 'More pages' }).check();
+	await expect(page.getByRole('status')).toHaveText(
+		'New applications start with this CV length: More pages'
+	);
 	await page.reload();
-	await expect(page.getByLabel('Template')).toHaveValue('swiss');
-	await page.goto(`#/records/${record.id}/letter`);
 	await expect(page.getByRole('radio', { name: 'Swiss' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'More pages' })).toBeChecked();
+	await expect(
+		page.getByRole('navigation', { name: 'Profile sections' }).getByRole('link', {
+			name: /Template and length/
+		})
+	).toContainText('Swiss, More pages');
+
+	await page.goto(`#/records/${record.id}/cv`);
+	await expect(page.getByRole('radio', { name: 'Swiss' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'More pages' })).toBeChecked();
+});
+
+test('the template gallery shows per-template fit for a long CV in one-page and multi-page modes', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await seed({ cvDetails: longFacts, photo: true });
+	await page.goto('#/profile/template');
+	for (const label of Object.values(templateLabels))
+		await expect(page.getByRole('radio', { name: label })).toHaveAccessibleDescription(
+			/Too long for the page|Fits on the page/
+		);
+	await expect(page.getByRole('radio', { name: 'My design' })).toHaveAccessibleDescription(
+		/Too long for the page/
+	);
+	await inspect('profile-template-long');
+	await page.getByRole('radio', { name: 'More pages' }).check();
+	await expect(page.getByRole('radio', { name: 'My design' })).toHaveAccessibleDescription(
+		/Number of pages: 2/
+	);
+	await open(page, 'Photo and name');
+	await expect(
+		page.getByText('This shows everything you entered. For each application, you choose')
+	).toBeVisible();
+});
+
+test('the template gallery works without CV details, by keyboard, and on a 360 px screen', async ({
+	page,
+	seed
+}) => {
+	await seed();
+	await page.goto('#/profile/template');
+	await expect(
+		page.getByText('Fill in your CV details to preview all five templates')
+	).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Open your CV details' })).toBeVisible();
+	await page.getByRole('radio', { name: 'One page' }).focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('radio', { name: 'More pages' })).toBeChecked();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('link', { name: 'Open your CV details' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('radio', { name: 'My design' })).toBeFocused();
+	for (const label of ['Editorial', 'Swiss', 'Brief', 'Plain, one column']) {
+		await page.keyboard.press('ArrowDown');
+		await expect(page.getByRole('radio', { name: label })).toBeChecked();
+	}
+	await page.setViewportSize({ width: 360, height: 740 });
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
 });

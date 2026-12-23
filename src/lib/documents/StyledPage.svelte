@@ -388,7 +388,7 @@
 		grid-column: 2;
 	}
 	.more .side section + section {
-		margin-top: 6mm;
+		margin-top: 5mm;
 	}
 	.more .side section,
 	.job {

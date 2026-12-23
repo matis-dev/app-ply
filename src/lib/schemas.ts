@@ -140,7 +140,7 @@ export const templateSchema = z.enum(templateIds);
 /** A letter is always one page. */
 export const cvLengths = ['one', 'more'] as const;
 export type CvLength = (typeof cvLengths)[number];
-const lengthSchema = z.enum(cvLengths);
+export const lengthSchema = z.enum(cvLengths);
 /** How much smaller the type may get to make a text fit one page, tried in this order. */
 export const scales = [1, 0.98, 0.96, 0.94, 0.92] as const;
 const pageBase = {
@@ -261,6 +261,7 @@ export const backupSchema = z.strictObject({
 	photo: photoSchema.optional(),
 	/** What new applications start with. */
 	template: templateSchema.optional(),
+	length: lengthSchema.optional(),
 	draft: draftSchema.optional(),
 	records: z.array(recordSchema)
 });
