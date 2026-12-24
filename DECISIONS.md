@@ -292,3 +292,8 @@ By: user (product-architect) · revisit if: comparing analyses becomes useful
 Why: the owner also applies by email, and today letter and CV are two files. A package for joining PDFs is asked for before it is added.
 Rejected: only the text; leaving email out.
 By: user (product-architect) · revisit if: no suitable package exists
+
+### 2026-12-24 — Plans, the roadmap, and stories in `docs/plans/` are kept out of git
+Why: they are working notes. The security notes and test records stay tracked, because the README links to them.
+Rejected: tracking the dated plans; ignoring all of `docs/`, which would break the README links in a fresh clone.
+By: user · revisit if: someone else has to work from the plans

@@ -6,6 +6,7 @@ import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { fail, type Result } from '../errors';
 import { POSTING_MAX } from '../schemas';
+import { findJob, missingFacts, type JobData } from './job-data';
 
 const MAX_REDIRECTS = 5;
 const MIN_READABLE = 200;
@@ -124,15 +125,48 @@ const tidy = (text: string) =>
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 
+const REMOVED = 'script,style,noscript,template,svg';
 const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,br,div,tr,section,article,dt,dd';
+const LONG_LINE = 40;
+// Both run on untrusted text and must not backtrack: no two `\s*` side by side, and no `<` inside a tag.
+const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
+const HAS_TAG = /<[a-z][^<>]*>/i;
 
 /** Plain text without scripts and markup, one line per block. */
-export function textOf(html: string) {
+export function textOf(html: string, dropHidden = false) {
 	const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
-	for (const element of document.querySelectorAll('script,style,noscript,template,svg'))
-		element.remove();
+	const removed = dropHidden ? `${REMOVED},[hidden]` : REMOVED;
+	for (const element of document.querySelectorAll(removed)) element.remove();
+	if (dropHidden) {
+		for (const element of document.querySelectorAll('[style]')) {
+			if (HIDDEN_STYLE.test(String(element.getAttribute('style')))) element.remove();
+		}
+	}
 	for (const element of document.querySelectorAll(BLOCKS)) element.after('\n');
 	return tidy(document.body.textContent);
+}
+
+const compact = (text: string) => text.replace(/\s+/g, '');
+
+function descriptionText(raw: string) {
+	const markup = HAS_TAG.test(raw) ? raw : textOf(raw);
+	return textOf(markup, true);
+}
+
+function formatJob(job: JobData, description: string) {
+	const header = [job.title, job.company, job.place]
+		.map((part) => textOf(part))
+		.filter(Boolean)
+		.join('\n');
+	return header ? `${header}\n\n${description}` : description;
+}
+
+function replacesPage(description: string, page: string) {
+	if (description.length <= page.length) return false;
+	const lines = description.split('\n').filter((line) => line.length >= LONG_LINE);
+	if (!lines.length) return false;
+	const onPage = compact(page);
+	return lines.filter((line) => onPage.includes(compact(line))).length * 2 < lines.length;
 }
 
 /** The article text when Readability finds one, otherwise the whole page's text. */
@@ -140,10 +174,20 @@ export function readableText(html: string) {
 	// linkedom only builds a body for a complete document.
 	const complete = /<html[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`;
 	const { document } = parseHTML(complete);
+	// Readability mutates the document, so structured data must be read first.
+	const job = findJob(document);
 	const body = document.body.innerHTML;
 	const article = new Readability(document).parse();
-	const text = textOf(article?.content ?? '');
-	return text.length >= MIN_READABLE ? text : textOf(body);
+	const articleText = textOf(article?.content ?? '');
+	const page = articleText.length >= MIN_READABLE ? articleText : textOf(body);
+	if (!job) return page;
+	const description = descriptionText(job.description);
+	const useData =
+		Boolean(description) && (page.length < MIN_READABLE || replacesPage(description, page));
+	const chosen = useData ? formatJob(job, description) : page;
+	if (chosen.length < MIN_READABLE) return chosen;
+	const facts = missingFacts(job, chosen);
+	return facts.length ? `${facts.join('\n')}\n\n${chosen}` : chosen;
 }
 
 export async function fetchPosting(input: string, given: FetchOptions): Promise<Result<string>> {

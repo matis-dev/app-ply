@@ -74,7 +74,7 @@
 ## Security
 
 - **Auth model:** none: a single local user, no accounts. The provider CLIs keep their own logins.
-- **Untrusted input enters at:** job posting text and fetched job pages (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company, and their links; replies of the job boards, and the links and texts in them; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
+- **Untrusted input enters at:** job posting text, fetched job pages, and their structured `JobPosting` data (`application/ld+json`) (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company, and their links; replies of the job boards, and the links and texts in them; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
 - **Secrets come from:** none held by the app; the AI tools store their own credentials
 - **Standard tracked:** pending: security-architect
 - **Accepted risks:** none yet
@@ -98,7 +98,7 @@
 
 ## Product Definition
 
-- **Where specs live:** `docs/plans/`: `roadmap.md` lists the stories in order with their status, `stories/` holds one file per story, and dated files are implementation plans. The roadmap and the stories are local only (ignored by git), so a fresh clone does not have them
+- **Where specs live:** `docs/plans/`: `roadmap.md` lists the stories in order with their status, `stories/` holds one file per story, and dated files are implementation plans. The whole folder is local only (ignored by git), so a fresh clone does not have it
 - **Tracker:** none
 - **Priority vocabulary:** none; the order in `docs/plans/roadmap.md` is the priority
 - **Estimate scale:** n-a
@@ -132,6 +132,7 @@
   - Whether a real AI keeps a salary or start date that the owner typed into a letter when it revises or shortens the text. Last tried on 2026-12-24 with one made-up letter, shortened on Claude Sonnet; not tried on Gemini.
   - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
+  - Tests for structured posting data (`job-data.spec.ts`, `fetch-posting.spec.ts`) use made-up pages; a job system can change its JSON-LD format without failing the suite.
   - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APP_PLY_DIST` to another folder, as the browser tests do.
 
 ## Recurring Propagation Sites

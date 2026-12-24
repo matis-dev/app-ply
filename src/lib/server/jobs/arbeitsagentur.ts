@@ -3,7 +3,10 @@ import { DAYS_MAX } from '../../jobs';
 import { POSTING_MAX, type JobSearch, type JobTexts } from '../../schemas';
 import { address, getJson, inTurns, readJobs, whatWorks, type Reply } from './get-json';
 
-/** Germany's public job board. Its interface is not official: docs/plans/2026-12-24-find-jobs.md. */
+/**
+ * Germany's public job board. Its interface is not official. What was tested is in
+ * docs/plans/2026-12-24-find-jobs.md, which is kept out of git.
+ */
 const API = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc';
 /** The same for everyone, not a secret. */
 const HEADERS = { 'X-API-Key': 'jobboerse-jobsuche' };
