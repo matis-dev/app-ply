@@ -1,0 +1,441 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JobSearch } from '../../schemas';
+import { runTask } from '../tasks';
+
+const { signal } = new AbortController();
+const request = vi.fn<typeof fetch>();
+const search: JobSearch = {
+	titles: ['Frontend Developer'],
+	place: { name: 'Berlin', radius: 25 },
+	remoteGermany: false,
+	remoteEurope: false,
+	hours: 'any',
+	noAgencies: false
+};
+const remote = { ...search, place: undefined, remoteGermany: true, remoteEurope: true };
+const find = (body: unknown, stop = signal) => runTask('jobs', body, stop);
+
+const agencyRow = (change: object = {}) => ({
+	referenznummer: '1001-k1.7-S',
+	stellenangebotsTitel: 'Frontend Developer (m/w/d)',
+	firma: 'Nordlicht Software GmbH',
+	stellenlokationen: [{ adresse: { ort: 'Berlin', plz: '10115' } }],
+	entfernung: 4,
+	homeofficemoeglich: true,
+	homeofficetyp: 'NACH_VEREINBARUNG',
+	arbeitszeitVollzeit: true,
+	datumErsteVeroeffentlichung: '2026-12-20',
+	...change
+});
+const agency = (rows: object[] = [agencyRow()], change: object = {}) => ({
+	maxErgebnisse: rows.length,
+	...(rows.length && { ergebnisliste: rows }),
+	woOutput: { bereinigterOrt: 'Berlin', suchmodus: 'UMKREISSUCHE' },
+	...change
+});
+const himalayasRow = (change: object = {}) => ({
+	guid: 'https://himalayas.app/companies/kiosk/jobs/web-engineer-22',
+	applicationLink: 'https://himalayas.app/companies/kiosk/jobs/web-engineer-22?utm_source=api',
+	title: 'Web Engineer &amp; more',
+	companyName: 'Kiosk Labs',
+	employmentType: 'Full Time',
+	locationRestrictions: ['Germany'],
+	description: '<p>Build <b>things</b>.</p><script>steal()</script><ul><li>React</li></ul>',
+	pubDate: 1797964730,
+	...change
+});
+const jobicyRow = (change: object = {}) => ({
+	id: 33,
+	url: 'https://jobicy.com/jobs/33-sap-consultant',
+	jobTitle: 'SAP Consultant',
+	companyName: 'Hafen Digital GmbH',
+	jobTypeSlugs: ['part-time'],
+	jobGeo: 'Germany,  UK',
+	jobDescription: '<p>Advise clients.</p>',
+	pubDate: '2026-12-15T19:36:23+00:00',
+	...change
+});
+
+type Answer = object | (() => Response | Promise<Response>);
+type Boards = { agency?: Answer; himalayas?: Answer; jobicy?: Answer };
+/** Lets each board answer in its own way. Without an answer, it finds nothing. */
+function boards({
+	agency: ba = agency([]),
+	himalayas = { jobs: [] },
+	jobicy = { jobs: [] }
+}: Boards) {
+	const answers: Record<string, Answer> = {
+		'rest.arbeitsagentur.de': ba,
+		'himalayas.app': himalayas,
+		'jobicy.com': jobicy
+	};
+	request.mockImplementation((input) => {
+		const answer = answers[(input as URL).hostname];
+		return Promise.resolve(typeof answer === 'function' ? answer() : Response.json(answer));
+	});
+}
+const asked = () => request.mock.calls.map(([url]) => url as URL);
+async function found(body: unknown) {
+	const reply = await find(body);
+	if (!reply.ok) throw new Error(reply.code);
+	return reply.data as {
+		jobs: Record<string, unknown>[];
+		missing: string[];
+		[key: string]: unknown;
+	};
+}
+
+beforeEach(() => vi.stubGlobal('fetch', request));
+afterEach(() => {
+	vi.unstubAllGlobals();
+	request.mockReset();
+});
+
+describe('what leaves the computer', () => {
+	it('is the criteria, sent only to the boards that are needed', async () => {
+		boards({});
+		await find({ ...search, hours: 'part', noAgencies: true });
+		expect(asked().map(({ hostname }) => hostname)).toEqual(['rest.arbeitsagentur.de']);
+		expect(Object.fromEntries(asked()[0].searchParams)).toEqual({
+			was: 'Frontend Developer',
+			wo: 'Berlin',
+			umkreis: '25',
+			arbeitszeit: 'tz',
+			zeitarbeit: 'false',
+			pav: 'false',
+			veroeffentlichtseit: '28',
+			size: '100',
+			page: '1'
+		});
+		request.mockClear();
+		await find({ ...remote, remoteGermany: false });
+		expect(asked().map(({ hostname }) => hostname)).toEqual(['himalayas.app', 'jobicy.com']);
+	});
+	it.each([
+		['a profile', { ...search, profile: 'React since 2022' }],
+		['excluded words', { ...search, excluded: ['Secret Ltd'] }],
+		['no place at all', { ...search, place: undefined }],
+		['too many titles', { ...search, titles: ['a', 'b', 'c', 'd'] }],
+		['an empty title', { ...search, titles: [' '] }]
+	])('nothing, when the request holds %s', async (_name, body) => {
+		expect(await find(body)).toEqual({ ok: false, code: 'invalid-request' });
+		expect(request).not.toHaveBeenCalled();
+	});
+	it('keeps what was typed inside one value, and follows no redirect', async () => {
+		boards({});
+		await find({ ...remote, titles: ['a&wo=x#"b",c'] });
+		const [ba, himalayas, jobicy] = ['rest.', 'himalayas', 'jobicy'].map((name) =>
+			asked().find(({ hostname }) => hostname.startsWith(name))!
+		);
+		expect(ba.searchParams.get('was')).toBe('a&wo=x#"b",c');
+		expect(ba.searchParams.has('wo')).toBe(false);
+		expect(himalayas.searchParams.get('q')).toBe('a&wo=x#"b",c');
+		expect(jobicy.searchParams.get('tag')).toBe('"a&wo=x# b  c"');
+		for (const [, options] of request.mock.calls)
+			expect(options).toMatchObject({ redirect: 'error', headers: { 'user-agent': 'app-ply' } });
+	});
+});
+
+describe('the German board', () => {
+	it('gives jobs around a place, with the place it understood', async () => {
+		boards({ agency: agency() });
+		expect(await found(search)).toEqual({
+			jobs: [
+				{
+					id: 'arbeitsagentur-MTAwMS1rMS43LVM',
+					source: 'arbeitsagentur',
+					url: 'https://www.arbeitsagentur.de/jobsuche/jobdetail/1001-k1.7-S',
+					title: 'Frontend Developer (m/w/d)',
+					company: 'Nordlicht Software GmbH',
+					place: 'Berlin',
+					distance: 4,
+					remote: 'partial',
+					hours: 'full',
+					published: '2026-12-20'
+				}
+			],
+			missing: [],
+			place: 'Berlin',
+			days: 28
+		});
+	});
+	it('keeps a job whose reference holds a slash, with a link and a text', async () => {
+		const reference = '1001-903891/1_74CS-S';
+		boards({ agency: agency([agencyRow({ referenznummer: reference })]) });
+		const [job] = (await found(search)).jobs;
+		expect(job.url).toBe(
+			'https://www.arbeitsagentur.de/jobsuche/jobdetail/1001-903891%252F1_74CS-S'
+		);
+		request.mockImplementation((input) => {
+			const last = decodeURIComponent((input as URL).pathname.split('/').at(-1)!);
+			expect(Buffer.from(last, 'base64').toString()).toBe(reference);
+			return Promise.resolve(Response.json({ stellenangebotsBeschreibung: 'Text' }));
+		});
+		expect(await runTask('jobTexts', { ids: [job.id] }, signal)).toEqual({
+			ok: true,
+			data: [{ id: job.id, text: 'Text' }]
+		});
+	});
+	it('says how much home office and which hours a job names', async () => {
+		const rows = [
+			{ homeofficeprozent: 100 },
+			{ homeofficeprozent: 50 },
+			{ homeofficemoeglich: false, arbeitszeitVollzeit: false },
+			{
+				homeofficemoeglich: undefined,
+				arbeitszeitVollzeit: undefined,
+				stellenlokationen: undefined
+			}
+		].map((change, index) =>
+			agencyRow({ referenznummer: `r${index}`, stellenangebotsTitel: `Job ${index}`, ...change })
+		);
+		boards({ agency: agency(rows) });
+		const { jobs } = await found(search);
+		expect(jobs.map(({ remote, hours, place }) => [remote, hours, place])).toEqual([
+			['full', 'full', 'Berlin'],
+			['partial', 'full', 'Berlin'],
+			['none', 'part', 'Berlin'],
+			['unknown', 'unknown', '']
+		]);
+		const nationwide = await found({ ...remote, remoteEurope: false });
+		expect(nationwide.jobs.map(({ remote }) => remote)).toEqual(['full', 'partial']);
+		expect(nationwide.place).toBeUndefined();
+	});
+	it('names a place it does not know', async () => {
+		boards({ agency: agency([], { woOutput: { suchmodus: 'UNGUELTIG' } }) });
+		expect(await found(search)).toMatchObject({ jobs: [], place: null, missing: [] });
+	});
+	it('reads every page, and looks back less far when there is too much', async () => {
+		const sizes: Record<string, number> = { 28: 900, 14: 250 };
+		request.mockImplementation((input) => {
+			const { searchParams } = input as URL;
+			const page = searchParams.get('page');
+			return Promise.resolve(
+				Response.json(
+					agency(
+						[agencyRow({ referenznummer: `p${page}`, stellenangebotsTitel: `Page ${page}` })],
+						{
+							maxErgebnisse: sizes[searchParams.get('veroeffentlichtseit')!]
+						}
+					)
+				)
+			);
+		});
+		const reply = await found({ ...search, hours: 'full' });
+		expect(reply.days).toBe(14);
+		expect(reply.jobs.map(({ title }) => title)).toEqual(['Page 1', 'Page 2', 'Page 3']);
+		sizes[14] = 800;
+		sizes[7] = 700;
+		request.mockClear();
+		expect((await found(search)).days).toBe(7);
+		expect(request).toHaveBeenCalledTimes(3 + 4);
+	});
+	it('fetches the texts of its own jobs and leaves out what cannot be loaded', async () => {
+		const texts: Record<string, () => Response> = {
+			'1001-A': () => Response.json({ stellenangebotsBeschreibung: ' Wir suchen dich. ' }),
+			'1002-B': () => Response.json({ stellenangebotsBeschreibung: ' ' }),
+			'1003-C': () => new Response('gone', { status: 404 })
+		};
+		request.mockImplementation((input) => {
+			const last = decodeURIComponent((input as URL).pathname.split('/').at(-1)!);
+			return Promise.resolve(texts[Buffer.from(last, 'base64').toString()]());
+		});
+		const ids = ['1001-A', '1002-B', '1003-C'].map(
+			(id) => `arbeitsagentur-${Buffer.from(id).toString('base64url')}`
+		);
+		expect(await runTask('jobTexts', { ids: [...ids, 'jobicy-1'] }, signal)).toEqual({
+			ok: true,
+			data: [{ id: ids[0], text: 'Wir suchen dich.' }]
+		});
+		expect(request).toHaveBeenCalledTimes(3);
+		const strange = await runTask('jobTexts', { ids: ['arbeitsagentur-../x'] }, signal);
+		expect(strange).toEqual({ ok: false, code: 'invalid-request' });
+	});
+});
+
+describe('the remote boards', () => {
+	it('give jobs with a text free of markup and scripts', async () => {
+		boards({ himalayas: { jobs: [himalayasRow()] }, jobicy: { jobs: [jobicyRow()] } });
+		const { jobs } = await found(remote);
+		expect(jobs).toEqual([
+			{
+				id: 'himalayas-web-engineer-22',
+				source: 'himalayas',
+				url: himalayasRow().applicationLink,
+				title: 'Web Engineer & more',
+				company: 'Kiosk Labs',
+				place: 'Germany',
+				remote: 'full',
+				hours: 'full',
+				published: '2026-12-22',
+				text: 'Build things.\nReact'
+			},
+			expect.objectContaining({ id: 'jobicy-33', place: 'Germany, UK', hours: 'part' })
+		]);
+		expect(JSON.stringify(jobs)).not.toMatch(/steal|</);
+	});
+	it('tell jobs in Germany from jobs in Europe, and filter the hours', async () => {
+		const everywhere = {
+			guid: 'x/job-2',
+			locationRestrictions: undefined,
+			employmentType: null,
+			title: 'Anywhere'
+		};
+		const many = {
+			guid: 'x/job-3',
+			locationRestrictions: ['Austria', 'France', 'Germany', 'Spain'],
+			title: 'Many'
+		};
+		boards({
+			himalayas: { jobs: [himalayasRow(), himalayasRow(everywhere), himalayasRow(many)] },
+			jobicy: {
+				jobs: [jobicyRow(), jobicyRow({ id: 34, jobGeo: undefined, jobTypeSlugs: undefined })]
+			}
+		});
+		const titles = async (change: object) =>
+			(await found({ ...remote, ...change })).jobs.map(({ title, place }) => [title, place]);
+		expect(await titles({ remoteEurope: false })).toEqual([['Web Engineer & more', 'Germany']]);
+		expect(await titles({ remoteGermany: false })).toEqual([
+			['Anywhere', ''],
+			['Many', 'Austria, France, Germany, …'],
+			['SAP Consultant', 'Germany, UK'],
+			['SAP Consultant', '']
+		]);
+		expect(await titles({ remoteGermany: false, hours: 'full' })).toEqual([
+			['Anywhere', ''],
+			['Many', 'Austria, France, Germany, …'],
+			['SAP Consultant', '']
+		]);
+	});
+	it('are read page by page, for each title', async () => {
+		const full = Array.from({ length: 20 }, (_, index) => himalayasRow({ guid: `x/job-${index}` }));
+		const pages: Record<string, object[]> = { 1: full, 2: [himalayasRow()] };
+		request.mockImplementation((input) => {
+			const { hostname, searchParams } = input as URL;
+			const jobs = hostname === 'himalayas.app' ? pages[searchParams.get('page')!] : [];
+			return Promise.resolve(Response.json({ jobs }));
+		});
+		await found({ ...remote, remoteGermany: false, titles: ['One', 'Two'] });
+		const pagesAsked = asked().filter(({ hostname }) => hostname === 'himalayas.app');
+		expect(pagesAsked.map(({ searchParams }) => searchParams.get('page'))).toEqual([
+			'1',
+			'2',
+			'1',
+			'2'
+		]);
+	});
+	it.each([
+		'javascript:alert(1)',
+		'http://himalayas.app/x',
+		'https://himalayas.app.evil.example/x',
+		'https://himalayas.app@evil.example/x',
+		'not a link'
+	])('cannot place the link %s', async (applicationLink) => {
+		boards({
+			himalayas: { jobs: [himalayasRow({ applicationLink }), himalayasRow({ title: 'Safe' })] },
+			jobicy: { jobs: [jobicyRow({ url: applicationLink }), jobicyRow()] }
+		});
+		const { jobs } = await found(remote);
+		expect(jobs.map(({ title }) => title)).toEqual(['Safe', 'SAP Consultant']);
+	});
+	it('cannot use an id that means something in an address', async () => {
+		const rows = [jobicyRow({ id: '../../settings', jobTitle: 'Bad' }), jobicyRow()];
+		boards({ jobicy: { jobs: rows } });
+		expect((await found(remote)).jobs).toHaveLength(1);
+	});
+});
+
+describe('a board that fails', () => {
+	const broken: [string, Answer][] = [
+		['is busy', () => new Response('slow down', { status: 429 })],
+		['has an error', () => new Response(null, { status: 500 })],
+		['sends no JSON', () => new Response('<html>')],
+		['sends nothing', () => new Response(null)],
+		['changes its format', { jobs: [{ name: 'x' }], maxErgebnisse: 1, ergebnisliste: [{ x: 1 }] }],
+		['renames its list', { results: [], maxErgebnisse: 4 }],
+		['redirects or cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+		['sends too much', () => new Response(new Uint8Array(10_000_001))]
+	];
+	it.each(broken)('is named when it %s, and the others still count', async (_name, answer) => {
+		const good = {
+			agency: agency(),
+			himalayas: { jobs: [himalayasRow()] },
+			jobicy: { jobs: [jobicyRow()] }
+		};
+		const names = { agency: 'arbeitsagentur', himalayas: 'himalayas', jobicy: 'jobicy' };
+		for (const board of ['agency', 'himalayas', 'jobicy'] as const) {
+			boards({ ...good, [board]: answer });
+			const { jobs, missing } = await found(remote);
+			expect(missing, board).toEqual([names[board]]);
+			expect(jobs, board).toHaveLength(2);
+		}
+	});
+	/** Three pages at the German board, each with one job. */
+	const threePages = (input: unknown) => {
+		const page = (input as URL).searchParams.get('page');
+		const row = agencyRow({ referenznummer: `p${page}`, stellenangebotsTitel: `Page ${page}` });
+		return Response.json(agency([row], { maxErgebnisse: 250 }));
+	};
+	const isPage = (input: unknown, page: string) => (input as URL).searchParams.get('page') === page;
+
+	it('is named, and keeps the pages that did arrive', async () => {
+		request.mockImplementation((input) =>
+			Promise.resolve(isPage(input, '3') ? new Response(null, { status: 500 }) : threePages(input))
+		);
+		const { jobs, missing, place } = await found(search);
+		expect(jobs.map(({ title }) => title)).toEqual(['Page 1', 'Page 2']);
+		expect([missing, place]).toEqual([['arbeitsagentur'], 'Berlin']);
+	});
+	it('is named, and keeps the searches that worked', async () => {
+		request.mockImplementation((input) =>
+			(input as URL).searchParams.get('was') === 'One'
+				? Promise.reject(new TypeError('fetch failed'))
+				: Promise.resolve(threePages(input))
+		);
+		const { jobs, missing, place } = await found({ ...search, titles: ['One', 'Two'] });
+		expect(jobs).toHaveLength(3);
+		expect([missing, place]).toEqual([['arbeitsagentur'], 'Berlin']);
+	});
+	it('is named, and keeps the remote jobs of the pages before', async () => {
+		const full = Array.from({ length: 20 }, (_, index) =>
+			himalayasRow({ guid: `x/job-${index}`, title: `Job ${index}` })
+		);
+		request.mockImplementation((input) => {
+			if ((input as URL).hostname !== 'himalayas.app')
+				return Promise.resolve(Response.json({ jobs: [] }));
+			return isPage(input, '1')
+				? Promise.resolve(Response.json({ jobs: full }))
+				: Promise.reject(new TypeError('fetch failed'));
+		});
+		const { jobs, missing } = await found({ ...remote, remoteGermany: true, place: undefined });
+		expect(jobs).toHaveLength(20);
+		expect(missing).toContain('himalayas');
+	});
+	it('keeps what arrived before the time for the whole search was up', async () => {
+		const whole = new AbortController();
+		const timeout = vi
+			.spyOn(AbortSignal, 'timeout')
+			.mockImplementation((ms) => (ms === 40_000 ? whole.signal : new AbortController().signal));
+		request.mockImplementation((input, options) => {
+			if (isPage(input, '1')) return Promise.resolve(threePages(input));
+			whole.abort();
+			return Promise.reject(options?.signal?.reason as Error);
+		});
+		const { jobs, missing } = await found(search);
+		expect(jobs.map(({ title }) => title)).toEqual(['Page 1']);
+		expect(missing).toEqual(['arbeitsagentur']);
+		timeout.mockRestore();
+	});
+	it('ends the search only when all of them fail', async () => {
+		request.mockRejectedValue(new TypeError('fetch failed'));
+		expect(await find(remote)).toEqual({ ok: false, code: 'jobs-unreachable' });
+	});
+	it('does not turn a cancelled search into a failed one', async () => {
+		const stop = new AbortController();
+		request.mockImplementation((_url, options) => {
+			stop.abort();
+			return Promise.reject(options?.signal?.reason as Error);
+		});
+		expect(await find(remote, stop.signal)).toEqual({ ok: false, code: 'cancelled' });
+	});
+});

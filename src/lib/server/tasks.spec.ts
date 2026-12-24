@@ -5,12 +5,14 @@ import {
 	cvAnswer,
 	facts,
 	gemini,
+	jobs,
 	letterText,
 	research,
 	settings
 } from '../../../tests/samples.ts';
 import { POSTING_MAX } from '../schemas';
 import * as ai from './cli/ai';
+import { toMatch } from '../jobs';
 import { runTask } from './tasks';
 
 const { signal } = new AbortController();
@@ -126,6 +128,43 @@ describe('tasks', () => {
 		const logged = vi.mocked(console.error).mock.calls.flat().join();
 		expect(logged).toContain('[app-ply] check: unexpected error');
 		expect(logged).not.toContain('secret');
+	});
+});
+
+describe('comparing jobs with the profile', () => {
+	const batch = toMatch(jobs.map((job) => ({ ...job, isNew: false, text: job.text ?? 'A job' })));
+	const match = { settings, profile: 'React since 2022', jobs: batch };
+
+	it.each([settings, gemini])('rates them with $provider, without any tool', async (chosen) => {
+		const generate = vi.spyOn(ai, 'generate');
+		const reply = await call('match', { ...match, settings: chosen });
+		expect(reply).toMatchObject({
+			ok: true,
+			data: { ratings: [{ id: 'job-1', fit: 'good' }, { fit: 'possible' }, { fit: 'poor' }] }
+		});
+		expect(generate.mock.calls[0][0].search).toBeUndefined();
+	});
+	it('says why it failed', async () => {
+		const hostile = [{ ...batch[0], text: '[[fake:rate-limited]]' }];
+		expect(await call('match', { ...match, jobs: hostile })).toEqual({
+			ok: false,
+			code: 'rate-limited'
+		});
+	});
+	it.each([
+		['no jobs', []],
+		['more than 25 jobs', Array(26).fill(batch[0])],
+		['an id chosen by a board', [{ ...batch[0], id: 'jobicy-33' }]],
+		['a job without a text', [{ ...batch[0], text: '' }]],
+		['a link, which no rating needs', [{ ...batch[0], url: 'https://jobs.example/' }]]
+	])('refuses %s', async (_name, chosen) => {
+		expect(await call('match', { ...match, jobs: chosen })).toEqual(refused);
+	});
+	it('sends the profile to no job board', async () => {
+		const request = vi.spyOn(globalThis, 'fetch');
+		await call('match', match);
+		expect(await call('jobTexts', { ids: [jobs[0].id], profile: 'React' })).toEqual(refused);
+		expect(request).not.toHaveBeenCalled();
 	});
 });
 

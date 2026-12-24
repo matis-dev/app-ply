@@ -6,7 +6,7 @@
 
 ## Identity
 
-- **Project:** `app-ply`: a personal, local-first job-application assistant (posting analysis, application record; later tailored cover letters and CVs, and form filling).
+- **Project:** `app-ply`: a personal, local-first job-application assistant (job search, posting analysis, application record; later tailored cover letters and CVs, and form filling).
 - **Stack:** TypeScript · Chrome extension, pages built with SvelteKit (hash addresses, no server) · data in the extension's IndexedDB · a local helper that Chrome starts per task (native messaging) runs the chosen AI tool (Claude Code, or the Antigravity CLI for Gemini), fetches links, and prints PDFs with the installed Chrome
 - **Package manager:** pnpm
 - **Repo shape:** single package
@@ -74,7 +74,7 @@
 ## Security
 
 - **Auth model:** none: a single local user, no accounts. The provider CLIs keep their own logins.
-- **Untrusted input enters at:** job posting text and fetched job pages (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company, and their links; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
+- **Untrusted input enters at:** job posting text and fetched job pages (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company, and their links; replies of the job boards, and the links and texts in them; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
 - **Secrets come from:** none held by the app; the AI tools store their own credentials
 - **Standard tracked:** pending: security-architect
 - **Accepted risks:** none yet
@@ -109,9 +109,10 @@
 - **Do not touch:** `notes/`: the owner's personal documents (CV PDFs, cover letter, photo). Source material for the document templates; never commit it.
 - **Dependency override:** `htmlparser2@10>domutils` is raised to `^4.1.0` in `pnpm-workspace.yaml` (2026-12-23), because linkedom 0.18.15, the latest, still brings domutils 3 with six advisories. None was reachable: app-ply never calls the affected functions. Remove it once linkedom asks for htmlparser2 11 or later.
 - **Intentionally kept legacy names:** IndexedDB stays `'apply'` (`src/lib/storage/db.ts`) so existing Chrome extension data is preserved with no migration; the `agy` CLI agent stays `'apply'` (`.agents/agents/apply.md` in `src/lib/server/cli/agy.ts`) so the verified CLI lockdown is not altered without a live re-check; Chrome native messaging host is `app.app_ply.helper` (Chrome forbids hyphens in host names).
-- **Security-sensitive sinks in this codebase:** the helper's request handling (`src/helper/serve.ts`, `src/lib/server/tasks.ts`); the extension's permissions and page policy (`src/extension/manifest.ts`); spawning the AI CLIs (tools must be off; only the task `research` may search the web, and it must never get the profile); printing with Chrome (`src/lib/server/render-pdf.ts`: page policy and sandbox must stay on); server-side link fetching; PDF parsing; rendering AI output
+- **Security-sensitive sinks in this codebase:** the helper's request handling (`src/helper/serve.ts`, `src/lib/server/tasks.ts`); the extension's permissions and page policy (`src/extension/manifest.ts`); spawning the AI CLIs (tools must be off; only the task `research` may search the web, and it must never get the profile); printing with Chrome (`src/lib/server/render-pdf.ts`: page policy and sandbox must stay on); server-side link fetching; the job board requests (`src/lib/server/jobs/`: criteria only, fixed hosts, no redirects); PDF parsing; rendering AI output
 - **Known blind spots** (things a green pipeline does *not* prove):
   - The tests use stand-in CLIs (`e2e/bin/claude`, `e2e/bin/agy`). An update of a real tool that changes flags or output shape passes every gate; recheck against `docs/spikes/cli-bridge.md` and repeat the check in `docs/security.md`. A renamed or refused search tool gives no error: every analysis would just say that nothing was found. `agy` ignores permission rules it no longer knows, with only a warning.
+  - Tests never ask a real job board. A board that changes its format looks like one that does not answer. Germany's public job board has no official interface description; what was tested is in `docs/plans/2026-12-24-find-jobs.md`.
   - The helper is started by Chrome with Chrome's search path, not the terminal's. The start script keeps both, so a new Node version needs `pnpm helper:install` again.
   - Chrome ends the helper about two seconds after a page cancels or closes. Cleaning up must stay quick; leftovers older than ten minutes are removed by the next run.
   - Browser tests run and print in Playwright's Chromium, not in the installed Chrome. After a Chrome update, make one real PDF and compare it with `docs/spikes/pdf.md`.
@@ -128,6 +129,8 @@
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
 - A document template in `src/lib/templates.ts` (its `letterLine` is measured; measure again when the width or type size of a letter changes) → `src/lib/documents/DocumentPage.svelte`, `src/lib/server/render-pdf.ts`, `src/lib/ui/DocumentEditor.svelte`, `messages/en.json`, `src/lib/server/render-pdf.spec.ts`, `e2e/documents.e2e.ts`, `README.md`; raise `PROTOCOL` in `src/lib/messages.ts`
 - A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
+- A job board in `src/lib/server/jobs/` → `jobSources` in `src/lib/schemas.ts`, `find.ts`, `src/lib/ui/job-names.ts`, `jobs.spec.ts`, `messages/en.json` (what a search does), `README.md`, `docs/security.md`; raise `PROTOCOL`
+- A field in `foundJobSchema` → the board adapters, `toMatch` in `src/lib/jobs.ts`, `src/lib/ui/JobList.svelte`, `src/lib/ui/JobDetails.svelte`, `tests/samples.ts`, and the stored last list (one that no longer matches is dropped)
 - A task in `src/lib/server/tasks.ts` → `src/lib/server/tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`

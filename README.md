@@ -1,6 +1,6 @@
 # app-ply
 
-A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it looks up the company on the web, then analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
+A personal, local-first assistant for job applications. It finds jobs on open job boards and sorts them by how well they fit you. Give it a job posting (a link or pasted text) and it looks up the company on the web, then analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
 
 ## Who it is for
 
@@ -9,9 +9,11 @@ One person running it on their own machine. It is not a hosted service: there ar
 ## How it works
 
 - **Extension:** app-ply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
-- **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
+- **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also asks the job boards, fetches job links, and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
 
 Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini. An analysis is normally two runs: the first searches the web for the company and does not get your profile, the second gets your profile and cannot search. You can turn the first one off. [docs/security.md](docs/security.md) explains why.
+
+A job search goes to Germany's public job board (Bundesagentur für Arbeit), and for remote jobs also to [Himalayas](https://himalayas.app) and [Jobicy](https://jobicy.com). They get the job titles, the place with its radius, and the filters for hours and agencies that are in the form, and nothing else about you. For your first search, app-ply fills in the title and the city from your CV details, and you can change them before you press Search. The words you leave out stay on your computer.
 
 ## Getting started
 
@@ -37,9 +39,10 @@ On the first visit:
 1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
 2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. It is all that an analysis knows about you.
 3. **Check your CV details:** open Profile and CV, then choose Fill in from my profile. The AI copies your jobs, dates, skills, and contact details from the text. Your CV appears in the middle: click a part of it to change it. Check every field, because your documents use them exactly as written. Add a photo under Photo and name if you want one.
-4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. app-ply looks up the company first, which can take a minute. This is a second AI run; to save tokens, turn off **Look up the company on the web**, and app-ply remembers that. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
-5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, choosing between five templates: My design, Editorial, Swiss, Brief, or Plain, one column. For a CV, first choose one page or more pages. On one page, app-ply makes the type slightly smaller and has the AI shorten the text until it fits. Edit the text, or say what should change. The template and CV length you pick under **Profile and CV → Template and length** are what new applications start with. Then download the page as PDF, PNG, or JPEG.
-6. **Mark as applied:** once it is sent, enter the day in the application.
+4. **Find jobs:** enter up to three job titles and choose where to look: around a place in Germany, remote in Germany, or remote in Europe. Then press Search. With **Compare with my profile** turned on, the AI sorts the 25 newest jobs into good, possible, and poor fit, with a reason for each, and more when you ask for them. Each comparison is one AI run. Without a profile, or with the comparison turned off, jobs are sorted by date. **Analyse this job** fills in New posting for you, and **Dismiss** keeps a job out of later searches.
+5. **Analyse a posting:** open New posting and fetch it from a link or paste its text. app-ply looks up the company first, which can take a minute. This is a second AI run; to save tokens, turn off **Look up the company on the web**, and app-ply remembers that. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
+6. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, choosing between five templates: My design, Editorial, Swiss, Brief, or Plain, one column. For a CV, first choose one page or more pages. On one page, app-ply makes the type slightly smaller and has the AI shorten the text until it fits. Edit the text, or say what should change. The template and CV length you pick under **Profile and CV → Template and length** are what new applications start with. Then download the page as PDF, PNG, or JPEG.
+7. **Mark as applied:** once it is sent, enter the day in the application.
 
 **Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Your data). A **Not backed up** button at the top of every page appears when you have changes that are not in a backup and you have never made one, or the last one is more than a week old. The same file moves your data to another computer. It is not encrypted.
 
@@ -88,7 +91,7 @@ Before the first browser test, run `pnpm exec playwright install chromium`. The 
 
 ## Status
 
-Pre-release. Setup, profile, analysis, applications, cover letters, CVs, and backup work. The AI can be Claude or Gemini. app-ply does not fill in application forms yet.
+Pre-release. Setup, profile, job search, analysis, applications, cover letters, CVs, and backup work. The AI can be Claude or Gemini. app-ply does not fill in application forms yet.
 
 ## Project docs
 

@@ -10,8 +10,12 @@ import {
 	cvReply,
 	cvRequest,
 	fetchRequest,
+	jobsRequest,
+	jobTextsRequest,
 	letterReply,
 	letterRequest,
+	matchReply,
+	matchRequest,
 	pageSchema,
 	profileRequest,
 	researchRequest,
@@ -19,6 +23,8 @@ import {
 } from '../schemas';
 import { checkLogin, generate } from './cli/ai';
 import { fetchPosting } from './fetch-posting';
+import { texts } from './jobs/arbeitsagentur';
+import { findJobs } from './jobs/find';
 import {
 	analysisPrompt,
 	analysisSystem,
@@ -28,6 +34,8 @@ import {
 	cvSystem,
 	letterPrompt,
 	letterSystem,
+	matchPrompt,
+	matchSystem,
 	profilePrompt,
 	profileSystem,
 	researchPrompt,
@@ -106,6 +114,21 @@ const tasks = {
 			system: cvSystem(length),
 			prompt: cvPrompt(input),
 			schema: cvReply,
+			signal
+		})
+	),
+	/** The two that ask job boards. Neither has a field for the profile, and no AI takes part. */
+	jobs: task(jobsRequest, findJobs),
+	jobTexts: task(jobTextsRequest, async ({ ids }, signal) => ({
+		ok: true,
+		data: await texts(ids, signal)
+	})),
+	match: task(matchRequest, ({ settings, profile, jobs }, signal) =>
+		generate({
+			settings,
+			system: matchSystem,
+			prompt: matchPrompt(profile, jobs),
+			schema: matchReply,
 			signal
 		})
 	),

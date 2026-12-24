@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { facts, photo, record, settings } from '../../../tests/samples.ts';
+import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
 
 let db: typeof import('./db');
 
@@ -101,6 +101,60 @@ describe('storage', () => {
 	});
 });
 
+describe('the job search', () => {
+	const list = {
+		jobs: jobs.map((job) => ({ ...job, isNew: true })),
+		missing: [],
+		days: 28,
+		searchedAt: '2026-12-21T09:00:00.000Z',
+		language: 'any' as const
+	};
+
+	it('remembers criteria, the last list, and dismissed jobs', async () => {
+		expect(await db.getJobCriteria()).toBeUndefined();
+		expect(await db.getJobList()).toBeUndefined();
+		expect(await db.getDismissedJobs()).toEqual([]);
+		await db.saveJobCriteria(criteria);
+		await db.saveJobList(list);
+		await db.saveDismissedJobs([jobs[0].id]);
+		expect(await db.getJobCriteria()).toEqual(criteria);
+		expect(await db.getJobList()).toEqual(list);
+		expect(await db.getDismissedJobs()).toEqual([jobs[0].id]);
+	});
+	it('compares with the profile until that is turned off', async () => {
+		expect(await db.getCompareJobs()).toBe(true);
+		await db.saveCompareJobs(false);
+		expect(await db.getCompareJobs()).toBe(false);
+	});
+	it('forgets the oldest dismissed jobs first', async () => {
+		await db.saveDismissedJobs(Array.from({ length: 5001 }, (_, index) => `jobicy-${index}`));
+		const kept = await db.getDismissedJobs();
+		expect([kept.length, kept[0], kept.at(-1)]).toEqual([5000, 'jobicy-1', 'jobicy-5000']);
+	});
+	it('refuses a list with a harmful link, and treats a damaged one as none', async () => {
+		const [first] = list.jobs;
+		const harmful = { ...list, jobs: [{ ...first, url: 'javascript:alert(1)' }] };
+		await expect(db.saveJobList(harmful)).rejects.toThrow();
+		await db.getJobList();
+		await putRaw('drafts', harmful, 'jobs');
+		expect(await db.getJobList()).toBeUndefined();
+	});
+	it('puts the choices into the backup, and leaves the list out', async () => {
+		await db.saveJobCriteria(criteria);
+		await db.saveCompareJobs(false);
+		await db.saveDismissedJobs([jobs[0].id]);
+		await db.saveJobList(list);
+		const { backup } = await db.exportAll();
+		expect(JSON.stringify(backup)).not.toContain(jobs[1].id);
+		await db.saveJobCriteria({ ...criteria, titles: ['Baker'] });
+		await db.importAll(backup);
+		expect(await db.getJobCriteria()).toEqual(criteria);
+		expect(await db.getCompareJobs()).toBe(false);
+		expect(await db.getDismissedJobs()).toEqual([jobs[0].id]);
+		expect(await db.getJobList()).toBeUndefined();
+	});
+});
+
 describe('backup reminder', () => {
 	const DAY = 24 * 60 * 60_000;
 	const later = (days: number) => Date.now() + days * DAY;
@@ -128,6 +182,15 @@ describe('backup reminder', () => {
 		await db.updateRecord(record.id, { status: 'considering' });
 		expect(await db.isBackupDue(before.getTime() + 7 * DAY)).toBe(false);
 		expect(await db.isBackupDue(before.getTime() + 7 * DAY + 1)).toBe(true);
+	});
+	it('does not count a search with the same criteria as a change', async () => {
+		await db.saveJobCriteria(criteria);
+		await db.noteBackup(new Date().toISOString());
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		await db.saveJobCriteria({ ...criteria });
+		expect(await db.isBackupDue(later(30))).toBe(false);
+		await db.saveJobCriteria({ ...criteria, radius: 50 });
+		expect(await db.isBackupDue(later(30))).toBe(true);
 	});
 	it('tells a watcher about every change to the answer, until it stops', async () => {
 		const changed = vi.fn();

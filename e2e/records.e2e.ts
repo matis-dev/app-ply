@@ -81,6 +81,7 @@ test('the skip link comes first and the nav follows in order', async ({ page, se
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	for (const name of [
 		'Skip to content',
+		'Find jobs',
 		'New posting',
 		'Applications',
 		'Profile and CV',
@@ -96,7 +97,7 @@ test('the skip link comes first and the nav follows in order', async ({ page, se
 test('fits a phone screen without sideways scrolling', async ({ page, seed, inspect }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	await seed({ records: [record] });
-	for (const path of ['#/', '#/profile', '#/settings', `#/records/${record.id}`]) {
+	for (const path of ['#/', '#/jobs', '#/profile', '#/settings', `#/records/${record.id}`]) {
 		await page.goto(path);
 		await page.getByRole('heading', { level: 1 }).waitFor();
 		const overflow = await page.evaluate(

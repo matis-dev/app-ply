@@ -33,12 +33,24 @@ test('the icon opens the tool, and later goes back to it', async ({ context }) =
 	const [tool] = toolTabs(context);
 	await expect(tool.getByRole('heading', { name: 'Set up app-ply' })).toBeVisible();
 
+	expect(tool.url()).toMatch(/#\/setup$/);
+
 	const other = await context.newPage();
 	await other.bringToFront();
 	await expect.poll(() => isActive(context)).toBe(false);
 	await clickIcon(context);
 	await expect.poll(() => isActive(context)).toBe(true);
 	expect(toolTabs(context)).toHaveLength(1);
+});
+
+test('the icon opens Find jobs once the tool is set up', async ({ context, page, seed }) => {
+	await seed();
+	await page.goto('about:blank');
+	await clickIcon(context);
+	await expect.poll(() => toolTabs(context).length).toBe(1);
+	const [tool] = toolTabs(context);
+	await expect(tool.getByRole('heading', { level: 1, name: 'Find jobs' })).toBeVisible();
+	expect(tool.url()).toBe(`${APP}#/jobs`);
 });
 
 test('a website can neither embed the tool, load its files, nor talk to it', async ({ page }) => {
@@ -176,7 +188,13 @@ test.describe('with scrollbars that take room', () => {
 			await page.setViewportSize({ width, height: 500 });
 			const gap = await page.evaluate(() => {
 				const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-				return box('main').top - box('header nav').bottom;
+				const rows = new Set(
+					[...document.querySelectorAll('header nav a')].map(
+						(tab) => tab.getBoundingClientRect().top
+					)
+				);
+				// Tabs in a second row would leave the first one hanging in the air.
+				return rows.size > 1 ? Infinity : box('main').top - box('header nav').bottom;
 			});
 			if (Math.abs(gap) > 1) apart.push(width);
 		}

@@ -1,8 +1,10 @@
 import type {
 	Analysis,
 	ApplicationRecord,
+	Criteria,
 	CvFacts,
 	CvReply,
+	Job,
 	LetterText,
 	Research
 } from '../src/lib/schemas.ts';
@@ -66,6 +68,60 @@ export const record: ApplicationRecord = {
 	analysis,
 	research
 };
+
+export const criteria: Criteria = {
+	titles: ['Frontend Developer'],
+	near: true,
+	place: '10115 Berlin',
+	radius: 25,
+	remoteGermany: true,
+	remoteEurope: false,
+	excluded: [],
+	hours: 'any',
+	noAgencies: false,
+	language: 'any'
+};
+
+const german =
+	'Wir suchen dich für unser Team. Du entwickelst mit uns die Oberfläche und bist für die Qualität verantwortlich. Das bringst du mit: Erfahrung mit React und TypeScript.';
+export const jobs: Job[] = [
+	{
+		id: 'arbeitsagentur-1001-A-S',
+		source: 'arbeitsagentur',
+		url: 'https://www.arbeitsagentur.de/jobsuche/jobdetail/1001-A-S',
+		title: 'Frontend Developer (m/w/d)',
+		company: 'Nordlicht Software GmbH',
+		place: 'Berlin',
+		distance: 4,
+		remote: 'partial',
+		hours: 'full',
+		published: '2026-12-20'
+	},
+	{
+		id: 'himalayas-web-engineer-22',
+		source: 'himalayas',
+		url: 'https://himalayas.app/companies/kiosk/jobs/web-engineer-22',
+		title: 'Web Engineer',
+		company: 'Kiosk Labs',
+		place: 'Germany',
+		remote: 'full',
+		hours: 'full',
+		published: '2026-12-18',
+		text: german
+	},
+	{
+		id: 'jobicy-33',
+		source: 'jobicy',
+		url: 'https://jobicy.com/jobs/33-sap-consultant',
+		title: 'SAP Consultant',
+		company: 'Hafen Digital GmbH',
+		place: '',
+		remote: 'full',
+		hours: 'unknown',
+		published: '2026-12-15',
+		text: 'You will advise our clients and work with the team. We offer training for you, and you are free to work from the place of your choice. This is the role for you.'
+	}
+];
 
 export const facts: CvFacts = {
 	name: 'Alex Müller',

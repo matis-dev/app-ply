@@ -242,3 +242,33 @@ By: user (brainstorming-planner) · revisit if: the extra click gets in the way
 Why: the list is still there on return, new jobs are marked, and dismissed jobs stay away. The results are not part of a backup, because the next search replaces them.
 Rejected: several named searches (more screens, can be added later); remembering only the criteria.
 By: user (brainstorming-planner) · revisit if: the owner keeps switching between two sets of criteria
+
+### 2026-12-24 — "Remote in Germany" always includes home office by agreement, clearly marked
+Why: more results, without another checkbox. On Germany's public job board, 86 of 101 home-office jobs in a test were by agreement and 10 were fully remote.
+Rejected: only fully remote jobs unless the owner asks for the others; only fully remote jobs.
+By: user (planning-architect) · revisit if: office jobs far away crowd out the first 25
+
+### 2026-12-24 — The icon opens Find jobs
+Why: the owner wants to start with the list of found jobs.
+Rejected: opening New posting, as before.
+By: user (planning-architect) · revisit if: never
+
+### 2026-12-24 — The gaps found after Find jobs become stories that are built one at a time
+Why: reading more from postings, checking what the AI claims, tracking after applying, keeping analyses current, and startup jobs are too much for one plan. The stories go into `docs/plans/`; the prompt that writes them is `docs/plans/2026-12-24-roadmap-prompt.md`.
+Rejected: choosing one gap and leaving the others unplanned.
+By: user (brainstorming-planner) · revisit if: a real application shows a more urgent gap
+
+### 2026-12-24 — The AI suggests startups from rankings, the owner confirms them, and their jobs come from their own job lists
+Why: many startup jobs are only on the companies' own websites. The AI looks for companies without getting the profile; the jobs themselves are read without AI, so they are current and cost no tokens.
+Rejected: only companies the owner adds; a list built into the app (goes out of date).
+By: user (brainstorming-planner) · revisit if: too few startups offer an open job list
+
+### 2026-12-24 — After applying, app-ply tracks the outcome, a follow-up date, and notes
+Why: the app stopped at "applied", although it asks for the date so that the owner knows when to follow up. Follow-ups are shown in the app only.
+Rejected: none; the owner chose all three.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-24 — The PDF files that were sent are kept with the application
+Why: before an interview the owner must see exactly what the company received, also after a template or the photo has changed.
+Rejected: locking the texts when marked as applied (a changed template would still change the page); leaving texts editable without a copy.
+By: user (brainstorming-planner) · revisit if: backups get too large

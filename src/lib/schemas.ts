@@ -251,12 +251,130 @@ export const cvRequest = z.strictObject({
 });
 export type CvRequest = z.infer<typeof cvRequest>;
 
+/** More than the boards can give for one search. The list then keeps the newest `JOBS_MAX`. */
+export const FOUND_MAX = 4000;
+export const JOBS_MAX = 300;
+/** How many jobs one AI run compares. */
+export const MATCH_MAX = 25;
+export const MATCH_TEXT_MAX = 5000;
+export const DISMISSED_MAX = 5000;
+export const TITLES_MAX = 3;
+
+const jobTitles = z.array(z.string().trim().min(1).max(100)).min(1).max(TITLES_MAX);
+const hoursWanted = z.enum(['any', 'full', 'part']);
+const placeName = z.string().trim().max(100);
+const radius = z.number().int().min(0).max(200);
+
+/** What the owner is looking for, as the page keeps it. */
+export const criteriaSchema = z.strictObject({
+	titles: jobTitles,
+	near: z.boolean(),
+	place: placeName,
+	radius,
+	remoteGermany: z.boolean(),
+	remoteEurope: z.boolean(),
+	excluded: z.array(z.string().trim().min(1).max(100)).max(30),
+	hours: hoursWanted,
+	noAgencies: z.boolean(),
+	language: z.enum(['any', ...languages])
+});
+export type Criteria = z.infer<typeof criteriaSchema>;
+
+/** All that a job board can ever get. Has no field for the profile or the excluded words. */
+export const jobsRequest = z
+	.strictObject({
+		titles: jobTitles,
+		place: z.strictObject({ name: placeName.min(1), radius }).optional(),
+		remoteGermany: z.boolean(),
+		remoteEurope: z.boolean(),
+		hours: hoursWanted,
+		noAgencies: z.boolean()
+	})
+	.refine(({ place, remoteGermany, remoteEurope }) => !!place || remoteGermany || remoteEurope);
+export type JobSearch = z.infer<typeof jobsRequest>;
+
+export const jobSources = ['arbeitsagentur', 'himalayas', 'jobicy'] as const;
+export type JobSource = (typeof jobSources)[number];
+/** Part of an address and of a storage key, so it holds nothing that means something in either. */
+const jobId = z.string().regex(new RegExp(`^(${jobSources.join('|')})-\\w[\\w.-]{0,200}$`));
+
+/** A job as a board lists it. Without `text`, the board gives the text only for a single job. */
+export const foundJobSchema = z.strictObject({
+	id: jobId,
+	source: z.enum(jobSources),
+	url: httpUrl,
+	title: short.min(1),
+	company: short,
+	/** Empty when a remote job names no country. */
+	place: short,
+	/** In kilometres from the place in the search. */
+	distance: z.number().min(0).optional(),
+	remote: z.enum(['full', 'partial', 'none', 'unknown']),
+	hours: z.enum(['full', 'part', 'unknown']),
+	published: z.iso.date(),
+	text: z.string().max(POSTING_MAX).optional()
+});
+export type Job = z.infer<typeof foundJobSchema>;
+
+export const foundSchema = z.strictObject({
+	jobs: z.array(foundJobSchema).max(FOUND_MAX),
+	/** Boards that were asked and gave no answer, or only a part of it. */
+	missing: z.array(z.enum(jobSources)),
+	/** The place as the board understood it. Null when it does not know the place. */
+	place: short.nullable().optional(),
+	/** How far back Germany's job board was searched, in days. */
+	days: z.number()
+});
+export type Found = z.infer<typeof foundSchema>;
+
+export const jobTextsRequest = z.strictObject({ ids: z.array(jobId).min(1).max(MATCH_MAX) });
+/** Leaves out every job whose text could not be loaded. */
+export const jobTextsSchema = z.array(foundJobSchema.pick({ id: true, text: true }).required());
+export type JobTexts = z.infer<typeof jobTextsSchema>;
+
+/** The ids are made for one run, so nothing that a board wrote names a block of the prompt. */
+const matchJob = foundJobSchema
+	.pick({ title: true, company: true, place: true, remote: true, hours: true })
+	.extend({ id: z.string().regex(/^job-\d{1,2}$/), text: z.string().min(1).max(MATCH_TEXT_MAX) });
+export type MatchJob = z.infer<typeof matchJob>;
+export const matchRequest = z.strictObject({
+	settings: settingsSchema,
+	profile: z.string().trim().min(1).max(PROFILE_MAX),
+	jobs: z.array(matchJob).min(1).max(MATCH_MAX)
+});
+
+export const fits = ['good', 'possible', 'poor'] as const;
+export type Fit = (typeof fits)[number];
+const rating = z.strictObject({ fit: z.enum(fits), reason: long });
+export const matchReply = z.strictObject({
+	ratings: z.array(rating.extend({ id: short })).max(2 * MATCH_MAX)
+});
+export type Ratings = z.infer<typeof matchReply>['ratings'];
+
+const listedJob = foundJobSchema.extend({ isNew: z.boolean(), rating: rating.optional() });
+export type ListedJob = z.infer<typeof listedJob>;
+/** The last search, as it is shown again on return. */
+export const jobListSchema = z.strictObject({
+	...foundSchema.shape,
+	jobs: z.array(listedJob).max(JOBS_MAX),
+	searchedAt: z.iso.datetime(),
+	/** The language that was wanted. Many texts, and so their language, are only known later. */
+	language: criteriaSchema.shape.language,
+	/** When the profile was saved that the ratings are based on. */
+	comparedWith: z.iso.datetime().optional()
+});
+export type JobList = z.infer<typeof jobListSchema>;
+export const dismissedSchema = z.array(jobId).max(DISMISSED_MAX);
+
 export const backupSchema = z.strictObject({
 	app: z.enum(['apply', 'app-ply']),
 	version: z.literal(1),
 	exportedAt: z.iso.datetime(),
 	settings: settingsSchema.optional(),
 	lookUpCompany: z.boolean().optional(),
+	jobCriteria: criteriaSchema.optional(),
+	compareJobs: z.boolean().optional(),
+	dismissedJobs: dismissedSchema.optional(),
 	profile: profileSchema.optional(),
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),

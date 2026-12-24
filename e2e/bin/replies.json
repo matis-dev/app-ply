@@ -134,5 +134,24 @@
 			}
 		],
 		"skills": ["React", "TypeScript", "WCAG"]
+	},
+	"match": {
+		"ratings": [
+			{
+				"id": "job-1",
+				"fit": "good",
+				"reason": "Your years with React and TypeScript are what this job asks for first."
+			},
+			{
+				"id": "job-2",
+				"fit": "possible",
+				"reason": "It asks for Vue, which your profile does not show."
+			},
+			{
+				"id": "job-3",
+				"fit": "poor",
+				"reason": "It needs five years of SAP consulting, and your profile shows none."
+			}
+		]
 	}
 }

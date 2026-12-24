@@ -2,7 +2,7 @@
 async function open() {
 	const [tab] = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
 	if (!tab) {
-		await chrome.tabs.create({ url: 'index.html' });
+		await chrome.tabs.create({ url: 'index.html#/jobs' });
 		return;
 	}
 	await chrome.tabs.update(tab.tabId, { active: true });

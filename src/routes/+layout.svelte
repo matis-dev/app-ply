@@ -14,6 +14,7 @@
 	let dark = $state(document.documentElement.dataset.theme === 'dark');
 
 	const links = [
+		{ route: '/jobs', href: resolve('/jobs/[[job]]', {}), label: m.nav_jobs },
 		{ route: '/', href: resolve('/'), label: m.nav_analyse },
 		{ route: '/records', href: resolve('/records'), label: m.nav_records },
 		{
@@ -192,7 +193,7 @@
 		border-radius: var(--radius);
 		color: var(--canvas);
 	}
-	@media (max-width: 64rem) {
+	@media (max-width: 74rem) {
 		.brand {
 			margin-bottom: var(--space-2);
 		}
@@ -205,15 +206,20 @@
 			width: 100%;
 		}
 	}
-	@media (max-width: 40rem) {
+	/* Where the labels do not fit side by side, they take two lines, and the tabs stay in one row. */
+	@media (max-width: 43rem) {
 		nav {
+			flex-wrap: nowrap;
 			gap: 0 2px;
 		}
 		nav a {
-			flex: 1 0 auto;
+			display: grid;
+			flex: 1 1 auto;
+			place-content: center;
 			padding: var(--space-3) 0.3rem;
 			font-size: 0.8125rem;
 			text-align: center;
+			white-space: normal;
 		}
 	}
 </style>

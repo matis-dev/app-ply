@@ -13,5 +13,6 @@
 	<p>{m.records_empty()}</p>
 	<div class="row">
 		<a class="button primary" href={resolve('/')}>{m.records_empty_link()}</a>
+		<a class="button" href={resolve('/jobs/[[job]]', {})}>{m.nav_jobs()}</a>
 	</div>
 </div>

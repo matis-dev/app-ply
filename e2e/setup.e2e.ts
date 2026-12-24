@@ -65,6 +65,17 @@ test('first visit: connects, picks a model, and lands on the profile', async ({
 	await expect(page.getByLabel('Effort')).toHaveValue('high');
 });
 
+test('with a profile already there, setup ends on Find jobs', async ({ page, seed }) => {
+	await seed({ settings: false });
+	await page.goto('#/setup');
+	await page.getByRole('radio', { name: 'Claude Code' }).check();
+	await page.getByRole('button', { name: 'Check connection' }).click();
+	await page.getByRole('button', { name: 'Next' }).click();
+	await page.getByRole('button', { name: 'Finish setup' }).click();
+	await expect(page).toHaveURL('#/jobs');
+	await expect(page.getByRole('heading', { level: 1, name: 'Find jobs' })).toBeFocused();
+});
+
 test('a missing or logged-out tool explains the fix and can be checked again', async ({
 	page,
 	inspect,

@@ -44,7 +44,7 @@
 		try {
 			await saveSettings(settings);
 			const next = (await getProfile())
-				? resolve('/')
+				? resolve('/jobs/[[job]]', {})
 				: resolve('/profile/[[section=profileSection]]', { section: 'text' });
 			await goto(next, { invalidateAll: true });
 		} catch {

@@ -126,7 +126,8 @@ const tidy = (text: string) =>
 
 const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,br,div,tr,section,article,dt,dd';
 
-function textOf(html: string) {
+/** Plain text without scripts and markup, one line per block. */
+export function textOf(html: string) {
 	const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
 	for (const element of document.querySelectorAll('script,style,noscript,template,svg'))
 		element.remove();

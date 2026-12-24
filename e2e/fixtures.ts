@@ -12,7 +12,7 @@ import {
 } from '@playwright/test';
 import { EXTENSION_ID } from '../src/extension/manifest';
 import { install } from '../src/helper/install';
-import type { ApplicationRecord, CvFacts } from '../src/lib/schemas';
+import type { ApplicationRecord, Criteria, CvFacts, JobList } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
 import { facts, gemini, greyPhoto, record, settings } from '../tests/samples';
@@ -140,12 +140,23 @@ type Seed = {
 	photo?: boolean;
 	records?: ApplicationRecord[];
 	draft?: { url: string; text: string; running: boolean };
+	jobCriteria?: Criteria;
+	jobList?: JobList;
 };
 
 /** Fills IndexedDB the way a returning user would find it. */
 async function seed(
 	page: Page,
-	{ settings: ready = true, profile = true, cvDetails, photo, records, draft }: Seed
+	{
+		settings: ready = true,
+		profile = true,
+		cvDetails,
+		photo,
+		records,
+		draft,
+		jobCriteria,
+		jobList
+	}: Seed
 ) {
 	await page.goto('#/setup');
 	await page.getByRole('heading', { level: 1 }).waitFor();
@@ -162,6 +173,8 @@ async function seed(
 			if (data.cvDetails) write.objectStore('profile').put(data.cvDetails, 'cv');
 			if (data.photo) write.objectStore('profile').put(data.photo, 'photo');
 			if (data.draft) write.objectStore('drafts').put(data.draft, 'current');
+			if (data.jobCriteria) write.objectStore('settings').put(data.jobCriteria, 'jobCriteria');
+			if (data.jobList) write.objectStore('drafts').put(data.jobList, 'jobs');
 			for (const row of data.records) write.objectStore('records').put(row);
 			await new Promise((resolve) => (write.oncomplete = resolve));
 			db.close();
@@ -178,7 +191,9 @@ async function seed(
 			},
 			photo: photo && greyPhoto,
 			records: records ?? [],
-			draft
+			draft,
+			jobCriteria,
+			jobList
 		}
 	);
 }
@@ -236,4 +251,4 @@ export const test = base.extend<Fixtures>({
 	answer: async ({ page }, use) =>
 		use((task, result, options) => answer(page, task, result, options))
 });
-export { expect, record };
+export { answer, expect, record };
