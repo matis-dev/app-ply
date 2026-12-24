@@ -30,7 +30,7 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 
 ## What is not covered
 
-- **A posting can still influence the wording.** It could try to make an analysis kinder or put an odd sentence into a letter. Read every text before you send it.
+- **A posting can still influence the wording.** It could try to make an analysis kinder or put an odd sentence into a letter. **Numbers to check** lists numbers that your profile and CV details do not contain, also when they come from the posting. It helps with numbers only and is not a guarantee. Read every text before you send it.
 - **A posting can state something wrong.** app-ply repeats the salary, closing date, contact, and reference number of a posting and does not check them. The AI can also misread a date, so compare it with the saved posting text.
 - **A page's structured data can differ from what a visitor sees.** app-ply uses it when the posting is not in the page's text, and can add a salary or closing date from it, so read the text field before the analysis.
 - **A posting can ask for something that should not be sent.** app-ply repeats what the posting asks you to include (such as a salary expectation, certificates, or even a copy of an identity card) under **The posting asks for** and does not recommend sending it.

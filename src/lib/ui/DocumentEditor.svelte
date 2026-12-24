@@ -8,6 +8,7 @@
 	import type { Fit } from '../documents/fit';
 	import { formatPeriod, labels } from '../documents/labels';
 	import { measurePage } from '../documents/measure';
+	import { documentTexts, factTexts, numberKeys, unknownNumbers } from '../documents/numbers';
 	import { toImage } from '../documents/to-image';
 	import { download } from '../download';
 	import { errorMessages, fail, type ErrorCode, type Result } from '../errors';
@@ -35,6 +36,7 @@
 	import { lengthNames } from './length-names';
 	import LinesField from './LinesField.svelte';
 	import { notify } from './notifications.svelte.ts';
+	import NumberCheck from './NumberCheck.svelte';
 	import PagePreview from './PagePreview.svelte';
 	import PostingAsksFor from './PostingAsksFor.svelte';
 	import Problem from './Problem.svelte';
@@ -96,6 +98,11 @@
 		failure?.written ? m.doc_other_long() : m.doc_other_failed();
 	const originals = $derived(new Map(facts.jobs.map(({ id, bullets }) => [id, bullets])));
 	const asks = $derived(askedItems(record.analysis));
+	const knownNumbers = $derived(numberKeys([profile, ...factTexts(facts)]));
+	const postingNumbers = $derived(numberKeys([record.postingText]));
+	const numbers = $derived(
+		page ? unknownNumbers(documentTexts(page), knownNumbers, postingNumbers) : []
+	);
 
 	async function save() {
 		try {
@@ -376,6 +383,10 @@
 				</div>
 			</div>
 			{#if fileProblem && !isElsewhere(fileProblem)}<Problem code={fileProblem.code} />{/if}
+			<!-- Another text starts fresh. Otherwise the numbers of the one before stay for a moment. -->
+			{#key version?.current}
+				<NumberCheck items={numbers} />
+			{/key}
 			<PagePreview {page} onfit={(result: Fit) => (fit = result)} />
 		{:else}
 			<div class="group">

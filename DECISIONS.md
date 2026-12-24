@@ -297,3 +297,8 @@ By: user (product-architect) · revisit if: no suitable package exists
 Why: they are working notes. The security notes and test records stay tracked, because the README links to them.
 Rejected: tracking the dated plans; ignoring all of `docs/`, which would break the README links in a fresh clone.
 By: user · revisit if: someone else has to work from the plans
+
+### 2026-12-24 — The analysis keeps the job title as the posting writes it
+Why: the title goes into the subject of an application email. The analysis is written in English, so a German title could be translated there.
+Rejected: leaving the prompt as it is and correcting the title in the email.
+By: user (planning-architect) · revisit if: a real AI still translates titles, or the English pages become hard to read

@@ -742,3 +742,191 @@ test('renders hostile and long asksFor items safely beside the letter', async ({
 	);
 	expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('lists unknown numbers in a letter, marks ones from the posting, and downloads normally', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await page.setViewportSize(TALL);
+	const body = `${letterText.body}\n\nIch bringe 8 Jahre Erfahrung mit und stelle mir 65.000 € vor.`;
+	const letter = { de: { current: { name, title, contact, ...letterText, body }, request: '' } };
+	const withNumbers = {
+		...withDocuments({ letter }),
+		postingText: 'Senior Frontend Engineer in Berlin. Gehalt: 65.000 € im Jahr.'
+	};
+	await seed({ cvDetails: true, photo: true, records: [withNumbers] });
+	await page.goto(letterPath);
+
+	const note = page.getByRole('region', { name: 'Numbers to check' });
+	await expect(note).toBeVisible();
+	const items = note.getByRole('listitem');
+	await expect(items).toHaveCount(2);
+	await expect(items.nth(0)).toContainText('Ich bringe 8 Jahre Erfahrung mit');
+	await expect(items.nth(0).locator('strong')).toHaveText('8');
+	await expect(items.nth(0)).not.toContainText('The posting has this number.');
+	await expect(items.nth(1)).toContainText('65.000 €');
+	await expect(items.nth(1).locator('strong')).toHaveText('65.000');
+	await expect(items.nth(1)).toContainText('The posting has this number.');
+
+	const noteTop = await note.evaluate((el) => el.getBoundingClientRect().top);
+	const previewTop = await preview(page).evaluate((el) => el.getBoundingClientRect().top);
+	expect(noteTop).toBeLessThan(previewTop);
+
+	for (const button of ['Download PDF', 'PNG', 'JPEG'])
+		await expect(page.getByRole('button', { name: button, exact: true })).toBeEnabled();
+	await inspect('documents-letter-numbers');
+});
+
+test('follows edits to unknown numbers without announcing, and downloads normally', async ({
+	page,
+	seed
+}) => {
+	const body = `${letterText.body}\n\nIch bringe 8 Jahre Erfahrung mit und stelle mir 65.000 € vor.`;
+	const letter = { de: { current: { name, title, contact, ...letterText, body }, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ letter })] });
+	await page.goto(letterPath);
+
+	const note = page.getByRole('region', { name: 'Numbers to check' });
+	await expect(note.getByRole('listitem')).toHaveCount(2);
+	await expect(page.getByRole('status')).toHaveText('');
+
+	const field = page.getByLabel('Letter');
+	await field.fill(letterText.body);
+	await expect(note).toHaveCount(0);
+	await expect(page.getByRole('status')).toHaveText('');
+
+	await field.fill(`${letterText.body}\n\nNoch 9 Projekte geleitet.`);
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('listitem')).toContainText('Noch 9 Projekte geleitet.');
+	await expect(page.getByRole('status')).toHaveText('');
+
+	const file = await downloadFrom(page, 'Download PDF');
+	expect(await textOf(file.bytes)).not.toContain('Numbers to check');
+});
+
+test('matches number spellings from CV details and flags unknown numbers in CV bullets', async ({
+	page,
+	seed
+}) => {
+	const cvDetails = {
+		...facts,
+		jobs: [
+			{ ...facts.jobs[0], bullets: ['Served 1.000 clinics.', ...facts.jobs[0].bullets] },
+			...facts.jobs.slice(1)
+		]
+	};
+	const cv = {
+		en: {
+			current: {
+				...fullCv,
+				summary: 'Built tools for 1,000 teams and 1000 clinics.',
+				jobs: [
+					{ ...fullCv.jobs[0], bullets: ['Reduced load time by 35%.', ...fullCv.jobs[0].bullets] },
+					...fullCv.jobs.slice(1)
+				]
+			},
+			request: ''
+		}
+	};
+	const letter = {
+		de: {
+			current: {
+				name,
+				title,
+				contact,
+				...letterText,
+				body: `${letterText.body}\n\nFür 1,000 Teams und 1000 Kliniken gearbeitet.`
+			},
+			request: ''
+		}
+	};
+	await seed({ cvDetails, records: [withDocuments({ language: 'en', cv, letter })] });
+	await page.goto(cvPath);
+
+	const note = page.getByRole('region', { name: 'Numbers to check' });
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('listitem')).toHaveCount(1);
+	await expect(note.getByRole('listitem')).toContainText('Reduced load time by 35%.');
+	await expect(note.getByRole('listitem').locator('strong')).toHaveText('35');
+
+	await page.getByRole('link', { name: 'Letter', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'No letter yet' })).toBeVisible();
+	await page.getByRole('radio', { name: 'German' }).check();
+	await expect(preview(page)).toContainText('Für 1,000 Teams und 1000 Kliniken');
+	expect(await note.count()).toBe(0);
+});
+
+test('clears the note at once when switching documents or languages, and hides it when clean', async ({
+	page,
+	seed
+}) => {
+	const withDigit = {
+		name,
+		title,
+		contact,
+		...letterText,
+		body: `${letterText.body}\n\nMit 8 Jahren Erfahrung.`
+	};
+	await seed({
+		cvDetails: true,
+		records: [
+			withDocuments({
+				letter: {
+					de: { current: withDigit, request: '' },
+					en: base.letter.en
+				},
+				cv: { de: { current: fullCv, request: '' } }
+			})
+		]
+	});
+	await page.goto(letterPath);
+	const note = page.getByRole('region', { name: 'Numbers to check' });
+	await expect(note).toBeVisible();
+
+	// Counted once, as soon as the other text shows: a retry would also accept a note that lingers.
+	await page.getByRole('radio', { name: 'English' }).check();
+	await expect(preview(page)).toContainText('Dear Nordlicht team,');
+	expect(await note.count()).toBe(0);
+
+	await page.getByRole('radio', { name: 'German' }).check();
+	await expect(preview(page)).toContainText('Mit 8 Jahren Erfahrung.');
+	expect(await note.count()).toBe(1);
+
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(preview(page)).toContainText('I am a software developer');
+	expect(await note.count()).toBe(0);
+});
+
+test('wraps long words beside numbers and keeps the field still at 360 px', async ({
+	page,
+	seed
+}) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const longWord = 'x'.repeat(300);
+	const body = `${letterText.body}\n\n${longWord} 42`;
+	const letter = { de: { current: { name, title, contact, ...letterText, body }, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ letter })] });
+	await page.goto(letterPath);
+	const note = page.getByRole('region', { name: 'Numbers to check' });
+	await expect(note).toContainText('42');
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
+
+	await seed({ cvDetails: true, records: [withDocuments()] });
+	await page.goto(letterPath);
+	const field = page.getByLabel('Letter');
+	await field.scrollIntoViewIfNeeded();
+	expect(await note.count()).toBe(0);
+	const downloadsBottom = await page
+		.getByRole('button', { name: 'Download PDF' })
+		.evaluate((el) => el.getBoundingClientRect().bottom);
+	expect(downloadsBottom).toBeLessThan(0);
+	const topBefore = await field.evaluate((el) => el.getBoundingClientRect().top);
+	await field.fill(`${letterText.body}\n\nIch habe 8 Jahre Erfahrung.`);
+	await expect(note).toBeVisible();
+	const topAfter = await field.evaluate((el) => el.getBoundingClientRect().top);
+	expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(1);
+});
