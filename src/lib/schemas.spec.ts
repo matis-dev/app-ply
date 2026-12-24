@@ -44,6 +44,21 @@ describe('schemas', () => {
 			expect(schema.safeParse({ ...analysis, html: '<b>' }).success).toBe(false);
 		}
 	});
+	it('lets a saved analysis lack asksFor, but not an answer of the AI', () => {
+		const { asksFor, ...earlier } = analysis;
+		expect(analysisSchema.safeParse(earlier).success).toBe(true);
+		expect(recordSchema.safeParse({ ...record, analysis: earlier }).success).toBe(true);
+		expect(analysisReply.safeParse(earlier).success).toBe(false);
+		for (const schema of [analysisSchema, analysisReply]) {
+			const accepts = (value: unknown) => schema.safeParse({ ...analysis, asksFor: value }).success;
+			expect(accepts(asksFor)).toBe(true);
+			expect(accepts([])).toBe(true);
+			expect(accepts(Array<string>(12).fill('x'.repeat(300)))).toBe(true);
+			expect(accepts(Array<string>(13).fill('x'))).toBe(false);
+			expect(accepts(['x'.repeat(301)])).toBe(false);
+			expect(accepts('Salary expectation')).toBe(false);
+		}
+	});
 	it('accepts a record whose company was not looked up or not found', () => {
 		for (const value of [undefined, { findings: [] }])
 			expect(recordSchema.safeParse({ ...record, research: value }).success).toBe(true);

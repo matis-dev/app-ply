@@ -198,9 +198,11 @@ describe('document tasks', () => {
 	});
 	it('keeps the salary and the other facts of the posting out of the letter run', async () => {
 		const generate = vi.spyOn(ai, 'generate');
-		const { postingFacts } = analysis;
-		const body = { ...letter, analysis: { ...letterAnalysis, postingFacts } };
-		expect(await call('letter', body)).toEqual(refused);
+		const { postingFacts, asksFor } = analysis;
+		for (const extra of [{ postingFacts }, { asksFor }]) {
+			const body = { ...letter, analysis: { ...letterAnalysis, ...extra } };
+			expect(await call('letter', body)).toEqual(refused);
+		}
 		expect(generate).not.toHaveBeenCalled();
 	});
 	it('tells the AI how long the CV may be', async () => {

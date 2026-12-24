@@ -12,7 +12,7 @@ const other = {
 const factLabels = ['Salary', 'Closing date', 'Contact', 'Reference number'];
 const closing = (closes: string) => ({
 	...record,
-	analysis: { ...analysis, postingFacts: { ...analysis.postingFacts!, closes } }
+	analysis: { ...analysis, asksFor: undefined, postingFacts: { ...analysis.postingFacts!, closes } }
 });
 
 test('empty list points to the first analysis', async ({ page, seed, inspect }) => {
@@ -156,13 +156,44 @@ test('shows no line for a fact that the posting does not state', async ({ page, 
 	await expect(page.getByRole('navigation', { name: 'Applications' })).not.toContainText('Clos');
 });
 
+test('shows what the posting asks for, and hides the heading when there is nothing', async ({
+	page,
+	seed
+}) => {
+	const asked = { ...record, analysis };
+	const empty = { ...other, analysis: { ...analysis, asksFor: [] } };
+	const blank = {
+		...other,
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0003',
+		analysis: { ...analysis, asksFor: ['Not stated', ' '] }
+	};
+	const legacy = { ...record, id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0004' };
+	await seed({ records: [asked, empty, blank, legacy] });
+
+	await page.goto(`#/records/${asked.id}`);
+	await expect(page.getByRole('heading', { name: 'The posting asks for' })).toBeVisible();
+	for (const item of analysis.asksFor!)
+		await expect(
+			page.locator('aside').getByRole('listitem').getByText(item, { exact: true })
+		).toBeVisible();
+
+	for (const { id } of [empty, blank, legacy]) {
+		await page.goto(`#/records/${id}`);
+		await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'The posting asks for' })).toHaveCount(0);
+	}
+});
+
 test('long facts fit a phone screen', async ({ page, seed }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	const long = 'x'.repeat(300);
 	const postingFacts = { salary: long, closes: long, contact: long, reference: long };
-	await seed({ records: [{ ...record, analysis: { ...analysis, postingFacts } }] });
+	await seed({
+		records: [{ ...record, analysis: { ...analysis, postingFacts, asksFor: [long] } }]
+	});
 	await page.goto(`#/records/${record.id}`);
 	await expect(page.getByRole('definition').getByText(long)).toHaveCount(4);
+	await expect(page.locator('aside').getByRole('listitem').getByText(long)).toBeVisible();
 	const overflow = await page.evaluate(
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);

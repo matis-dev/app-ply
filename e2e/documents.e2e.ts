@@ -7,7 +7,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { ApplicationRecord, Documents } from '../src/lib/schemas';
 import { templateIds } from '../src/lib/templates';
 import { fullCv, fullLetter } from '../tests/long';
-import { facts, letterText } from '../tests/samples';
+import { analysis, facts, letterText } from '../tests/samples';
 import { expect, record, test } from './fixtures';
 
 const { name, title, contact } = facts;
@@ -676,4 +676,69 @@ test('fits a phone screen', async ({ page, seed, inspect }) => {
 	await page.goto(letterPath);
 	await expect(page.getByText('Fits on the page.')).toBeVisible();
 	await inspect('documents-phone');
+});
+
+test('shows what the posting asks for beside the letter, and hides it on the CV', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await page.setViewportSize(TALL);
+	await seed({ cvDetails: true, photo: true, records: [{ ...record, analysis }] });
+	await page.goto(letterPath);
+	await expect(page.getByRole('heading', { name: 'The posting asks for' })).toBeVisible();
+	await expect(
+		page.getByText('Add these points by hand if you want to include them.')
+	).toBeVisible();
+	for (const item of analysis.asksFor!)
+		await expect(
+			page.locator('form').getByRole('listitem').getByText(item, { exact: true })
+		).toBeVisible();
+
+	await page.getByRole('button', { name: 'Write letter' }).click();
+	await expect(page.getByText('Fits on the page.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'The posting asks for' })).toBeVisible();
+	await inspect('documents-letter-asks');
+
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('CV for');
+	await expect(page.getByRole('heading', { name: 'The posting asks for' })).toHaveCount(0);
+});
+
+test('hides what the posting asks for on the letter when there is nothing special', async ({
+	page,
+	seed
+}) => {
+	const empty = {
+		...withDocuments(),
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+		analysis: { ...analysis, asksFor: [] }
+	};
+	await seed({ cvDetails: true, records: [withDocuments(), empty] });
+	for (const id of [record.id, empty.id]) {
+		await page.goto(`#/records/${id}/letter`);
+		await expect(page.getByRole('heading', { level: 1 })).toContainText('Cover letter for');
+		await expect(page.getByRole('heading', { name: 'The posting asks for' })).toHaveCount(0);
+	}
+});
+
+test('renders hostile and long asksFor items safely beside the letter', async ({ page, seed }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const attack = '<img src=x onerror="document.title=\'pwned\'">';
+	const long = 'x'.repeat(300);
+	const hostile = { ...withDocuments(), analysis: { ...analysis, asksFor: [attack, long] } };
+	await seed({ cvDetails: true, records: [hostile] });
+	await page.goto(letterPath);
+	await expect(
+		page.locator('form').getByRole('listitem').getByText(attack, { exact: true })
+	).toBeVisible();
+	await expect(
+		page.locator('form').getByRole('listitem').getByText(long, { exact: true })
+	).toBeVisible();
+	await expect(page.locator('form img')).toHaveCount(0);
+	await expect(page).toHaveTitle('Cover letter for Nordlicht Software GmbH · app-ply');
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
 });

@@ -20,3 +20,7 @@ export function closingDay({ postingFacts }: Analysed, now = today()) {
 	const day = z.iso.date().safeParse(postingFacts?.closes).data;
 	return day ? { day, passed: day < now } : undefined;
 }
+
+/** What the posting asks the applicant to include. Empty entries and "Not stated" are dropped. */
+export const askedItems = ({ asksFor }: Pick<Analysis, 'asksFor'>) =>
+	(asksFor ?? []).filter((item) => stated(item) !== undefined);

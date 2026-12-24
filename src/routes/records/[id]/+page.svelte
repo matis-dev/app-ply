@@ -6,11 +6,13 @@
 	import { formatDay, today } from '#lib/format.ts';
 	import { nextStep } from '#lib/next-step.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { askedItems } from '#lib/posting-facts.ts';
 	import { deleteRecord, updateRecord } from '#lib/storage/db.ts';
 	import AnalysisFacts from '#lib/ui/AnalysisFacts.svelte';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
+	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 
 	let { data }: PageProps = $props();
@@ -52,6 +54,7 @@
 
 {#if data.record}
 	{const { id, analysis, appliedAt } = $derived(data.record)}
+	{const asks = $derived(askedItems(analysis))}
 	{const step = $derived(nextStep(data.record))}
 	{const against = $derived(analysis.verdict.recommendation === 'skip')}
 	{const letter = $derived(
@@ -115,6 +118,7 @@
 				</div>
 			</section>
 		{/if}
+		<PostingAsksFor items={asks} />
 		<section class="stack facts">
 			<h2>{m.facts_title()}</h2>
 			<AnalysisFacts record={data.record} />

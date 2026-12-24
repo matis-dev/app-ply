@@ -13,6 +13,7 @@
 	import { errorMessages, fail, type ErrorCode, type Result } from '../errors';
 	import { fileName } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
+	import { askedItems } from '../posting-facts';
 	import {
 		cvLengths,
 		cvReply,
@@ -35,6 +36,7 @@
 	import LinesField from './LinesField.svelte';
 	import { notify } from './notifications.svelte.ts';
 	import PagePreview from './PagePreview.svelte';
+	import PostingAsksFor from './PostingAsksFor.svelte';
 	import Problem from './Problem.svelte';
 	import { templateNames } from './template-names';
 	import TextField from './TextField.svelte';
@@ -93,6 +95,7 @@
 	const otherProblem = (failure?: Failure) =>
 		failure?.written ? m.doc_other_long() : m.doc_other_failed();
 	const originals = $derived(new Map(facts.jobs.map(({ id, bullets }) => [id, bullets])));
+	const asks = $derived(askedItems(record.analysis));
 
 	async function save() {
 		try {
@@ -393,6 +396,7 @@
 		<h1 tabindex="-1" bind:this={heading}>{title}</h1>
 		<p class="hint">{type === 'letter' ? m.doc_intro_letter() : m.doc_intro_cv()}</p>
 	</div>
+	{#if type === 'letter'}<PostingAsksFor items={asks} note={m.asks_by_hand()} />{/if}
 	<fieldset disabled={!!controller}>
 		<legend>{m.doc_language()}</legend>
 		<div class="segments">

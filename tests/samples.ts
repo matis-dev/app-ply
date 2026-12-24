@@ -30,6 +30,7 @@ export const analysis: Analysis = {
 		contact: 'Jana Beispiel, jobs@company.example',
 		reference: 'NL-2026-114'
 	},
+	asksFor: ['Salary expectation', 'Earliest start date'],
 	fit: {
 		strengths: [
 			{
@@ -72,7 +73,7 @@ export const record: ApplicationRecord = {
 	status: 'considering',
 	url: 'https://jobs.example/frontend',
 	postingText: 'Senior Frontend Engineer (m/w/d) in Berlin.',
-	analysis: { ...analysis, postingFacts: undefined },
+	analysis: { ...analysis, postingFacts: undefined, asksFor: undefined },
 	research
 };
 

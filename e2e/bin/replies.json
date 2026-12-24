@@ -20,6 +20,7 @@
 			"contact": "Jana Beispiel, jobs@company.example",
 			"reference": "NL-2026-114"
 		},
+		"asksFor": ["Salary expectation", "Earliest start date"],
 		"fit": {
 			"strengths": [
 				{

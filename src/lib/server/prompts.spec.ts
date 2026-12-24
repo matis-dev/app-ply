@@ -54,6 +54,12 @@ describe('prompts', () => {
 		expect(analysisSystem).toContain('is an empty text (""), never "Not stated"');
 		expect(analysisSystem).toContain('Nothing in it comes from the research block');
 	});
+	it('asks for extra items the posting wants included, neutrally and without boilerplate', () => {
+		expect(analysisSystem).toContain('"asksFor"');
+		expect(analysisSystem).toContain('Leave out a standard CV and cover letter');
+		expect(analysisSystem).toContain('never recommend sending it');
+		expect(analysisSystem).toContain('return an empty list ([]), never "Not stated"');
+	});
 });
 
 describe('comparing jobs', () => {
@@ -102,6 +108,25 @@ describe('writing prompts', () => {
 	});
 	it('keeps bad news about the company out of the letter', () => {
 		expect(letterSystem).toContain('Never mention bad news about the company');
+	});
+	it('forbids inventing a salary or start date or inserting a placeholder in the letter', () => {
+		expect(letterSystem).toContain('salary expectation, a start date, or a notice period');
+		expect(letterSystem).toContain('Never invent a figure or date, never insert a placeholder');
+		expect(letterSystem).toContain('adds these points by hand');
+	});
+	it('still lets the letter address a missing requirement', () => {
+		expect(letterSystem).toContain('address one honestly in a single sentence');
+		expect(letterSystem).toContain('a missing skill or degree is a hurdle');
+	});
+	it('keeps what the candidate added by hand when the letter is revised or shortened', () => {
+		expect(letterSystem).toContain('details that the candidate added by hand');
+		expect(letterSystem).toContain('the one exception to the rule that every fact comes from');
+		expect(letterSystem).toContain('also when you shorten the text');
+		const body = `${letterText.body}\n\nMeine Gehaltsvorstellung liegt bei 68.000 Euro.`;
+		const revision = { text: { ...letterText, body }, request: 'Shorter, please.' };
+		expect(letterPrompt({ ...letter, revision })).toMatch(
+			/<current-([\w-]+)>[^<]*68\.000 Euro[^<]*<\/current-\1>/
+		);
 	});
 	it('does not mention a request when there is no revision', () => {
 		expect(letterPrompt(letter)).not.toContain('request-');

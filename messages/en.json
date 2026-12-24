@@ -385,6 +385,8 @@
 	"view_letter": "Letter",
 	"view_cv": "CV",
 	"facts_title": "At a glance",
+	"asks_title": "The posting asks for",
+	"asks_by_hand": "Add these points by hand if you want to include them. The AI leaves out what is not in your profile.",
 	"next_title": "Next step",
 	"next_letter": "Write a cover letter for this posting from your profile.",
 	"next_skip": "app-ply advises against this one. If you want to apply anyway, start with the letter.",

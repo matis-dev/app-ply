@@ -128,13 +128,15 @@
   - Browser tests run and print in Playwright's Chromium, not in the installed Chrome. After a Chrome update, make one real PDF and compare it with `docs/spikes/pdf.md`.
   - A page that cuts off its overflow looks fine with the short sample CV. Check every view that draws a document with a long one too (`longFacts` in `e2e/cv-details.e2e.ts`, `longCvs` in `e2e/documents.e2e.ts`).
   - Whether a real AI leaves a fact empty that the posting does not state. The stand-in always gives the same answer. Last tried on 2026-12-24 with three made-up postings each on Claude Sonnet and Gemini Neon.
+  - Whether a real AI omits invented salary expectations, start dates, and placeholders in a cover letter when a posting asks for them. The stand-in always gives the same letter. Last tried on 2026-12-24 with made-up postings and profile on Claude Sonnet and Gemini Neon.
+  - Whether a real AI keeps a salary or start date that the owner typed into a letter when it revises or shortens the text. Last tried on 2026-12-24 with one made-up letter, shortened on Claude Sonnet; not tried on Gemini.
   - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
   - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APP_PLY_DIST` to another folder, as the browser tests do.
 
 ## Recurring Propagation Sites
 
-- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `src/lib/posting-facts.ts` (facts of the posting), `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
+- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `src/lib/ui/PostingAsksFor.svelte`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/posting-facts.ts` (facts and requested items of the posting), `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
 - A field in `analyseRequest` → the shared `postingAndProfile` in `src/lib/schemas.ts` only if letters and CVs should accept it too
 - An error code in `src/lib/errors.ts` → `messages/en.json`
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier

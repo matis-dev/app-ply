@@ -31,6 +31,9 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 	const { salary, contact, reference } = analysis.postingFacts!;
 	for (const fact of [salary, 'Jan 15, 2027', contact, reference])
 		await expect(page.getByRole('definition').getByText(fact, { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'The posting asks for' })).toBeVisible();
+	for (const item of analysis.asksFor!)
+		await expect(page.getByRole('listitem').getByText(item, { exact: true })).toBeVisible();
 	await inspect('analyse-result');
 
 	const entry = page.getByRole('link', { name: analysis.company.name });
@@ -261,7 +264,8 @@ test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 		analysis: {
 			...analysis,
 			company: { name: 'X', summary },
-			postingFacts: { salary: summary, closes: summary, contact: summary, reference: summary }
+			postingFacts: { salary: summary, closes: summary, contact: summary, reference: summary },
+			asksFor: [summary]
 		},
 		research: { findings: [{ text: `Web: ${summary}`, url: 'https://x.example/' }] }
 	};
@@ -269,6 +273,9 @@ test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 	await page.goto(`#/records/${record.id}`);
 	await expect(page.locator('article').getByText(summary, { exact: true })).toBeVisible();
 	await expect(page.getByRole('definition').getByText(summary, { exact: true })).toHaveCount(4);
+	await expect(
+		page.locator('aside').getByRole('listitem').getByText(summary, { exact: true })
+	).toBeVisible();
 	await expect(page.locator('aside img')).toHaveCount(0);
 	await expect(page.getByRole('navigation', { name: 'Applications' })).toContainText('Analysed');
 	await expect(page.getByText(`Web: ${summary}`)).toBeVisible();

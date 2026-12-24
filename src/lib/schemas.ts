@@ -61,6 +61,8 @@ export const analysisSchema = z.strictObject({
 			reference: short
 		})
 		.optional(),
+	/** Missing in records saved earlier. Empty when the posting asks for nothing special. */
+	asksFor: z.array(short).max(12).optional(),
 	fit: z.strictObject({
 		strengths: z.array(z.strictObject({ point: long, evidence: long })).max(12),
 		hurdles: z.array(z.strictObject({ point: long, detail: long })).max(12)
@@ -70,7 +72,7 @@ export const analysisSchema = z.strictObject({
 });
 export type Analysis = z.infer<typeof analysisSchema>;
 /** What the AI returns. It has to say something about each fact, so that none is overlooked. */
-export const analysisReply = analysisSchema.required({ postingFacts: true });
+export const analysisReply = analysisSchema.required({ postingFacts: true, asksFor: true });
 
 /** What the web says about a company. An empty list means that nothing certain was found. */
 export const researchSchema = z.strictObject({

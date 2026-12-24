@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analysis } from '../../tests/samples.ts';
 import { today } from './format';
-import { closingDay, statedFacts } from './posting-facts';
+import { askedItems, closingDay, statedFacts } from './posting-facts';
 
 const facts = analysis.postingFacts!;
 const none = { salary: undefined, closes: undefined, contact: undefined, reference: undefined };
@@ -50,5 +50,21 @@ describe('closingDay', () => {
 	])('does not take %j for a day', (text) => expect(closingDay(closing(text))).toBeUndefined());
 	it('knows no day without facts', () => {
 		expect(closingDay({})).toBeUndefined();
+	});
+});
+
+describe('askedItems', () => {
+	it('returns what the posting asks for', () => {
+		expect(askedItems(analysis)).toEqual(analysis.asksFor);
+	});
+	it('returns nothing when absent or empty', () => {
+		expect(askedItems({})).toEqual([]);
+		expect(askedItems({ asksFor: [] })).toEqual([]);
+	});
+	it('drops blank entries and "Not stated", keeping real items', () => {
+		const real = 'Not stated in posting: portfolio';
+		expect(
+			askedItems({ asksFor: ['', ' \n', 'Not stated', 'not stated.', real, 'Salary expectation'] })
+		).toEqual([real, 'Salary expectation']);
 	});
 });
