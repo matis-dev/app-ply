@@ -5,5 +5,8 @@ import { fileURLToPath } from 'node:url';
 export const DIST = fileURLToPath(new URL('.dist', import.meta.url));
 
 export default function build() {
-	execFileSync('pnpm', ['build'], { env: { ...process.env, APPLY_DIST: DIST }, stdio: 'inherit' });
+	execFileSync('pnpm', ['build'], {
+		env: { ...process.env, APP_PLY_DIST: DIST },
+		stdio: 'inherit'
+	});
 }

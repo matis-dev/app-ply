@@ -93,8 +93,16 @@ describe('schemas', () => {
 			expect(lengthSchema.safeParse(length).success, length).toBe(true);
 		for (const bad of ['', 'two', 'One', '__proto__'])
 			expect(lengthSchema.safeParse(bad).success, bad).toBe(false);
-		const base = { app: 'apply', version: 1, exportedAt: '2026-12-23T10:00:00.000Z', records: [] };
+		const base = {
+			app: 'app-ply',
+			version: 1,
+			exportedAt: '2026-12-23T10:00:00.000Z',
+			records: []
+		};
 		expect(backupSchema.safeParse(base).success).toBe(true);
+		expect(backupSchema.safeParse({ ...base, app: 'apply' }).success).toBe(true);
+		for (const app of ['other', '', '__proto__'])
+			expect(backupSchema.safeParse({ ...base, app }).success, app).toBe(false);
 		expect(backupSchema.safeParse({ ...base, length: 'more' }).success).toBe(true);
 		expect(backupSchema.safeParse({ ...base, length: 'two' }).success).toBe(false);
 	});

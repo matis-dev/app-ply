@@ -362,7 +362,7 @@ test('prints hostile text as text', async ({ page, seed }) => {
 	await page.goto(letterPath);
 	await expect(preview(page)).toContainText(attack);
 	expect(await textOf((await downloadFrom(page, 'Download PDF')).bytes)).toContain('<script>');
-	await expect(page).toHaveTitle('Cover letter for Nordlicht Software GmbH · apply');
+	await expect(page).toHaveTitle('Cover letter for Nordlicht Software GmbH · app-ply');
 });
 
 test('saves the page as PNG and JPEG', async ({ page, seed }) => {

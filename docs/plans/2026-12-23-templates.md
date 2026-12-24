@@ -184,7 +184,7 @@ Protocol A (shared enum `templateSchema` extended + `PROTOCOL` bumped + removed 
 1. `pnpm lint`
 2. `pnpm check`
 3. `pnpm test:coverage` *(must meet 100% branch threshold)*
-4. `APPLY_DIST=/tmp/apply-verify pnpm build` *(builds without overwriting the owner's installed extension in `dist/`)*
+4. `APP_PLY_DIST=/tmp/apply-verify pnpm build` *(builds without overwriting the owner's installed extension in `dist/`)*
 5. `pnpm test:e2e --ignore-snapshots` *(flows, PDF rendering, and axe accessibility across light & dark)*
 6. `pnpm test:e2e` *(expected to fail only on screenshot diffs for the updated picker in `documents-*` and the 6 new template baselines; any other failure is a defect)*
 

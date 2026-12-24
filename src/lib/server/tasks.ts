@@ -129,7 +129,7 @@ export async function runTask(
 		return await tasks[name](body, signal);
 	} catch {
 		// The error may quote the posting or the profile, so only the fact is logged.
-		console.error(`[apply] ${name}: unexpected error`);
+		console.error(`[app-ply] ${name}: unexpected error`);
 		return fail('failed');
 	}
 }

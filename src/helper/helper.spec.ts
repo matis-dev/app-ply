@@ -23,7 +23,7 @@ import { install, remove } from './install.ts';
 import { serve } from './serve';
 
 let folder: string;
-beforeEach(() => (folder = mkdtempSync(join(tmpdir(), 'apply-spec-'))));
+beforeEach(() => (folder = mkdtempSync(join(tmpdir(), 'app-ply-spec-'))));
 afterEach(() => {
 	vi.unstubAllEnvs();
 	rmSync(folder, { recursive: true });
@@ -138,12 +138,14 @@ describe('install', () => {
 		const path = '/usr/bin:relative::/x/node_modules/.bin:/opt/a b';
 		expect(install(places(), process.execPath, path)).toBe('installed');
 		const host = JSON.parse(readFileSync(file(), 'utf8')) as Record<string, unknown>;
+		expect(HELPER).toMatch(/^[a-z0-9_]+(\.[a-z0-9_]+)*$/);
 		expect(host).toMatchObject({
 			name: HELPER,
 			type: 'stdio',
 			allowed_origins: [`chrome-extension://${EXTENSION_ID}/`]
 		});
 		const start = String(host.path);
+		expect(start).toMatch(/app-ply-helper$/);
 		expect(statSync(start).mode & 0o777).toBe(0o755 & ~process.umask());
 		expect(spawnSync(start, { env: {} }).stdout.toString()).toBe('/usr/bin:/opt/a b\n');
 	});
@@ -153,6 +155,7 @@ describe('install', () => {
 		expect(install(places(), process.execPath, '/usr/bin')).toBe('installed');
 		expect(remove(places())).toBe('removed');
 		expect(existsSync(file())).toBe(false);
+		expect(existsSync(join(places().helper, 'app-ply-helper'))).toBe(false);
 		expect(remove(places())).toBe('removed');
 	});
 	it('says when the helper is not built yet', () => {

@@ -119,7 +119,7 @@
 	});
 </script>
 
-<svelte:head><title>{texts[section].title()} · apply</title></svelte:head>
+<svelte:head><title>{texts[section].title()} · {m.app_name()}</title></svelte:head>
 
 {#snippet filling()}
 	{#if !profile}

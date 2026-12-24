@@ -35,6 +35,7 @@ export const BACKUP_MAX = 200_000_000;
 let connection: Promise<IDBPDatabase> | undefined;
 
 function db() {
+	// Kept as 'apply' after the rename to app-ply so existing extension data stays intact.
 	connection ??= openDB('apply', 1, {
 		upgrade(database) {
 			for (const store of ['settings', 'profile', 'drafts']) database.createObjectStore(store);
@@ -169,7 +170,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 	const exportedAt = new Date().toISOString();
 	return {
 		backup: {
-			app: 'apply',
+			app: 'app-ply',
 			version: 1,
 			exportedAt,
 			settings,

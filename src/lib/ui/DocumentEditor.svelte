@@ -241,7 +241,7 @@
 		if (isElsewhere(problem))
 			notify(problem?.code === 'cancelled' ? m.error_cancelled() : otherProblem(problem));
 		await save();
-		await invalidate('apply:records');
+		await invalidate('app-ply:records');
 	}
 
 	async function undo() {
@@ -250,7 +250,7 @@
 		version.previous = undefined;
 		notify(m.doc_undone());
 		await save();
-		await invalidate('apply:records');
+		await invalidate('app-ply:records');
 	}
 
 	async function saveFile(format: 'pdf' | 'png' | 'jpeg') {

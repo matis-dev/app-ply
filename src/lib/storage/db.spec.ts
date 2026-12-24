@@ -178,6 +178,7 @@ describe('backup', () => {
 	it('brings everything back in an empty browser', async () => {
 		await fill();
 		const { backup, unreadable } = await db.exportAll();
+		expect(backup.app).toBe('app-ply');
 		expect(unreadable).toBe(0);
 		const file = asFile(backup);
 
@@ -195,10 +196,14 @@ describe('backup', () => {
 		expect(await db.getTemplate()).toBe('brief');
 		expect(await db.getLength()).toBe('more');
 	});
-	it('replaces what was there, and copes with an empty backup', async () => {
+	it('replaces what was there, and copes with an empty backup and legacy app name', async () => {
 		await fill();
 		const exportedAt = '2026-12-21T10:00:00.000Z';
-		await db.importAll({ app: 'apply', version: 1, exportedAt, records: [] });
+		const legacy = await db.readBackup(
+			asFile({ app: 'apply', version: 1, exportedAt, records: [] })
+		);
+		if (!legacy.ok) throw new Error(legacy.code);
+		await db.importAll(legacy.data);
 		expect(await db.getProfile()).toBeUndefined();
 		expect((await db.listRecords()).records).toEqual([]);
 	});

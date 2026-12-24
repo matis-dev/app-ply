@@ -1,4 +1,4 @@
-# apply
+# app-ply
 
 A personal, local-first assistant for job applications. Give it a job posting (a link or pasted text) and it looks up the company on the web, then analyses the company, the role, and how well you fit, using a profile built from your CV. It saves every posting you consider, with the date, so you always know where you applied. It drafts cover letters and CVs in your own template and turns them into PDFs. Help with filling in application forms is planned.
 
@@ -8,19 +8,19 @@ One person running it on their own machine. It is not a hosted service: there ar
 
 ## How it works
 
-- **Extension:** apply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
+- **Extension:** app-ply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
 - **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
 
 Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini. Each analysis is two runs: the first searches the web for the company and does not get your profile, the second gets your profile and cannot search. [docs/security.md](docs/security.md) explains why.
 
 ## Getting started
 
-apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and at least one of these AI tools, installed and logged in:
+app-ply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 24, [pnpm](https://pnpm.io), and at least one of these AI tools, installed and logged in:
 
 - [Claude Code](https://code.claude.com/docs): log in with `claude auth login`
 - [Antigravity CLI](https://antigravity.google/docs/cli/reference/) for Gemini: log in with `agy login`
 
-1. Build apply and tell Chrome where its helper is:
+1. Build app-ply and tell Chrome where its helper is:
 
    ```sh
    pnpm install
@@ -28,17 +28,17 @@ apply runs on Linux with Google Chrome. You need [Node.js](https://nodejs.org) 2
    pnpm helper:install
    ```
 
-   The last command writes one file, `~/.config/google-chrome/NativeMessagingHosts/app.apply.helper.json`. It lets this extension, and no other, start the helper.
+   The last command writes one file, `~/.config/google-chrome/NativeMessagingHosts/app.app_ply.helper.json`. It lets this extension, and no other, start the helper.
 2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", and select the folder `dist/extension`. Keep the folder where it is: Chrome loads the extension from there.
-3. Click the apply icon. Chrome may hide it behind the puzzle-piece button, where you can pin it.
+3. Click the app-ply icon. Chrome may hide it behind the puzzle-piece button, where you can pin it.
 
 On the first visit:
 
 1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
 2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. It is all that an analysis knows about you.
 3. **Check your CV details:** open Profile and CV, then choose Fill in from my profile. The AI copies your jobs, dates, skills, and contact details from the text. Your CV appears in the middle: click a part of it to change it. Check every field, because your documents use them exactly as written. Add a photo under Photo and name if you want one.
-4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. apply looks up the company first, which can take a minute. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
-5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, choosing between five templates: My design, Editorial, Swiss, Brief, or Plain, one column. For a CV, first choose one page or more pages. On one page, apply makes the type slightly smaller and has the AI shorten the text until it fits. Edit the text, or say what should change. The template and CV length you pick under **Profile and CV → Template and length** are what new applications start with. Then download the page as PDF, PNG, or JPEG.
+4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. app-ply looks up the company first, which can take a minute. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
+5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, choosing between five templates: My design, Editorial, Swiss, Brief, or Plain, one column. For a CV, first choose one page or more pages. On one page, app-ply makes the type slightly smaller and has the AI shorten the text until it fits. Edit the text, or say what should change. The template and CV length you pick under **Profile and CV → Template and length** are what new applications start with. Then download the page as PDF, PNG, or JPEG.
 6. **Mark as applied:** once it is sent, enter the day in the application.
 
 **Your data lives inside the extension. Removing the extension from Chrome deletes it.** Download a backup now and then (Settings, Your data). A **Not backed up** button at the top of every page appears when you have changes that are not in a backup and you have never made one, or the last one is more than a week old. The same file moves your data to another computer. It is not encrypted.
@@ -52,7 +52,7 @@ pnpm build
 pnpm helper:install
 ```
 
-Then press the reload button of apply on `chrome://extensions`, and reopen any apply tab. Do this right after building: an open tab can miss files that the build has replaced. Your data stays.
+Then press the reload button of app-ply on `chrome://extensions`, and reopen any app-ply tab. Do this right after building: an open tab can miss files that the build has replaced. Your data stays.
 
 Run `pnpm helper:install` again after updating Node.js or moving this folder. It stores where Node.js and the AI tools are.
 
@@ -62,7 +62,7 @@ Download a backup in the old app (Settings, Backup), then restore it in the exte
 
 ### Remove
 
-Download a backup if you want to keep your data. Run `pnpm helper:remove`, then remove apply on `chrome://extensions`.
+Download a backup if you want to keep your data. Run `pnpm helper:remove`, then remove app-ply on `chrome://extensions`.
 
 ### What the extension may do
 
@@ -88,13 +88,13 @@ Before the first browser test, run `pnpm exec playwright install chromium`. The 
 
 ## Status
 
-Pre-release. Setup, profile, analysis, applications, cover letters, CVs, and backup work. The AI can be Claude or Gemini. apply does not fill in application forms yet.
+Pre-release. Setup, profile, analysis, applications, cover letters, CVs, and backup work. The AI can be Claude or Gemini. app-ply does not fill in application forms yet.
 
 ## Project docs
 
 - [CHANGELOG.md](CHANGELOG.md): what changed, and when.
 - [DECISIONS.md](DECISIONS.md): why the project is built this way, including what was rejected.
-- [docs/security.md](docs/security.md): how apply handles postings with hidden instructions, and how that is checked.
+- [docs/security.md](docs/security.md): how app-ply handles postings with hidden instructions, and how that is checked.
 - [docs/spikes/cli-bridge.md](docs/spikes/cli-bridge.md): how the app runs Claude Code and the Antigravity CLI safely, and what was tested.
 - [docs/spikes/pdf.md](docs/spikes/pdf.md): how the app prints PDFs safely, and what was tested.
 - [docs/spikes/extension.md](docs/spikes/extension.md): how the extension and its helper work together, and what was tested.

@@ -38,7 +38,7 @@ function browser(script: string) {
 const usedFolder = () => readFileSync(join(folder, 'cwd'), 'utf8').trim();
 
 beforeEach(() => {
-	folder = mkdtempSync(join(tmpdir(), 'apply-spec-'));
+	folder = mkdtempSync(join(tmpdir(), 'app-ply-spec-'));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 

@@ -59,7 +59,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.setup_title()} · apply</title></svelte:head>
+<svelte:head><title>{m.setup_title()} · {m.app_name()}</title></svelte:head>
 
 <div class="panes halves">
 	<form class="pane stack" onsubmit={next}>

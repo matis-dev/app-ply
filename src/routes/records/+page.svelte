@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 </script>
 
-<svelte:head><title>{m.nav_records()} · apply</title></svelte:head>
+<svelte:head><title>{m.nav_records()} · {m.app_name()}</title></svelte:head>
 
 <div class="pane stack wide">
 	<div class="group">

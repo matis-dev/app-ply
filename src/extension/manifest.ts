@@ -15,7 +15,7 @@ const POLICY = [
 
 export const manifest = {
 	manifest_version: 3,
-	name: 'apply',
+	name: 'app-ply',
 	version: '0.0.1',
 	description: 'A personal assistant for job applications.',
 	/** The first version that knows `position-area`, which places the backup reminder. */
@@ -25,6 +25,6 @@ export const manifest = {
 	permissions: ['nativeMessaging', 'unlimitedStorage'],
 	background: { service_worker: 'background.js' },
 	icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
-	action: { default_title: 'Open apply' },
+	action: { default_title: 'Open app-ply' },
 	content_security_policy: { extension_pages: POLICY }
 };

@@ -31,7 +31,7 @@ test('the icon opens the tool, and later goes back to it', async ({ context }) =
 	await clickIcon(context);
 	await expect.poll(() => toolTabs(context).length).toBe(1);
 	const [tool] = toolTabs(context);
-	await expect(tool.getByRole('heading', { name: 'Set up apply' })).toBeVisible();
+	await expect(tool.getByRole('heading', { name: 'Set up app-ply' })).toBeVisible();
 
 	const other = await context.newPage();
 	await other.bringToFront();
@@ -50,7 +50,7 @@ test('a website can neither embed the tool, load its files, nor talk to it', asy
 	try {
 		await page.goto(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`);
 		await expect(page.getByRole('heading', { name: 'A job site' })).toBeVisible();
-		await expect(page.frameLocator('iframe').getByText('Set up apply')).toHaveCount(0);
+		await expect(page.frameLocator('iframe').getByText('Set up app-ply')).toHaveCount(0);
 		const reached = await page.evaluate(async (app) => {
 			const load = (path: string) =>
 				fetch(new URL(path, app)).then(

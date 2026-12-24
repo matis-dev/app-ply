@@ -47,7 +47,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.record?.analysis.company.name ?? m.record_missing()} · apply</title>
+	<title>{data.record?.analysis.company.name ?? m.record_missing()} · {m.app_name()}</title>
 </svelte:head>
 
 {#if data.record}

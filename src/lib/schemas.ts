@@ -252,7 +252,7 @@ export const cvRequest = z.strictObject({
 export type CvRequest = z.infer<typeof cvRequest>;
 
 export const backupSchema = z.strictObject({
-	app: z.literal('apply'),
+	app: z.enum(['apply', 'app-ply']),
 	version: z.literal(1),
 	exportedAt: z.iso.datetime(),
 	settings: settingsSchema.optional(),

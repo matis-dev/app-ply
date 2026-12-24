@@ -41,7 +41,7 @@
 
 <a class="skip" href="#main">{m.skip_link()}</a>
 <header>
-	<span class="brand">apply</span>
+	<span class="brand">{m.app_name()}</span>
 	{#if data.settings}
 		<nav aria-label={m.nav_label()}>
 			{#each links as { route, href, label } (route)}
@@ -110,6 +110,7 @@
 	.brand {
 		margin: 0 var(--space-5) var(--space-3) var(--space-2);
 		font: 700 1.875rem / 1 var(--font-display);
+		white-space: nowrap;
 	}
 	nav {
 		display: flex;

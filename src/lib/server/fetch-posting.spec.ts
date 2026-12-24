@@ -101,11 +101,14 @@ describe('links', () => {
 
 describe('reading a page', () => {
 	it('follows a redirect and returns the posting without scripts', async () => {
+		let agent = '';
 		const url = await site((request, response) => {
+			agent = String(request.headers['user-agent'] ?? '');
 			if (request.url === '/job') page(html)(request, response);
 			else response.writeHead(301, { location: '/job' }).end();
 		});
 		const result = await fetchPosting(url, local);
+		expect(agent).toBe('Mozilla/5.0 (compatible; app-ply)');
 		expect(result.ok && result.data).toContain('Wir suchen eine Entwicklerin');
 		expect(result.ok && result.data).toContain('Berlin\n');
 		expect(result.ok && result.data).not.toContain('steal');

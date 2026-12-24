@@ -143,7 +143,7 @@
 	});
 </script>
 
-<svelte:head><title>{m.nav_analyse()} · apply</title></svelte:head>
+<svelte:head><title>{m.nav_analyse()} · {m.app_name()}</title></svelte:head>
 
 <div class="panes halves">
 	<form class="pane stack" onsubmit={analyse}>

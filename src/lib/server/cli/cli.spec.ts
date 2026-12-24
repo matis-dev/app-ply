@@ -55,7 +55,7 @@ const isRunning = (pid: number) => {
 };
 
 beforeEach(() => {
-	folder = mkdtempSync(join(tmpdir(), 'apply-spec-'));
+	folder = mkdtempSync(join(tmpdir(), 'app-ply-spec-'));
 	log = join(folder, 'log.json');
 	vi.stubEnv('FAKE_CLI_LOG', log);
 	vi.stubEnv('PATH', `${resolve('e2e/bin')}:${process.env.PATH}`);
@@ -202,7 +202,7 @@ describe('runCli', () => {
 
 	it('works in an empty temporary folder that is removed afterwards', async () => {
 		await runCli(fake, args, { input: 'posting', signal, timeoutMs: 5000 });
-		expect(lastCall().cwd).toContain('apply-cli-');
+		expect(lastCall().cwd).toContain('app-ply-cli-');
 		expect(existsSync(lastCall().cwd)).toBe(false);
 	});
 	it('kills the tool when the request is cancelled', async () => {
@@ -217,7 +217,7 @@ describe('runCli', () => {
 	});
 	it('removes what an interrupted run left behind, but not the folder of a running one', async () => {
 		vi.stubEnv('TMPDIR', folder);
-		const [old, fresh, other] = ['apply-cli-old', 'apply-cli-new', 'other'].map((name) =>
+		const [old, fresh, other] = ['app-ply-cli-old', 'app-ply-cli-new', 'other'].map((name) =>
 			join(folder, name)
 		);
 		for (const path of [old, fresh, other]) mkdirSync(path);
@@ -322,7 +322,7 @@ describe('Gemini', () => {
 		'deletes the copy that the tool keeps, after "%s"',
 		async (prompt) => {
 			await ask(prompt);
-			expect(call().home).toContain('apply-cli-');
+			expect(call().home).toContain('app-ply-cli-');
 			expect(call().home).toBe(call().cwd);
 			expect(existsSync(call().home)).toBe(false);
 		}

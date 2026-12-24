@@ -45,7 +45,7 @@ export function parseJson(text: string): unknown {
 	}
 }
 
-const FOLDER = 'apply-cli-';
+const FOLDER = 'app-ply-cli-';
 /** Longer than any run may take. */
 const LEFTOVER_MS = 10 * 60_000;
 

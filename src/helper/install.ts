@@ -12,6 +12,7 @@ type Places = {
 export type Outcome = 'installed' | 'removed' | 'not-built' | 'not-ours';
 
 const ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
+const START = 'app-ply-helper';
 const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /** A file with our name that we did not write stays as it is. */
@@ -33,7 +34,7 @@ function isOurs(file: string) {
  */
 export function install({ hosts, helper }: Places, node: string, searchPath: string): Outcome {
 	const program = join(helper, 'main.js');
-	const start = join(helper, 'apply-helper');
+	const start = join(helper, START);
 	const file = join(hosts, `${HELPER}.json`);
 	if (!existsSync(program)) return 'not-built';
 	if (!isOurs(file)) return 'not-ours';
@@ -50,7 +51,7 @@ export function install({ hosts, helper }: Places, node: string, searchPath: str
 	mkdirSync(hosts, { recursive: true });
 	const host = {
 		name: HELPER,
-		description: 'Runs the AI tool and prints PDFs for the apply extension.',
+		description: 'Runs the AI tool and prints PDFs for the app-ply extension.',
 		path: start,
 		type: 'stdio',
 		allowed_origins: [ORIGIN]
@@ -63,6 +64,6 @@ export function remove({ hosts, helper }: Places): Outcome {
 	const file = join(hosts, `${HELPER}.json`);
 	if (!isOurs(file)) return 'not-ours';
 	rmSync(file, { force: true });
-	rmSync(join(helper, 'apply-helper'), { force: true });
+	rmSync(join(helper, START), { force: true });
 	return 'removed';
 }

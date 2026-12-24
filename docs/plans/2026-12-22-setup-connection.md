@@ -99,7 +99,7 @@ One tier throughout, so there is no switch.
 1. `pnpm lint`
 2. `pnpm check`
 3. `pnpm test:coverage`
-4. `APPLY_DIST=<scratch folder> pnpm build`, so that the extension in use is not replaced
+4. `APP_PLY_DIST=<scratch folder> pnpm build`, so that the extension in use is not replaced
 5. `pnpm test:e2e` (includes screenshots and accessibility)
 
 ## Manual Final Stage (NOT automated)

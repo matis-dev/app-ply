@@ -6,7 +6,7 @@
 
 ## Identity
 
-- **Project:** `apply`: a personal, local-first job-application assistant (posting analysis, application record; later tailored cover letters and CVs, and form filling).
+- **Project:** `app-ply`: a personal, local-first job-application assistant (posting analysis, application record; later tailored cover letters and CVs, and form filling).
 - **Stack:** TypeScript · Chrome extension, pages built with SvelteKit (hash addresses, no server) · data in the extension's IndexedDB · a local helper that Chrome starts per task (native messaging) runs the chosen AI tool (Claude Code, or the Antigravity CLI for Gemini), fetches links, and prints PDFs with the installed Chrome
 - **Package manager:** pnpm
 - **Repo shape:** single package
@@ -24,7 +24,7 @@
 | `<visual>` | n-a | part of `<e2e>` |
 | `<a11y>` | n-a | part of `<e2e>` |
 | `<audit>` | `pnpm audit` |  |
-| `<run>` | `pnpm build`, then reload apply on `chrome://extensions` | first time: README, Getting started. `pnpm helper:install` is run by the owner only |
+| `<run>` | `pnpm build`, then reload app-ply on `chrome://extensions` | first time: README, Getting started. `pnpm helper:install` is run by the owner only |
 
 **Golden / snapshot update command (USER-ONLY — never run by a skill):** `pnpm test:e2e --update-snapshots`
 **Report location for failed visual diffs:** `playwright-report/`
@@ -107,7 +107,8 @@
 ## Guardrails Specific to This Project
 
 - **Do not touch:** `notes/`: the owner's personal documents (CV PDFs, cover letter, photo). Source material for the document templates; never commit it.
-- **Dependency override:** `htmlparser2@10>domutils` is raised to `^4.1.0` in `pnpm-workspace.yaml` (2026-12-23), because linkedom 0.18.15, the latest, still brings domutils 3 with six advisories. None was reachable: apply never calls the affected functions. Remove it once linkedom asks for htmlparser2 11 or later.
+- **Dependency override:** `htmlparser2@10>domutils` is raised to `^4.1.0` in `pnpm-workspace.yaml` (2026-12-23), because linkedom 0.18.15, the latest, still brings domutils 3 with six advisories. None was reachable: app-ply never calls the affected functions. Remove it once linkedom asks for htmlparser2 11 or later.
+- **Intentionally kept legacy names:** IndexedDB stays `'apply'` (`src/lib/storage/db.ts`) so existing Chrome extension data is preserved with no migration; the `agy` CLI agent stays `'apply'` (`.agents/agents/apply.md` in `src/lib/server/cli/agy.ts`) so the verified CLI lockdown is not altered without a live re-check; Chrome native messaging host is `app.app_ply.helper` (Chrome forbids hyphens in host names).
 - **Security-sensitive sinks in this codebase:** the helper's request handling (`src/helper/serve.ts`, `src/lib/server/tasks.ts`); the extension's permissions and page policy (`src/extension/manifest.ts`); spawning the AI CLIs (tools must be off; only the task `research` may search the web, and it must never get the profile); printing with Chrome (`src/lib/server/render-pdf.ts`: page policy and sandbox must stay on); server-side link fetching; PDF parsing; rendering AI output
 - **Known blind spots** (things a green pipeline does *not* prove):
   - The tests use stand-in CLIs (`e2e/bin/claude`, `e2e/bin/agy`). An update of a real tool that changes flags or output shape passes every gate; recheck against `docs/spikes/cli-bridge.md` and repeat the check in `docs/security.md`. A renamed or refused search tool gives no error: every analysis would just say that nothing was found. `agy` ignores permission rules it no longer knows, with only a warning.
@@ -117,7 +118,7 @@
   - A page that cuts off its overflow looks fine with the short sample CV. Check every view that draws a document with a long one too (`longFacts` in `e2e/cv-details.e2e.ts`, `longCvs` in `e2e/documents.e2e.ts`).
   - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
-  - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APPLY_DIST` to another folder, as the browser tests do.
+  - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APP_PLY_DIST` to another folder, as the browser tests do.
 
 ## Recurring Propagation Sites
 

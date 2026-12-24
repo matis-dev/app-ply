@@ -34,7 +34,7 @@ async function launch(
 	withHelper = true,
 	scrollbars = false
 ): Promise<Browser> {
-	const profile = mkdtempSync(join(tmpdir(), 'apply-e2e-'));
+	const profile = mkdtempSync(join(tmpdir(), 'app-ply-e2e-'));
 	// Each browser gets its own helper, so that tests running side by side do not share one.
 	const places = { hosts: join(profile, 'NativeMessagingHosts'), helper: join(profile, 'helper') };
 	cpSync(join(DIST, 'helper'), places.helper, { recursive: true });

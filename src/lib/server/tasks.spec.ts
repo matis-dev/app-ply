@@ -123,7 +123,9 @@ describe('tasks', () => {
 	it('hides the details of an unexpected error', async () => {
 		vi.spyOn(ai, 'checkLogin').mockRejectedValue(new Error('secret detail'));
 		expect(await call('check', { provider: 'claude' })).toEqual({ ok: false, code: 'failed' });
-		expect(vi.mocked(console.error).mock.calls.flat().join()).not.toContain('secret');
+		const logged = vi.mocked(console.error).mock.calls.flat().join();
+		expect(logged).toContain('[app-ply] check: unexpected error');
+		expect(logged).not.toContain('secret');
 	});
 });
 

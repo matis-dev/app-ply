@@ -35,7 +35,7 @@ test('opens the newest application first, and deletes with the keyboard', async 
 	await page.getByRole('link', { name: 'Nordlicht' }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(`#/records/${record.id}`);
-	await expect(page).toHaveTitle('Nordlicht Software GmbH · apply');
+	await expect(page).toHaveTitle('Nordlicht Software GmbH · app-ply');
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await inspect('records-detail');
 

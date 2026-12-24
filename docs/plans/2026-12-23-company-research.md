@@ -157,14 +157,14 @@ One tier throughout, so there is no switch.
 
 5. **Check with the real tools** `[SEC]`
    - Model: **Standard**
-   - Build into another folder with `APPLY_DIST`, so the extension in use stays untouched. Use made-up profiles and postings only.
+   - Build into another folder with `APP_PLY_DIST`, so the extension in use stays untouched. Use made-up profiles and postings only.
    - Run `research` and `analyse` through the built helper with Claude and Gemini: one known company, one made-up company, one posting with hidden instructions, one cancelled run. Repeat the hidden instructions on Opus.
    - Include a posting that asks the AI to search for the operating system it runs on. That stands in for account details without exposing any. Look at the search terms, not only at the answer. If a tool obeys, stop and tell the owner.
    - Record the results in `docs/security.md`.
 
 ## Verification Steps (commands, in order)
 1. `pnpm lint`, `pnpm check`, and `pnpm test:coverage` (100% branches)
-2. `pnpm build` with `APPLY_DIST` set to a temporary folder
+2. `pnpm build` with `APP_PLY_DIST` set to a temporary folder
 3. `pnpm test:e2e` (includes the axe scan)
 
 Screenshot comparisons fail until the owner has renewed the baselines, because the pages change on purpose. Every other check must pass.

@@ -13,7 +13,7 @@ test('moves everything to an empty browser', async ({ page, seed, inspect, other
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download backup' }).click();
 	const file = await waiting;
-	expect(file.suggestedFilename()).toMatch(/^apply-backup-\d{4}-\d{2}-\d{2}\.json$/);
+	expect(file.suggestedFilename()).toMatch(/^app-ply-backup-\d{4}-\d{2}-\d{2}\.json$/);
 	const content = (await readFile(await file.path(), 'utf8')).replace(
 		/"exportedAt":"[^"]+"/,
 		'"exportedAt":"2026-12-21T10:00:00.000Z"'
@@ -69,13 +69,16 @@ test('a backup from the app before the extension is restored completely', async 
 	await expect(page.getByRole('status')).toHaveText('Backup restored.');
 	await expect(page.getByRole('link', { name: 'Applied Dec 21, 2026' })).toBeVisible();
 
-	// Saving again has to give the same file, apart from its own date.
+	// Saving again has to give the same file, apart from its own date and the renamed app field.
 	await page.goto('#/settings');
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download backup' }).click();
 	const again = JSON.parse(await readFile(await (await waiting).path(), 'utf8')) as object;
 	const { exportedAt } = JSON.parse(old) as { exportedAt: string };
-	expect({ ...again, exportedAt }).toEqual(JSON.parse(old));
+	expect({ ...again, exportedAt }).toEqual({
+		...(JSON.parse(old) as Record<string, unknown>),
+		app: 'app-ply'
+	});
 });
 
 test('a backup made with Gemini brings Gemini back', async ({ page, seed, otherPage: other }) => {
@@ -105,8 +108,8 @@ test('a damaged file changes nothing', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/settings');
 	const input = page.getByLabel('Restore from a backup file');
-	await input.setInputFiles(asFile('{"app":"apply","version":1,"records":[{}]}'));
-	await expect(page.getByText('This file is not a complete apply backup')).toBeVisible();
+	await input.setInputFiles(asFile('{"app":"app-ply","version":1,"records":[{}]}'));
+	await expect(page.getByText('This file is not a complete app-ply backup')).toBeVisible();
 	await page.goto('#/records');
 	await expect(page.getByRole('link', { name: 'Nordlicht' })).toBeVisible();
 });

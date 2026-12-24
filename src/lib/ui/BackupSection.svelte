@@ -20,7 +20,7 @@
 		try {
 			const { backup, unreadable } = await exportAll();
 			const file = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-			download(file, `apply-backup-${today()}.json`);
+			download(file, `app-ply-backup-${today()}.json`);
 			await noteBackup(backup.exportedAt);
 			notify(unreadable ? m.backup_incomplete({ count: unreadable }) : m.backup_downloaded());
 		} catch {

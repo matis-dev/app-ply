@@ -31,7 +31,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.nav_settings()} · apply</title></svelte:head>
+<svelte:head><title>{m.nav_settings()} · {m.app_name()}</title></svelte:head>
 
 <div class="pane stack">
 	<div class="group">

@@ -77,7 +77,7 @@ function requestPage(url: URL, signal: AbortSignal, options: Required<FetchOptio
 				lookup,
 				signal,
 				headers: {
-					'user-agent': 'Mozilla/5.0 (compatible; apply)',
+					'user-agent': 'Mozilla/5.0 (compatible; app-ply)',
 					accept: 'text/html,text/plain;q=0.9',
 					'accept-encoding': 'identity'
 				}

@@ -13,7 +13,7 @@
 	});
 </script>
 
-<svelte:head><title>{title} · apply</title></svelte:head>
+<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
 {#if data.record && data.settings && data.profile && data.details}
 	<!-- Letter and CV share one editor, so a run goes on while the other one is looked at. -->
