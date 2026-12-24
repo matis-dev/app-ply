@@ -224,16 +224,20 @@ describe('document tasks', () => {
 			);
 	});
 	it('refuses a page that carries HTML of its own, an unknown template, or a photo from an address', async () => {
-		expect(await call('pdf', { ...page, html: '<b>' })).toEqual(refused);
-		expect(await call('pdf', { ...page, template: 'modern' })).toEqual(refused);
-		expect(await call('pdf', { ...page, photo: 'http://192.168.0.1/x.png' })).toEqual(refused);
+		expect(await call('pdf', [{ ...page, html: '<b>' }])).toEqual(refused);
+		expect(await call('pdf', [{ ...page, template: 'modern' }])).toEqual(refused);
+		expect(await call('pdf', [{ ...page, photo: 'http://192.168.0.1/x.png' }])).toEqual(refused);
+		expect(await call('pdf', [])).toEqual(refused);
+		expect(await call('pdf', [page, page, page])).toEqual(refused);
+		expect(await call('pdf', page)).toEqual(refused);
+		expect(await call('pdf', [page, { ...page, template: 'modern' }])).toEqual(refused);
 	});
 	it('answers with a PDF as base64 text, or with the reason why there is none', async () => {
-		const reply = await call('pdf', page);
+		const reply = await call('pdf', [page]);
 		expect(reply.ok && Buffer.from(String(reply.data), 'base64').toString('latin1')).toMatch(
 			/^%PDF-/
 		);
 		vi.stubEnv('PATH', '/nowhere');
-		expect(await call('pdf', page)).toEqual({ ok: false, code: 'chrome-missing' });
+		expect(await call('pdf', [page])).toEqual({ ok: false, code: 'chrome-missing' });
 	});
 });

@@ -52,26 +52,28 @@ describe('printHtml', () => {
 			body: attack,
 			closing: attack
 		};
-		const html = printHtml({
-			...letter,
-			template,
-			content: {
-				...hostile,
-				contact: {
-					email: attack,
-					phone: attack,
-					street: attack,
-					city: attack,
-					linkedin: attack,
-					website: attack
+		const html = printHtml([
+			{
+				...letter,
+				template,
+				content: {
+					...hostile,
+					contact: {
+						email: attack,
+						phone: attack,
+						street: attack,
+						city: attack,
+						linkedin: attack,
+						website: attack
+					}
 				}
 			}
-		});
+		]);
 		expect(html).not.toMatch(/<script|<img/i);
 		expect(html).toContain('&lt;script');
 	});
 	it.each(templateIds)('forbids everything that is not embedded in the page (%s)', (template) => {
-		const html = printHtml({ ...cv, template });
+		const html = printHtml([{ ...cv, template }]);
 		expect(html).toContain(
 			`content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"`
 		);
@@ -83,7 +85,7 @@ describe('printHtml', () => {
 	it('embeds only the font families that each template uses', () => {
 		const families = (template: (typeof templateIds)[number]) => [
 			...new Set(
-				[...printHtml({ ...cv, template }).matchAll(/@font-face\{font-family:'([^']+)'/g)].map(
+				[...printHtml([{ ...cv, template }]).matchAll(/@font-face\{font-family:'([^']+)'/g)].map(
 					(match) => match[1]
 				)
 			)
@@ -97,25 +99,27 @@ describe('printHtml', () => {
 	it('puts the whole text on the page, in every template and with or without a photo', () => {
 		for (const template of templateIds)
 			for (const image of [photo, undefined]) {
-				const html = printHtml({ ...cv, template, photo: image });
+				const html = printHtml([{ ...cv, template, photo: image }]);
 				for (const text of ['Oceanography', 'Dev skills', 'since 2026', fullCv.languages])
 					expect(html).toContain(text);
 				expect(html.includes('<img')).toBe(image !== undefined);
 			}
 	});
 	it('prints the type as small as the preview needed it', () => {
-		expect(printHtml({ ...letter, scale: 0.94 })).toContain('--fit: 0.94');
-		expect(printHtml(letter)).not.toContain('--fit: ');
+		expect(printHtml([{ ...letter, scale: 0.94 }])).toContain('--fit: 0.94');
+		expect(printHtml([letter])).not.toContain('--fit: ');
 	});
 	it('leaves out empty contact lines', () => {
 		const none = { email: '', phone: '', street: '', city: '', linkedin: '', website: '' };
 		const icons = (html: string) => html.match(/viewBox="0 0 24 24"/g)?.length ?? 0;
 		const withContact = (details: typeof none) =>
 			icons(
-				printHtml({
-					...letter,
-					content: { ...letter.content, contact: details }
-				})
+				printHtml([
+					{
+						...letter,
+						content: { ...letter.content, contact: details }
+					}
+				])
 			);
 		expect(withContact(none)).toBe(0);
 		expect(withContact({ ...none, city: 'Berlin' })).toBe(1);
@@ -128,9 +132,50 @@ describe('printHtml', () => {
 	] as const)('leaves out the whole contact block when it is empty (%s)', (template, block) => {
 		const none = { email: '', phone: '', street: '', city: '', linkedin: '', website: '' };
 		const withContact = (details: typeof none) =>
-			printHtml({ ...letter, template, content: { ...letter.content, contact: details } });
+			printHtml([{ ...letter, template, content: { ...letter.content, contact: details } }]);
 		expect(withContact(contact)).toContain(block);
 		expect(withContact(none)).not.toContain(block);
+	});
+	it('puts the letter before the CV, each with its own scale and one page policy', () => {
+		const html = printHtml([
+			{ ...letter, scale: 0.94 },
+			{ ...cv, scale: 0.98 }
+		]);
+		expect(html.indexOf(letterText.greeting)).toBeLessThan(html.indexOf('Oceanography'));
+		expect(html).toContain('--fit: 0.94');
+		expect(html).toContain('--fit: 0.98');
+		expect(html.match(/Content-Security-Policy/g)).toHaveLength(1);
+		expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<style'));
+	});
+	it('prints hostile text in both documents as text', () => {
+		const attack = '<script>alert(1)</script><img src="file:///etc/passwd" onerror="x()">';
+		const html = printHtml([
+			{ ...letter, content: { ...letter.content, body: attack } },
+			{ ...cv, photo: undefined, content: { ...cv.content, summary: attack } }
+		]);
+		expect(html).not.toMatch(/<script|<img/i);
+		expect(html.match(/&lt;script/g)).toHaveLength(2);
+	});
+	it('embeds each font once when two documents share a template or font', () => {
+		for (const pair of [
+			[letter, { ...cv, template: 'styled' as const }],
+			[
+				{ ...letter, template: 'editorial' as const },
+				{ ...cv, template: 'swiss' as const }
+			]
+		]) {
+			const faces = [...printHtml(pair).matchAll(/@font-face\{[^}]+\}/g)].map((match) => match[0]);
+			expect(faces.length).toBeGreaterThan(0);
+			expect(faces).toEqual([...new Set(faces)]);
+		}
+	});
+	it('titles one document by its kind and two as the complete application', () => {
+		expect(printHtml([letter])).toContain(`<title>Anschreiben - ${name}</title>`);
+		expect(printHtml([cv])).toContain(`<title>CV - ${name}</title>`);
+		expect(printHtml([letter, cv])).toContain(`<title>Bewerbung - ${name}</title>`);
+		expect(printHtml([{ ...letter, language: 'en' }, cv])).toContain(
+			`<title>Application - ${name}</title>`
+		);
 	});
 });
 
@@ -138,7 +183,7 @@ describe('renderPdf', () => {
 	const PDF = "printf '%%PDF-1.4 /Type /Page ' > page.pdf";
 
 	it('gives back the PDF and deletes the folder that held the personal data', async () => {
-		const result = await renderPdf(letter, signal, browser(PDF));
+		const result = await renderPdf([letter], signal, browser(PDF));
 		expect(result.ok && result.data.toString()).toBe('%PDF-1.4 /Type /Page ');
 		expect(readFileSync(join(folder, 'seen.html'), 'utf8')).toContain('Alex Müller');
 		expect(existsSync(usedFolder())).toBe(false);
@@ -148,8 +193,8 @@ describe('renderPdf', () => {
 	});
 	it('tries the next browser, and says so when there is none', async () => {
 		const missing = join(folder, 'missing');
-		expect((await renderPdf(letter, signal, [missing, ...browser(PDF)])).ok).toBe(true);
-		expect(await renderPdf(letter, signal, [missing])).toEqual({
+		expect((await renderPdf([letter], signal, [missing, ...browser(PDF)])).ok).toBe(true);
+		expect(await renderPdf([letter], signal, [missing])).toEqual({
 			ok: false,
 			code: 'chrome-missing'
 		});
@@ -158,14 +203,32 @@ describe('renderPdf', () => {
 		const pages = (count: number) =>
 			browser(`printf '%%PDF-1.4 ${'/Type /Page '.repeat(count)}' > page.pdf`);
 		const more: DocumentPageData = { ...cv, length: 'more' };
-		expect((await renderPdf(more, signal, pages(3))).ok).toBe(true);
-		expect((await renderPdf(more, signal, pages(1))).ok).toBe(true);
+		expect((await renderPdf([more], signal, pages(3))).ok).toBe(true);
+		expect((await renderPdf([more], signal, pages(1))).ok).toBe(true);
 		for (const [page, count] of [
 			[more, 0],
 			[cv, 2],
 			[{ ...cv, length: 'one' }, 2]
 		] as const)
-			expect(await renderPdf(page, signal, pages(count))).toEqual({
+			expect(await renderPdf([page], signal, pages(count))).toEqual({
+				ok: false,
+				code: 'render-failed'
+			});
+	});
+	it('checks the page count for two documents', async () => {
+		const pages = (count: number) =>
+			browser(`printf '%%PDF-1.4 ${'/Type /Page '.repeat(count)}' > page.pdf`);
+		const both = [letter, cv];
+		const bothMore: DocumentPageData[] = [letter, { ...cv, length: 'more' }];
+		expect((await renderPdf(both, signal, pages(2))).ok).toBe(true);
+		expect((await renderPdf(bothMore, signal, pages(2))).ok).toBe(true);
+		expect((await renderPdf(bothMore, signal, pages(5))).ok).toBe(true);
+		for (const [list, count] of [
+			[both, 1],
+			[both, 3],
+			[bothMore, 1]
+		] as const)
+			expect(await renderPdf(list, signal, pages(count))).toEqual({
 				ok: false,
 				code: 'render-failed'
 			});
@@ -177,7 +240,7 @@ describe('renderPdf', () => {
 		['something that is not a PDF', "printf '<html>/Type /Page ' > page.pdf"],
 		['a file over the size limit', 'head -c 21000000 /dev/zero > page.pdf']
 	])('refuses %s', async (_, script) => {
-		expect(await renderPdf(letter, signal, browser(script))).toEqual({
+		expect(await renderPdf([letter], signal, browser(script))).toEqual({
 			ok: false,
 			code: 'render-failed'
 		});
@@ -186,13 +249,16 @@ describe('renderPdf', () => {
 	it('stops the browser and deletes the folder when it is cancelled', async () => {
 		const controller = new AbortController();
 		setTimeout(() => controller.abort(), 200);
-		const result = await renderPdf(letter, controller.signal, browser('exec sleep 30'));
+		const result = await renderPdf([letter], controller.signal, browser('exec sleep 30'));
 		expect(result).toEqual({ ok: false, code: 'cancelled' });
 		expect(existsSync(usedFolder())).toBe(false);
 	});
 	it('reports a browser that cannot start as a failed print', async () => {
 		const path = join(folder, 'not-executable');
 		writeFileSync(path, '');
-		expect(await renderPdf(letter, signal, [path])).toEqual({ ok: false, code: 'render-failed' });
+		expect(await renderPdf([letter], signal, [path])).toEqual({
+			ok: false,
+			code: 'render-failed'
+		});
 	});
 });

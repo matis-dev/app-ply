@@ -11,7 +11,8 @@ export const labels = {
 		contact: 'Kontakt',
 		since: 'seit',
 		letter: 'Anschreiben',
-		cv: 'Lebenslauf'
+		cv: 'Lebenslauf',
+		application: 'Bewerbung'
 	},
 	en: {
 		about: 'About me',
@@ -22,7 +23,8 @@ export const labels = {
 		contact: 'Contact',
 		since: 'since',
 		letter: 'Cover letter',
-		cv: 'CV'
+		cv: 'CV',
+		application: 'Application'
 	}
 } as const satisfies Record<Language, Record<string, string>>;
 

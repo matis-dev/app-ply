@@ -176,6 +176,7 @@ export const pageSchema = z.discriminatedUnion('type', [
 ]);
 export type DocumentPageData = z.infer<typeof pageSchema>;
 export type DocumentType = DocumentPageData['type'];
+export const printSchema = z.array(pageSchema).min(1).max(2);
 
 /** `previous` is one step of undo; `request` is the change the owner is still typing. */
 const versions = <T extends z.ZodType>(content: T) => {

@@ -16,7 +16,7 @@ import {
 	letterRequest,
 	matchReply,
 	matchRequest,
-	pageSchema,
+	printSchema,
 	profileRequest,
 	researchRequest,
 	researchSchema
@@ -133,8 +133,8 @@ const tasks = {
 		})
 	),
 	/** The PDF travels as base64 text. */
-	pdf: task(pageSchema, async (page, signal) => {
-		const pdf = await renderPdf(page, signal);
+	pdf: task(printSchema, async (pages, signal) => {
+		const pdf = await renderPdf(pages, signal);
 		return pdf.ok ? { ok: true, data: pdf.data.toString('base64') } : pdf;
 	})
 };

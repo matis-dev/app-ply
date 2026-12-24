@@ -32,11 +32,13 @@ const fontFaces: Record<FontId, string> = {
 };
 
 /** Svelte escapes every value, so text from the AI or a posting stays text. */
-export function printHtml(page: DocumentPageData): string {
-	const { head, body } = render(PrintPage, { props: { page } });
-	const fonts = templates[page.template].fonts.map((font) => fontFaces[font]).join('');
+export function printHtml(pages: DocumentPageData[]): string {
+	const { head, body } = render(PrintPage, { props: { pages } });
+	const fonts = [...new Set(pages.flatMap((page) => templates[page.template].fonts))]
+		.map((font) => fontFaces[font])
+		.join('');
 	return `<!doctype html>
-<html lang="${page.language}">
+<html lang="${pages[0].language}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
@@ -63,19 +65,19 @@ export const PRINT_ARGS = [
 ];
 
 /** Only a CV that may be longer has more than one page. */
-const isComplete = (pdf: Buffer, page: DocumentPageData) => {
+const isComplete = (pdf: Buffer, pages: DocumentPageData[]) => {
 	const text = pdf.toString('latin1');
-	const pages = text.match(/\/Type\s*\/Page\b/g)?.length ?? 0;
-	const longer = page.type === 'cv' && page.length === 'more';
-	return text.startsWith('%PDF-') && (longer ? pages > 0 : pages === 1);
+	const count = text.match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+	const longer = pages.some((page) => page.type === 'cv' && page.length === 'more');
+	return text.startsWith('%PDF-') && (longer ? count >= pages.length : count === pages.length);
 };
 
 export async function renderPdf(
-	page: DocumentPageData,
+	pages: DocumentPageData[],
 	signal: AbortSignal,
 	browsers = BROWSERS
 ): Promise<Result<Buffer>> {
-	const files = { 'page.html': printHtml(page) };
+	const files = { 'page.html': printHtml(pages) };
 	for (const browser of browsers) {
 		const run = await runCli(browser, PRINT_ARGS, {
 			files,
@@ -87,7 +89,7 @@ export async function renderPdf(
 		if (!run.ok && run.code === 'not-installed') continue;
 		if (!run.ok) return run.code === 'cancelled' ? run : fail('render-failed');
 		const { file } = run.data;
-		return file && isComplete(file, page) ? { ok: true, data: file } : fail('render-failed');
+		return file && isComplete(file, pages) ? { ok: true, data: file } : fail('render-failed');
 	}
 	return fail('chrome-missing');
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { post, postForPdf } from '../api';
@@ -25,8 +25,10 @@
 		type CvContent,
 		type CvFacts,
 		type CvLength,
+		type DocumentPageData,
 		type Documents,
 		type DocumentType,
+		type Language,
 		type LetterContent,
 		type Settings
 	} from '../schemas';
@@ -85,13 +87,57 @@
 	const letter = $derived(documents.letter[documents.language]);
 	const cv = $derived(documents.cv[documents.language]);
 	const version = $derived(type === 'letter' ? letter : cv);
+	const otherType = $derived<DocumentType>(type === 'letter' ? 'cv' : 'letter');
 	const page = $derived(toPage({ ...documents, type }, photo));
+	const otherPage = $derived(toPage({ ...documents, type: otherType }, photo));
+	let otherFit = $state.raw<{ page: DocumentPageData; fit: Fit }>();
+	const measuredOther = $derived(
+		otherPage && otherFit?.page === otherPage ? otherFit.fit : undefined
+	);
 	const busy = $derived(!!controller && writing === type);
 	const waiting = $derived(!!controller && !busy);
 	const fitMessage = $derived.by(() => {
 		if (linesTooMany) return m.doc_too_long({ lines: linesTooMany });
 		if (fit.pages > 1) return m.doc_pages({ pages: fit.pages });
 		return fit.scale < 1 ? m.doc_fits_smaller() : m.doc_fits();
+	});
+	const otherLanguage = $derived<Language>(documents.language === 'de' ? 'en' : 'de');
+	const reasonFor = (kind: DocumentType): string | undefined => {
+		if (!documents[kind][documents.language]) {
+			if (documents[kind][otherLanguage]) {
+				const names = {
+					language: languageNames[documents.language](),
+					other: languageNames[otherLanguage]()
+				};
+				return kind === 'letter' ? m.doc_both_other_letter(names) : m.doc_both_other_cv(names);
+			}
+			return kind === 'letter' ? m.doc_both_no_letter() : m.doc_both_no_cv();
+		}
+		const measured = kind === type ? fit : measuredOther;
+		if (measured?.linesTooMany)
+			return kind === 'letter' ? m.doc_both_long_letter() : m.doc_both_long_cv();
+	};
+	const bothReasons = $derived.by(() => {
+		if (waiting) return [m.doc_both_wait()];
+		return (['letter', 'cv'] as const).map(reasonFor).filter((reason) => reason !== undefined);
+	});
+	const bothDisabled = $derived(
+		making || waiting || !page || !otherPage || !measuredOther || bothReasons.length > 0
+	);
+
+	$effect(() => {
+		const target = otherPage;
+		if (!target) return;
+		let active = true;
+		// `measurePage` calls `flushSync`, which Svelte ignores while effects run.
+		void tick().then(async () => {
+			if (!active) return;
+			const result = await measurePage($state.snapshot(target));
+			if (active && otherPage === target) otherFit = { page: target, fit: result };
+		});
+		return () => {
+			active = false;
+		};
 	});
 	const isElsewhere = (failure?: Failure) => !!failure?.kind && failure.kind !== type;
 	const otherProblem = (failure?: Failure) =>
@@ -263,15 +309,18 @@
 		await invalidate('app-ply:records');
 	}
 
-	async function saveFile(format: 'pdf' | 'png' | 'jpeg') {
-		if (!page) return;
+	async function saveFile(
+		pages: DocumentPageData[],
+		label: string,
+		format: 'pdf' | 'png' | 'jpeg' = 'pdf'
+	) {
 		// The other document can be opened while the file is made, so everything is read first.
-		const kind = page.type;
-		const parts = [page.content.name, labels[page.language][kind], record.analysis.company.name];
+		const kind = type;
+		const parts = [pages[0].content.name, label, record.analysis.company.name];
 		making = true;
 		fileProblem = undefined;
 		notify(m.doc_making());
-		const pdf = await postForPdf({ ...page, scale: fit.scale });
+		const pdf = await postForPdf(pages);
 		const file = pdf.ok && format !== 'pdf' ? await asImage(pdf.data, format) : pdf;
 		making = false;
 		if (!file.ok) {
@@ -281,6 +330,24 @@
 		}
 		download(file.data, fileName(parts, format === 'jpeg' ? 'jpg' : format));
 		notify(m.doc_downloaded());
+	}
+	function saveSingle(format: 'pdf' | 'png' | 'jpeg') {
+		if (!page) return;
+		void saveFile([{ ...page, scale: fit.scale }], labels[page.language][page.type], format);
+	}
+	function saveBoth() {
+		if (!page || !otherPage || !measuredOther) return;
+		const pages =
+			type === 'letter'
+				? [
+						{ ...page, scale: fit.scale },
+						{ ...otherPage, scale: measuredOther.scale }
+					]
+				: [
+						{ ...otherPage, scale: measuredOther.scale },
+						{ ...page, scale: fit.scale }
+					];
+		void saveFile(pages, labels[page.language].application);
 	}
 	/** The button that was pressed goes away, so the focus moves to the heading. */
 	function cancelOther() {
@@ -366,7 +433,7 @@
 						class="primary"
 						disabled={!!linesTooMany || making}
 						aria-describedby="fit"
-						onclick={() => saveFile('pdf')}
+						onclick={() => saveSingle('pdf')}
 					>
 						{making ? m.doc_making() : m.doc_pdf()}
 					</button>
@@ -375,11 +442,24 @@
 							type="button"
 							disabled={!!linesTooMany || making}
 							aria-describedby="fit"
-							onclick={() => saveFile(format)}
+							onclick={() => saveSingle(format)}
 						>
 							{format.toUpperCase()}
 						</button>
 					{/each}
+				</div>
+				<div class="row">
+					<button
+						type="button"
+						disabled={bothDisabled}
+						aria-describedby={bothReasons.length ? 'both-hint' : undefined}
+						onclick={saveBoth}
+					>
+						{m.doc_both()}
+					</button>
+					{#if bothReasons.length}
+						<p class="hint" id="both-hint">{bothReasons.join(' ')}</p>
+					{/if}
 				</div>
 			</div>
 			{#if fileProblem && !isElsewhere(fileProblem)}<Problem code={fileProblem.code} />{/if}

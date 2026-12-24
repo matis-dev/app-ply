@@ -302,3 +302,18 @@ By: user · revisit if: someone else has to work from the plans
 Why: the title goes into the subject of an application email. The analysis is written in English, so a German title could be translated there.
 Rejected: leaving the prompt as it is and correcting the title in the email.
 By: user (planning-architect) · revisit if: a real AI still translates titles, or the English pages become hard to read
+
+### 2026-12-24 — Certificates are joined with the package `@cantoo/pdf-lib`
+Why: scripts and embedded files in a certificate must not reach the joined file. The installed pdf.js can merge PDFs, but it copies both. In a test the package gave identical pages for 15 ordinary PDFs, and nothing harmful was left of a hostile one.
+Rejected: `@pdfme/pdf-lib` (same results, but one maintainer and fewer users); no new package, which would have ended the story.
+By: user (planning-architect) · revisit if: the package is no longer maintained, or pdf.js can leave out scripts and embedded files
+
+### 2026-12-24 — All certificates are ticked until the owner chooses for an application
+Why: none is forgotten, and the choice is then remembered for each application.
+Rejected: none ticked at first, which means ticking them again for every application.
+By: user (planning-architect) · revisit if: most applications need only a few of them
+
+### 2026-12-24 — The order of the certificates can be changed with two buttons
+Why: they follow the CV in the order of the list, and a new certificate would otherwise always come last.
+Rejected: the order of adding, where changing it means removing and adding again.
+By: user (planning-architect) · revisit if: never

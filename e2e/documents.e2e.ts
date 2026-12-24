@@ -44,6 +44,29 @@ async function downloadFrom(page: Page, button: string) {
 	const file = await waiting;
 	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
 }
+async function pagesOf(bytes: Buffer) {
+	const task = getDocument({ data: new Uint8Array(bytes) });
+	const pdf = await task.promise;
+	const pages = [];
+	for (let number = 1; number <= pdf.numPages; number++) {
+		const { items } = await (await pdf.getPage(number)).getTextContent();
+		pages.push(
+			items.flatMap((item) =>
+				'str' in item
+					? [
+							{
+								str: item.str,
+								// Coordinates on a second document can differ by ~1e-13 pt from rounding.
+								transform: item.transform.map((value: number) => Math.round(value * 1e4) / 1e4)
+							}
+						]
+					: []
+			)
+		);
+	}
+	await task.destroy();
+	return pages;
+}
 async function textOf(bytes: Buffer, pages = 1) {
 	const task = getDocument({ data: new Uint8Array(bytes) });
 	const pdf = await task.promise;
@@ -929,4 +952,213 @@ test('wraps long words beside numbers and keeps the field still at 360 px', asyn
 	await expect(note).toBeVisible();
 	const topAfter = await field.evaluate((el) => el.getBoundingClientRect().top);
 	expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(1);
+});
+
+const BOTH = 'Download letter and CV as one PDF';
+
+for (const template of templateIds)
+	test(`one PDF: matches the separate letter and CV page for page, ${template}`, async ({
+		page,
+		seed
+	}) => {
+		test.slow();
+		await seed({
+			cvDetails: true,
+			photo: true,
+			records: [withDocuments({ template, language: 'en' })]
+		});
+		await page.goto(letterPath);
+		const both = page.getByRole('button', { name: BOTH, exact: true });
+		await expect(both).toBeEnabled();
+		const letterFile = await downloadFrom(page, 'Download PDF');
+		const combined = await downloadFrom(page, BOTH);
+		await page.getByRole('link', { name: 'CV', exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toContainText('CV for');
+		const cvFile = await downloadFrom(page, 'Download PDF');
+		await expect(both).toBeEnabled();
+		const combinedFromCv = await downloadFrom(page, BOTH);
+
+		const separate = [...(await pagesOf(letterFile.bytes)), ...(await pagesOf(cvFile.bytes))];
+		expect(await pagesOf(combined.bytes)).toEqual(separate);
+		expect(await pagesOf(combinedFromCv.bytes)).toEqual(separate);
+	});
+
+test('one PDF: keeps all pages of a longer CV', async ({ page, seed }) => {
+	test.slow();
+	const cv = { en: { current: longCvs.jobs, request: '' } };
+	await seed({
+		cvDetails: true,
+		photo: true,
+		records: [withDocuments({ language: 'en', length: 'more', cv })]
+	});
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeEnabled();
+	const letterFile = await downloadFrom(page, 'Download PDF');
+	const combined = await downloadFrom(page, BOTH);
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('CV for');
+	const cvFile = await downloadFrom(page, 'Download PDF');
+
+	const pages = await pagesOf(combined.bytes);
+	expect(pages).toHaveLength(3);
+	expect(pages).toEqual([...(await pagesOf(letterFile.bytes)), ...(await pagesOf(cvFile.bytes))]);
+});
+
+test('one PDF: uses the application file name in German and English from both pages', async ({
+	page,
+	seed
+}) => {
+	test.slow();
+	const cv = { de: { current: fullCv, request: '' }, en: { current: fullCv, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ cv })] });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeEnabled();
+	expect((await downloadFrom(page, BOTH)).name).toBe(
+		'Alex-Mueller_Bewerbung_Nordlicht-Software-GmbH.pdf'
+	);
+
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('CV for');
+	await expect(both).toBeEnabled();
+	expect((await downloadFrom(page, BOTH)).name).toBe(
+		'Alex-Mueller_Bewerbung_Nordlicht-Software-GmbH.pdf'
+	);
+
+	await page.getByRole('radio', { name: 'English' }).check();
+	await expect(both).toBeEnabled();
+	expect((await downloadFrom(page, BOTH)).name).toBe(
+		'Alex-Mueller_Application_Nordlicht-Software-GmbH.pdf'
+	);
+
+	await page.getByRole('link', { name: 'Letter', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Cover letter for');
+	await expect(both).toBeEnabled();
+	expect((await downloadFrom(page, BOTH)).name).toBe(
+		'Alex-Mueller_Application_Nordlicht-Software-GmbH.pdf'
+	);
+});
+
+test('one PDF: a letter that is too long disables it on the CV page until a template fits', async ({
+	page,
+	seed
+}) => {
+	const letter = { de: { current: longLetter(2), request: '' } };
+	const cv = { de: { current: fullCv, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ letter, cv })] });
+	await page.goto(cvPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeDisabled();
+	await expect(both).toHaveAccessibleDescription('The letter is too long for one page.');
+	await expect(page.getByText('The letter is too long for one page.')).toBeVisible();
+
+	await page.getByRole('radio', { name: 'Brief' }).check();
+	await expect(both).toBeEnabled();
+	await expect(both).not.toHaveAttribute('aria-describedby');
+});
+
+test('one PDF: a CV that is too long disables it on the letter page until More pages is chosen', async ({
+	page,
+	seed
+}) => {
+	const cv = { en: { current: longCvs.jobs, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ language: 'en', cv })] });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeDisabled();
+	await expect(both).toHaveAccessibleDescription('The CV is too long for one page.');
+
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await page.getByRole('radio', { name: 'More pages' }).check();
+	await expect(both).toBeEnabled();
+
+	await page.getByRole('link', { name: 'Letter', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Cover letter for');
+	await expect(both).toBeEnabled();
+});
+
+test('one PDF: says when the other document is missing or only in the other language', async ({
+	page,
+	seed
+}) => {
+	await seed({ cvDetails: true, records: [withDocuments()] });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeDisabled();
+	await expect(both).toHaveAccessibleDescription('There is no CV in German yet, only in English.');
+
+	await seed({ cvDetails: true, records: [withDocuments({ cv: {} })] });
+	await page.goto(letterPath);
+	await expect(both).toBeDisabled();
+	await expect(both).toHaveAccessibleDescription('There is no CV yet.');
+});
+
+test('one PDF: waits while the other document is being written', async ({ page, seed, answer }) => {
+	const cv = { de: { current: fullCv, request: '' } };
+	await seed({ cvDetails: true, records: [withDocuments({ cv })] });
+	await page.goto(letterPath);
+	const release = await answer('letter', { ok: true, data: letterText }, { hold: true });
+	await page.getByRole('button', { name: 'Write again' }).click();
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('CV for');
+
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeDisabled();
+	await expect(both).toHaveAccessibleDescription(
+		'You can download both once your other document is finished.'
+	);
+
+	await release();
+	await expect(both).toBeEnabled();
+});
+
+test('one PDF: shows an error without saving a file, and keeps focus on the other document', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ cvDetails: true, records: [withDocuments({ language: 'en' })] });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeEnabled();
+
+	let downloaded = false;
+	page.on('download', () => (downloaded = true));
+	await answer('pdf', { ok: false, code: 'render-failed' });
+	await both.click();
+	await expect(page.locator('.problem')).toContainText('The PDF could not be made.');
+	await expect(page.locator('.problem')).toBeFocused();
+	expect(downloaded).toBe(false);
+	await expect(both).toBeEnabled();
+
+	const release = await answer('pdf', { ok: false, code: 'render-failed' }, { hold: true });
+	await both.click();
+	await page.getByRole('link', { name: 'CV', exact: true }).click();
+	const about = page.getByLabel('About me');
+	await about.focus();
+	await release();
+	await expect(page.getByRole('status')).toContainText('The PDF could not be made.');
+	await expect(page.locator('.problem')).toHaveCount(0);
+	await expect(about).toBeFocused();
+	expect(downloaded).toBe(false);
+
+	await page.getByRole('link', { name: 'Letter', exact: true }).click();
+	await expect(page.locator('.problem')).toContainText('The PDF could not be made.');
+});
+
+test('one PDF: Tab from JPEG reaches the button and Enter downloads', async ({ page, seed }) => {
+	await seed({ cvDetails: true, records: [withDocuments({ language: 'en' })] });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeEnabled();
+
+	await page.getByRole('button', { name: 'JPEG', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect(both).toBeFocused();
+	const waiting = page.waitForEvent('download');
+	await page.keyboard.press('Enter');
+	expect((await waiting).suggestedFilename()).toBe(
+		'Alex-Mueller_Application_Nordlicht-Software-GmbH.pdf'
+	);
 });
