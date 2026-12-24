@@ -10,7 +10,7 @@ import {
 	research,
 	settings
 } from '../../../tests/samples.ts';
-import { POSTING_MAX } from '../schemas';
+import { analysisReply, POSTING_MAX } from '../schemas';
 import * as ai from './cli/ai';
 import { toMatch } from '../jobs';
 import { runTask } from './tasks';
@@ -33,9 +33,11 @@ afterEach(() => {
 });
 
 describe('tasks', () => {
-	it('analyses a posting', async () => {
+	it('analyses a posting, and makes the AI answer for each of its facts', async () => {
+		const generate = vi.spyOn(ai, 'generate');
 		const reply = await call('analyse', posting('A job'));
 		expect(reply).toEqual({ ok: true, data: analysis });
+		expect(generate.mock.calls[0][0].schema).toBe(analysisReply);
 	});
 	it('analyses a posting with or without what the web says', async () => {
 		const generate = vi.spyOn(ai, 'generate');
@@ -193,6 +195,13 @@ describe('document tasks', () => {
 		expect(revised).not.toEqual({ ok: true, data: letterText });
 		const revisedCv = await call('cv', { ...cv, revision: { text: cvAnswer, request } });
 		expect(revisedCv).not.toEqual({ ok: true, data: cvAnswer });
+	});
+	it('keeps the salary and the other facts of the posting out of the letter run', async () => {
+		const generate = vi.spyOn(ai, 'generate');
+		const { postingFacts } = analysis;
+		const body = { ...letter, analysis: { ...letterAnalysis, postingFacts } };
+		expect(await call('letter', body)).toEqual(refused);
+		expect(generate).not.toHaveBeenCalled();
 	});
 	it('tells the AI how long the CV may be', async () => {
 		const generate = vi.spyOn(ai, 'generate');

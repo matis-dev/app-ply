@@ -33,6 +33,10 @@ project.inlang/cache/
 # Personal documents: never commit
 /notes/
 
+# Working notes: the roadmap and its stories
+/docs/plans/roadmap.md
+/docs/plans/stories/
+
 # Test output
 playwright-report
 coverage

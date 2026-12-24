@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { fail, type Result } from '../errors';
 import {
 	analyseRequest,
-	analysisSchema,
+	analysisReply,
 	builtProfileSchema,
 	checkRequest,
 	cvDetailsRequest,
@@ -86,7 +86,7 @@ const tasks = {
 			settings,
 			system: analysisSystem,
 			prompt: analysisPrompt(profile, posting, research),
-			schema: analysisSchema,
+			schema: analysisReply,
 			signal
 		})
 	),

@@ -1,3 +1,4 @@
+import { analysis } from '../tests/samples';
 import { expect, record, test } from './fixtures';
 
 const other = {
@@ -7,6 +8,12 @@ const other = {
 	url: undefined,
 	analysis: { ...record.analysis, company: { name: 'Hafen Labs', summary: 'A small studio.' } }
 };
+
+const factLabels = ['Salary', 'Closing date', 'Contact', 'Reference number'];
+const closing = (closes: string) => ({
+	...record,
+	analysis: { ...analysis, postingFacts: { ...analysis.postingFacts!, closes } }
+});
 
 test('empty list points to the first analysis', async ({ page, seed, inspect }) => {
 	await seed();
@@ -92,6 +99,74 @@ test('the skip link comes first and the nav follows in order', async ({ page, se
 	}
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: /^(Dark|Light) theme$/ })).toBeFocused();
+});
+
+for (const { closes, entry, shown, passed } of [
+	{ closes: '2027-01-15', entry: 'Closes Jan 15, 2027', shown: 'Jan 15, 2027', passed: false },
+	{ closes: '2026-12-21', entry: 'Closes Dec 21, 2026', shown: 'Dec 21, 2026', passed: false },
+	{
+		closes: '2026-12-20',
+		entry: 'Closing date passed: Dec 20, 2026',
+		shown: 'Dec 20, 2026',
+		passed: true
+	},
+	{ closes: 'as soon as possible', entry: '', shown: 'as soon as possible', passed: false }
+]) {
+	test(`shows the closing date "${closes}" in words`, async ({ page, seed, inspect }) => {
+		await page.clock.setFixedTime('2026-12-21T09:00:00Z');
+		await seed({ records: [closing(closes), other] });
+		await page.goto(`#/records/${record.id}`);
+		for (const label of factLabels)
+			await expect(page.getByRole('term').getByText(label, { exact: true })).toBeVisible();
+		await expect(page.getByRole('definition').getByText(shown, { exact: true })).toBeVisible();
+		await expect(page.getByText('This date has passed.')).toHaveCount(passed ? 1 : 0);
+		const item = page.getByRole('link', { name: 'Nordlicht' });
+		await expect(item).toContainText('Analysed Dec 1, 2026');
+		if (entry) await expect(item).toContainText(entry);
+		else await expect(item).not.toContainText(/clos|possible/i);
+		if (passed) await inspect('records-facts');
+	});
+}
+
+test('an application that was sent keeps its closing date out of the list', async ({
+	page,
+	seed
+}) => {
+	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
+	await seed({ records: [closing('2027-01-15')] });
+	await page.goto(`#/records/${record.id}`);
+	const item = page.getByRole('link', { name: 'Nordlicht' });
+	await expect(item).toContainText('Closes Jan 15, 2027');
+	await page.getByRole('button', { name: 'Mark as applied' }).click();
+	await expect(item).toContainText('Applied Dec 21, 2026');
+	await expect(item).not.toContainText('Closes');
+	await expect(page.getByRole('definition').getByText('Jan 15, 2027')).toBeVisible();
+});
+
+test('shows no line for a fact that the posting does not state', async ({ page, seed }) => {
+	const nothing = { salary: '', closes: '', contact: '', reference: '' };
+	const silent = { ...other, analysis: { ...analysis, postingFacts: nothing } };
+	await seed({ records: [record, silent] });
+	for (const { id } of [record, silent]) {
+		await page.goto(`#/records/${id}`);
+		await expect(page.getByRole('term').getByText('Location')).toBeVisible();
+		for (const label of factLabels)
+			await expect(page.getByRole('term').getByText(label, { exact: true })).toHaveCount(0);
+	}
+	await expect(page.getByRole('navigation', { name: 'Applications' })).not.toContainText('Clos');
+});
+
+test('long facts fit a phone screen', async ({ page, seed }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const long = 'x'.repeat(300);
+	const postingFacts = { salary: long, closes: long, contact: long, reference: long };
+	await seed({ records: [{ ...record, analysis: { ...analysis, postingFacts } }] });
+	await page.goto(`#/records/${record.id}`);
+	await expect(page.getByRole('definition').getByText(long)).toHaveCount(4);
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test('fits a phone screen without sideways scrolling', async ({ page, seed, inspect }) => {

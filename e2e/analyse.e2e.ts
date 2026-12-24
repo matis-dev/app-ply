@@ -28,10 +28,14 @@ test('analyses a pasted posting and saves the record', async ({ page, seed, insp
 	await expect(page).toHaveURL(/#\/records\/[0-9a-f-]{36}$/);
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(page.getByRole('link', { name: 'Write letter' })).toBeVisible();
+	const { salary, contact, reference } = analysis.postingFacts!;
+	for (const fact of [salary, 'Jan 15, 2027', contact, reference])
+		await expect(page.getByRole('definition').getByText(fact, { exact: true })).toBeVisible();
 	await inspect('analyse-result');
 
 	const entry = page.getByRole('link', { name: analysis.company.name });
 	await expect(entry).toContainText('Analysed Dec 21, 2026');
+	await expect(entry).toContainText('Closes Jan 15, 2027');
 	await page.getByRole('link', { name: 'New posting' }).click();
 	await expect(page.getByLabel(text)).toBeEmpty();
 });
@@ -254,12 +258,19 @@ test('AI text is shown as text, never as markup', async ({ page, seed }) => {
 	const summary = '<img src=x onerror="document.title=\'pwned\'">';
 	const hostile = {
 		...record,
-		analysis: { ...analysis, company: { name: 'X', summary } },
+		analysis: {
+			...analysis,
+			company: { name: 'X', summary },
+			postingFacts: { salary: summary, closes: summary, contact: summary, reference: summary }
+		},
 		research: { findings: [{ text: `Web: ${summary}`, url: 'https://x.example/' }] }
 	};
 	await seed({ records: [hostile] });
 	await page.goto(`#/records/${record.id}`);
-	await expect(page.getByText(summary, { exact: true })).toBeVisible();
+	await expect(page.locator('article').getByText(summary, { exact: true })).toBeVisible();
+	await expect(page.getByRole('definition').getByText(summary, { exact: true })).toHaveCount(4);
+	await expect(page.locator('aside img')).toHaveCount(0);
+	await expect(page.getByRole('navigation', { name: 'Applications' })).toContainText('Analysed');
 	await expect(page.getByText(`Web: ${summary}`)).toBeVisible();
 	await expect(page.locator('article img')).toHaveCount(0);
 });

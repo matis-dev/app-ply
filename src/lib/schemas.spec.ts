@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
 import {
+	analysisReply,
 	analysisSchema,
 	backupSchema,
 	cvLengths,
@@ -26,6 +27,22 @@ describe('schemas', () => {
 		expect(analysisSchema.safeParse({ ...analysis, html: '<b>' }).success).toBe(false);
 		const postingText = 'x'.repeat(POSTING_MAX + 1);
 		expect(recordSchema.safeParse({ ...record, postingText }).success).toBe(false);
+	});
+	it('lets a saved analysis lack the facts of the posting, but not an answer of the AI', () => {
+		const { postingFacts, ...earlier } = analysis;
+		expect(analysisSchema.safeParse(earlier).success).toBe(true);
+		expect(analysisReply.safeParse(earlier).success).toBe(false);
+		for (const schema of [analysisSchema, analysisReply]) {
+			const accepts = (change: object) =>
+				schema.safeParse({ ...analysis, postingFacts: { ...postingFacts, ...change } }).success;
+			expect(accepts({})).toBe(true);
+			expect(accepts({ salary: '', closes: '', contact: '', reference: '' })).toBe(true);
+			expect(accepts({ salary: undefined })).toBe(false);
+			expect(accepts({ bonus: '1000 €' })).toBe(false);
+			expect(accepts({ contact: 'x'.repeat(300) })).toBe(true);
+			expect(accepts({ contact: 'x'.repeat(301) })).toBe(false);
+			expect(schema.safeParse({ ...analysis, html: '<b>' }).success).toBe(false);
+		}
 	});
 	it('accepts a record whose company was not looked up or not found', () => {
 		for (const value of [undefined, { findings: [] }])

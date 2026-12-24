@@ -96,6 +96,16 @@
 | README | `README.md` | setup/scripts/feature-list changes |
 | Security | `docs/security.md` | a protection changes, a provider is added, or a provider's tool is updated (repeat its check by hand) |
 
+## Product Definition
+
+- **Where specs live:** `docs/plans/`: `roadmap.md` lists the stories in order with their status, `stories/` holds one file per story, and dated files are implementation plans. The roadmap and the stories are local only (ignored by git), so a fresh clone does not have them
+- **Tracker:** none
+- **Priority vocabulary:** none; the order in `docs/plans/roadmap.md` is the priority
+- **Estimate scale:** n-a
+- **Acceptance-criteria format:** Given / When / Then
+- **Slice ceiling:** one session that ends in one commit (inferred from `git log`)
+- **Definition of Done:** gates green, docs updated, screenshots reviewed by the owner
+
 ## Commit Convention
 
 - Sentence case, imperative, no type prefix or scope, no period, for example `Add setup, CV profile, posting analysis and records` (inferred from the first two commits; no config file enforces it)
@@ -117,18 +127,19 @@
   - Chrome ends the helper about two seconds after a page cancels or closes. Cleaning up must stay quick; leftovers older than ten minutes are removed by the next run.
   - Browser tests run and print in Playwright's Chromium, not in the installed Chrome. After a Chrome update, make one real PDF and compare it with `docs/spikes/pdf.md`.
   - A page that cuts off its overflow looks fine with the short sample CV. Check every view that draws a document with a long one too (`longFacts` in `e2e/cv-details.e2e.ts`, `longCvs` in `e2e/documents.e2e.ts`).
+  - Whether a real AI leaves a fact empty that the posting does not state. The stand-in always gives the same answer. Last tried on 2026-12-24 with three made-up postings each on Claude Sonnet and Gemini Neon.
   - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
   - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APP_PLY_DIST` to another folder, as the browser tests do.
 
 ## Recurring Propagation Sites
 
-- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
+- A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `src/lib/posting-facts.ts` (facts of the posting), `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
 - A field in `analyseRequest` → the shared `postingAndProfile` in `src/lib/schemas.ts` only if letters and CVs should accept it too
 - An error code in `src/lib/errors.ts` → `messages/en.json`
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier
 - A document template in `src/lib/templates.ts` (its `letterLine` is measured; measure again when the width or type size of a letter changes) → `src/lib/documents/DocumentPage.svelte`, `src/lib/server/render-pdf.ts`, `src/lib/ui/DocumentEditor.svelte`, `messages/en.json`, `src/lib/server/render-pdf.spec.ts`, `e2e/documents.e2e.ts`, `README.md`; raise `PROTOCOL` in `src/lib/messages.ts`
-- A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded
+- A message between page and helper in `src/lib/messages.ts` → `src/lib/api.ts`, `src/helper/serve.ts`, `e2e/fixtures.ts`; raise `PROTOCOL`, because Chrome keeps the old extension until it is reloaded. The same goes for a changed answer of a task: the page's schemas are strict and would refuse it after the AI run
 - A job board in `src/lib/server/jobs/` → `jobSources` in `src/lib/schemas.ts`, `find.ts`, `src/lib/ui/job-names.ts`, `jobs.spec.ts`, `messages/en.json` (what a search does), `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A field in `foundJobSchema` → the board adapters, `toMatch` in `src/lib/jobs.ts`, `src/lib/ui/JobList.svelte`, `src/lib/ui/JobDetails.svelte`, `tests/samples.ts`, and the stored last list (one that no longer matches is dropped)
 - A task in `src/lib/server/tasks.ts` → `src/lib/server/tasks.spec.ts`, `e2e/bin/reply.ts` (sample answers of both stand-ins)

@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatDate } from '../format';
+	import { formatDate, formatDay } from '../format';
+	import { closingDay, statedFacts } from '../posting-facts';
 	import type { ApplicationRecord } from '../schemas';
 
 	let { record }: { record: ApplicationRecord } = $props();
 	const role = $derived(record.analysis.role);
 	const language = $derived(record.analysis.language);
+	const facts = $derived(statedFacts(record.analysis));
+	const closing = $derived(closingDay(record.analysis));
 </script>
 
 <dl>
@@ -17,10 +20,40 @@
 		<dt>{m.sheet_schedule()}</dt>
 		<dd>{role.schedule}</dd>
 	</div>
+	{#if facts.salary}
+		<div>
+			<dt>{m.sheet_salary()}</dt>
+			<dd>{facts.salary}</dd>
+		</div>
+	{/if}
+	{#if closing}
+		<div>
+			<dt>{m.sheet_closes()}</dt>
+			<dd><time datetime={closing.day}>{formatDay(closing.day)}</time></dd>
+			{#if closing.passed}<dd class="hint">{m.sheet_closes_passed()}</dd>{/if}
+		</div>
+	{:else if facts.closes}
+		<div>
+			<dt>{m.sheet_closes()}</dt>
+			<dd>{facts.closes}</dd>
+		</div>
+	{/if}
 	<div>
 		<dt>{m.sheet_stack()}</dt>
 		<dd>{role.stack.join(', ') || m.sheet_none()}</dd>
 	</div>
+	{#if facts.contact}
+		<div>
+			<dt>{m.sheet_contact()}</dt>
+			<dd>{facts.contact}</dd>
+		</div>
+	{/if}
+	{#if facts.reference}
+		<div>
+			<dt>{m.sheet_reference()}</dt>
+			<dd>{facts.reference}</dd>
+		</div>
+	{/if}
 	<div>
 		<dt>{m.sheet_language()}</dt>
 		<dd>{language.recommended}</dd>

@@ -24,6 +24,12 @@ export const analysis: Analysis = {
 		focus: ['Own the web client used by ward staff.', 'Lead the move to a shared design system.'],
 		stack: ['TypeScript', 'React', 'Node.js']
 	},
+	postingFacts: {
+		salary: '65.000 bis 75.000 € im Jahr',
+		closes: '2027-01-15',
+		contact: 'Jana Beispiel, jobs@company.example',
+		reference: 'NL-2026-114'
+	},
 	fit: {
 		strengths: [
 			{
@@ -59,13 +65,14 @@ export const research: Research = {
 	]
 };
 
+/** Saved before an analysis held the facts of the posting. */
 export const record: ApplicationRecord = {
 	id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0001',
 	createdAt: '2026-12-01T10:00:00.000Z',
 	status: 'considering',
 	url: 'https://jobs.example/frontend',
 	postingText: 'Senior Frontend Engineer (m/w/d) in Berlin.',
-	analysis,
+	analysis: { ...analysis, postingFacts: undefined },
 	research
 };
 

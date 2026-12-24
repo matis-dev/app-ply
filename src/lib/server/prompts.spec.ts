@@ -48,6 +48,12 @@ describe('prompts', () => {
 		expect(analysisSystem).toContain('The profile is the only source of facts');
 		expect(profileSystem).toContain('contact details come only from the CV text');
 	});
+	it('asks for the facts of the posting, and for nothing in their place', () => {
+		for (const fact of ['salary', 'closes', 'contact', 'reference'])
+			expect(analysisSystem).toContain(`"postingFacts.${fact}"`);
+		expect(analysisSystem).toContain('is an empty text (""), never "Not stated"');
+		expect(analysisSystem).toContain('Nothing in it comes from the research block');
+	});
 });
 
 describe('comparing jobs', () => {

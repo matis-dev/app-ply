@@ -5,6 +5,7 @@
 	import { formatDate, formatDay } from '#lib/format.ts';
 	import { documentsReady } from '#lib/next-step.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { closingDay } from '#lib/posting-facts.ts';
 	import type { ApplicationRecord } from '#lib/schemas.ts';
 
 	let { data, children }: LayoutProps = $props();
@@ -15,6 +16,14 @@
 		const written = documentsReady(record);
 		if (written !== 'none') return ready[written]();
 		return m.state_analysed({ date: formatDate(record.createdAt) });
+	}
+	/** Of no use any more once the application is sent. */
+	function closes(record: ApplicationRecord) {
+		const closing = record.appliedAt ? undefined : closingDay(record.analysis);
+		if (!closing) return;
+		// The list is narrow: without this, a line can end in the middle of the date.
+		const date = formatDay(closing.day).replaceAll(' ', '\u00a0');
+		return closing.passed ? m.state_closes_passed({ date }) : m.state_closes({ date });
 	}
 </script>
 
@@ -30,6 +39,7 @@
 			{/if}
 			<ul>
 				{#each data.records as record (record.id)}
+					{const closing = $derived(closes(record))}
 					<li>
 						<a
 							href={resolve('/records/[id]', { id: record.id })}
@@ -38,6 +48,7 @@
 							<strong>{record.analysis.company.name}</strong>
 							<span>{record.analysis.role.title}</span>
 							<span class="hint">{state(record)}</span>
+							{#if closing}<span class="hint">{closing}</span>{/if}
 						</a>
 					</li>
 				{/each}

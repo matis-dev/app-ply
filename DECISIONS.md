@@ -272,3 +272,23 @@ By: user (brainstorming-planner) · revisit if: never
 Why: before an interview the owner must see exactly what the company received, also after a template or the photo has changed.
 Rejected: locking the texts when marked as applied (a changed template would still change the page); leaving texts editable without a copy.
 By: user (brainstorming-planner) · revisit if: backups get too large
+
+### 2026-12-24 — The stories are built in the order that helps to send the first application
+Why: jobs have been analysed, but no application has been sent yet. More from postings, the check of numbers, and email come before tracking, and startup jobs come last.
+Rejected: startup jobs first; the smallest story of each theme first.
+By: user (product-architect) · revisit if: applications go out and tracking becomes urgent
+
+### 2026-12-24 — An application asks to follow up 14 days after applying
+Why: it gives the company time to answer while the posting is still fresh. The day can be changed for each application.
+Rejected: 7 days; 21 days.
+By: user (product-architect) · revisit if: most companies answer later than that
+
+### 2026-12-24 — "Analyse again" replaces the analysis, with one step of undo
+Why: the same behaviour as letters and CVs, and a worse result can be taken back.
+Rejected: replacing without undo; keeping all versions.
+By: user (product-architect) · revisit if: comparing analyses becomes useful
+
+### 2026-12-24 — Applying by email gets a text to copy and one PDF with letter, CV, and certificates
+Why: the owner also applies by email, and today letter and CV are two files. A package for joining PDFs is asked for before it is added.
+Rejected: only the text; leaving email out.
+By: user (product-architect) · revisit if: no suitable package exists

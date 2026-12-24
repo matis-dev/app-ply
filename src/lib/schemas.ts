@@ -51,6 +51,16 @@ export const analysisSchema = z.strictObject({
 		focus: z.array(long).max(12),
 		stack: z.array(short).max(40)
 	}),
+	/** Missing in records saved before there were any. A text is empty when the posting is silent. */
+	postingFacts: z
+		.strictObject({
+			salary: short,
+			/** `YYYY-MM-DD` when the posting gives a full date, otherwise its own words. */
+			closes: short,
+			contact: short,
+			reference: short
+		})
+		.optional(),
 	fit: z.strictObject({
 		strengths: z.array(z.strictObject({ point: long, evidence: long })).max(12),
 		hurdles: z.array(z.strictObject({ point: long, detail: long })).max(12)
@@ -59,6 +69,8 @@ export const analysisSchema = z.strictObject({
 	verdict: z.strictObject({ recommendation: z.enum(['apply', 'consider', 'skip']), note: long })
 });
 export type Analysis = z.infer<typeof analysisSchema>;
+/** What the AI returns. It has to say something about each fact, so that none is overlooked. */
+export const analysisReply = analysisSchema.required({ postingFacts: true });
 
 /** What the web says about a company. An empty list means that nothing certain was found. */
 export const researchSchema = z.strictObject({
