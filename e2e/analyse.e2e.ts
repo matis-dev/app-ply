@@ -145,6 +145,26 @@ test('a failed search does not stop the analysis', async ({ page, seed, answer }
 	await expect(page.getByRole('heading', { name: 'Found on the web' })).toHaveCount(0);
 });
 
+test('the company lookup can be turned off, and stays off', async ({ page, seed, answer }) => {
+	await seed();
+	await page.goto('#/');
+	const lookUp = page.getByRole('checkbox', { name: 'Look up the company on the web' });
+	const promise = page.getByText('what the web says about them');
+	await expect(lookUp).toBeChecked();
+	await expect(promise).toBeVisible();
+	await lookUp.uncheck();
+	await expect(promise).toHaveCount(0);
+	await page.reload();
+	await expect(lookUp).not.toBeChecked();
+	// Set up after the reload, which would undo it. A search would now hang, so finishing proves
+	// that none was started.
+	await answer('research', { ok: true, data: research }, { hold: true });
+	await page.getByLabel(text).fill('A posting');
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page.getByRole('heading', { name: analysis.company.name })).toBeVisible();
+	await expect(page.getByText('Based on the posting only.')).toBeVisible();
+});
+
 test('the analysis follows the search, and can be cancelled too', async ({
 	page,
 	seed,

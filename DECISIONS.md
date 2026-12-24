@@ -196,3 +196,49 @@ By: user (design-architect, planning-architect) · revisit if: the number of tem
 Why: updates the visible brand, Chrome extension manifest, package name, current docs, folder instructions ("the app-ply folder"), backup exports (writing `"app": "app-ply"` while still restoring legacy `"apply"` backups), safe internal identifiers, and the Chrome native messaging host (`app.app_ply.helper`, since Chrome forbids hyphens in host names) with start script `app-ply-helper`. Keeping IndexedDB as `apply` preserves existing browser data with no migration, and keeping the `agy` agent as `apply` preserves the verified Antigravity CLI lockdown.
 Rejected: visible-only rename; keeping the `app.apply.helper` native host; referring to "the project folder" instead of "the app-ply folder".
 By: user (planning-architect) · revisit if: storage migrates to a new IndexedDB version or the Antigravity CLI lockdown is re-tested from scratch
+
+### 2026-12-24 — The company lookup can be turned off on New posting
+Why: the lookup is a second AI run, and the owner may not want to spend the tokens. It stays on by default, the choice sits beside the button that spends them, and it is remembered.
+Supersedes: 2026-12-23 company lookup (only that it runs before every analysis).
+Rejected: a switch in Settings (out of sight when the cost is incurred); a choice that resets for every posting.
+By: user (the toggle) and Claude (its place and default) · revisit if: the lookup is turned off more often than not
+
+### 2026-12-24 — A job finder gets jobs from the open data of job boards, started by a click
+Why: real, current postings with their full text, and fetching them costs no tokens. The owner enters the criteria, and only those reach the job boards.
+Rejected: an AI web search (tokens for every search, outdated links); both together; a daily check in the background.
+By: user (brainstorming-planner) · revisit if: a job board closes or changes its interface, or too many suitable jobs are only on LinkedIn, StepStone, or Indeed
+
+### 2026-12-24 — The job finder first covers a place in Germany, remote in Germany, and remote in Europe
+Why: these need no account and no key. Germany's public job board covers places; Himalayas and Jobicy cover remote jobs.
+Rejected: on-site jobs outside Germany in the first version (they need an Adzuna account and a stored key, and bring only an excerpt of each job); Arbeitnow for remote jobs (no search of its own, 53 remote jobs among its newest 900).
+By: user (the scope) and Claude (the two remote boards, after a test) · revisit if: the first version is in use and jobs abroad are still wanted
+
+### 2026-12-24 — A search works without a profile; comparing with the profile is a choice, on by default
+Why: criteria come first, and a plain list is useful on its own. The comparison needs a profile and costs an AI run, so it can be turned off.
+Rejected: asking for the profile before any search.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-24 — The AI sorts the 25 newest found jobs into good, possible, and poor fit, and more on request
+Why: one AI run per search, with a reason for each job. The full analysis runs only for jobs the owner picks.
+Rejected: filters without AI (does not say what suits the owner); a full analysis of every job; comparing all found jobs; comparing only ticked jobs.
+By: user (brainstorming-planner) · revisit if: good jobs often sit below the first 25
+
+### 2026-12-24 — Search criteria are job title, place, radius, remote, words or companies to exclude, working hours, no agencies, and the posting's language
+Why: the owner wants all of them in the first version.
+Rejected: none considered.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-24 — The job finder is its own first tab, "Find jobs"
+Why: criteria, found jobs, and the selected job fit the three panes the app already uses.
+Rejected: a third way in New posting beside a link and pasted text (fuller page, less room for a list).
+By: user (brainstorming-planner) · revisit if: a redesign is asked for
+
+### 2026-12-24 — A found job is analysed through New posting, filled in with its link and text
+Why: the owner can check the text and the company lookup before tokens are spent. An unfinished posting is only replaced after asking.
+Rejected: starting the analysis at once from the found job.
+By: user (brainstorming-planner) · revisit if: the extra click gets in the way
+
+### 2026-12-24 — The job finder remembers one set of criteria, the last results, and dismissed jobs
+Why: the list is still there on return, new jobs are marked, and dismissed jobs stay away. The results are not part of a backup, because the next search replaces them.
+Rejected: several named searches (more screens, can be added later); remembering only the criteria.
+By: user (brainstorming-planner) · revisit if: the owner keeps switching between two sets of criteria

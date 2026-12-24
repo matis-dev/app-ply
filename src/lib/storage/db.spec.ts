@@ -41,6 +41,15 @@ describe('storage', () => {
 		await db.saveTemplate('swiss');
 		expect(await db.getTemplate()).toBe('swiss');
 	});
+	it('looks up the company until that is turned off', async () => {
+		expect(await db.getLookUpCompany()).toBe(true);
+		await db.saveLookUpCompany(false);
+		expect(await db.getLookUpCompany()).toBe(false);
+		const { backup } = await db.exportAll();
+		await db.saveLookUpCompany(true);
+		await db.importAll(backup);
+		expect(await db.getLookUpCompany()).toBe(false);
+	});
 	it('starts with one page until another CV length is chosen', async () => {
 		expect(await db.getLength()).toBe('one');
 		await db.saveLength('more');
@@ -166,6 +175,7 @@ describe('backup', () => {
 	const asFile = (value: unknown) => new Blob([JSON.stringify(value)]);
 	async function fill() {
 		await db.saveSettings(settings);
+		await db.saveLookUpCompany(false);
 		await db.saveProfile(profile);
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
@@ -192,6 +202,7 @@ describe('backup', () => {
 			...backup,
 			exportedAt: expect.any(String) as string
 		});
+		expect(await db.getLookUpCompany()).toBe(false);
 		expect(await db.getCvDetails()).toEqual(cvDetails);
 		expect(await db.getTemplate()).toBe('brief');
 		expect(await db.getLength()).toBe('more');

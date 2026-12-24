@@ -13,9 +13,10 @@
 		httpUrl,
 		POSTING_MAX,
 		researchSchema,
-		type ApplicationRecord
+		type ApplicationRecord,
+		type Research
 	} from '#lib/schemas.ts';
-	import { findRecordByUrl, saveDraft, saveRecord } from '#lib/storage/db.ts';
+	import { findRecordByUrl, saveDraft, saveLookUpCompany, saveRecord } from '#lib/storage/db.ts';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import { effortNames, modelNames } from '#lib/ui/model-names.ts';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
@@ -28,6 +29,8 @@
 	let text = $state(data.draft?.text ?? '');
 	// svelte-ignore state_referenced_locally
 	let interrupted = $state(data.draft?.running ?? false);
+	// svelte-ignore state_referenced_locally
+	let lookUpCompany = $state(data.lookUpCompany);
 	let fetching = $state(false);
 	let controller = $state<AbortController>();
 	let researching = $state(false);
@@ -46,13 +49,24 @@
 		{ title: m.gets_verdict, text: m.gets_verdict_text },
 		{ title: m.gets_fit, text: m.gets_fit_text },
 		{ title: m.gets_hurdles, text: m.gets_hurdles_text },
-		{ title: m.gets_job, text: m.gets_job_text },
+		{
+			title: m.gets_job,
+			text: () => (lookUpCompany ? m.gets_job_text() : m.gets_job_text_posting())
+		},
 		{ title: m.gets_language, text: m.gets_language_text }
 	];
 
 	async function keepDraft(running = false) {
 		try {
 			await saveDraft({ url, text, running });
+		} catch {
+			problem = 'storage';
+		}
+	}
+
+	async function keepLookUp() {
+		try {
+			await saveLookUpCompany(lookUpCompany);
 		} catch {
 			problem = 'storage';
 		}
@@ -82,24 +96,28 @@
 		problem = undefined;
 		interrupted = false;
 		unsaved = undefined;
-		researching = true;
-		notify(m.analyse_researching());
+		const search = lookUpCompany;
+		researching = search;
+		notify(search ? m.analyse_researching() : m.analyse_running());
 		await keepDraft(true);
 		const posting = text;
 		const link = httpUrl.safeParse(url).data;
-		const found = await post(
-			'research',
-			{ settings: data.settings, posting },
-			researchSchema,
-			run.signal
-		);
-		if (controller !== run) return;
-		if (!run.signal.aborted) {
-			researching = false;
-			notify(m.analyse_running());
+		let research: Research | undefined;
+		if (search) {
+			const found = await post(
+				'research',
+				{ settings: data.settings, posting },
+				researchSchema,
+				run.signal
+			);
+			if (controller !== run) return;
+			if (!run.signal.aborted) {
+				researching = false;
+				notify(m.analyse_running());
+			}
+			// The analysis also works without findings. After a cancel, `post` starts nothing.
+			if (found.ok) research = found.data;
 		}
-		// The analysis also works without findings. After a cancel, `post` starts nothing.
-		const research = found.ok ? found.data : undefined;
 		const reply = await post(
 			'analyse',
 			{ settings: data.settings, profile: data.profile?.markdown, posting, research },
@@ -193,6 +211,19 @@
 				readonly={!!controller}
 				aria-describedby="text-hint"></textarea>
 			<p class="hint" id="text-hint">{m.analyse_text_hint()}</p>
+		</div>
+		<div>
+			<label class="check">
+				<input
+					type="checkbox"
+					bind:checked={lookUpCompany}
+					onchange={keepLookUp}
+					disabled={!!controller}
+					aria-describedby="look-up-hint"
+				/>
+				{m.analyse_look_up()}
+			</label>
+			<p class="hint" id="look-up-hint">{m.analyse_look_up_hint()}</p>
 		</div>
 		<div class="row">
 			<button

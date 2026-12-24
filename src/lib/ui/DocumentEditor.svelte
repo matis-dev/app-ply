@@ -588,13 +588,6 @@
 	.choice .hint {
 		line-height: 1.35;
 	}
-	.check {
-		display: flex;
-		gap: var(--space-2);
-		align-items: center;
-		min-height: 1.75rem;
-		font-weight: 400;
-	}
 	fieldset {
 		min-width: 0;
 	}

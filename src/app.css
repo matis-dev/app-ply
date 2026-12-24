@@ -125,6 +125,13 @@ legend {
 legend {
 	margin-bottom: var(--space-2);
 }
+.check {
+	display: flex;
+	gap: var(--space-2);
+	align-items: center;
+	min-height: 1.75rem;
+	font-weight: 400;
+}
 input,
 select,
 textarea,

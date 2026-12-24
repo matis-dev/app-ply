@@ -11,7 +11,7 @@ One person running it on their own machine. It is not a hosted service: there ar
 - **Extension:** app-ply is a Chrome extension, built with SvelteKit. Its pages hold everything you see, and your profile, postings, analyses, and documents are stored inside it (IndexedDB).
 - **Helper:** an extension cannot start programs, so a small helper on your computer does that. Chrome starts it for each task and ends it afterwards. It runs the AI tool you choose, Claude Code or the Antigravity CLI (Gemini). You are already logged into it, so AI calls use your existing subscription instead of a pay-per-use API key. It also fetches job links and prints PDFs with your Chrome. There is no server, and nothing listens on a port.
 
-Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini. Each analysis is two runs: the first searches the web for the company and does not get your profile, the second gets your profile and cannot search. [docs/security.md](docs/security.md) explains why.
+Your profile and the postings are sent to the AI provider you choose: Anthropic for Claude Code, Google for Gemini. An analysis is normally two runs: the first searches the web for the company and does not get your profile, the second gets your profile and cannot search. You can turn the first one off. [docs/security.md](docs/security.md) explains why.
 
 ## Getting started
 
@@ -37,7 +37,7 @@ On the first visit:
 1. **Set up:** choose the AI provider, check the connection, then choose a model and effort level. You can switch later in Settings.
 2. **Build your profile:** upload your CV as a PDF, let the AI turn it into a profile text, and correct anything that is wrong. It is all that an analysis knows about you.
 3. **Check your CV details:** open Profile and CV, then choose Fill in from my profile. The AI copies your jobs, dates, skills, and contact details from the text. Your CV appears in the middle: click a part of it to change it. Check every field, because your documents use them exactly as written. Add a photo under Photo and name if you want one.
-4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. app-ply looks up the company first, which can take a minute. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
+4. **Analyse a posting:** open New posting and fetch it from a link or paste its text. app-ply looks up the company first, which can take a minute. This is a second AI run; to save tokens, turn off **Look up the company on the web**, and app-ply remembers that. The analysis opens under Applications and stays there with a copy of the posting and links to what was found on the web. If the search fails, you still get the analysis, and it says so.
 5. **Write the letter and the CV:** every application names its next step. Write the cover letter, then adapt your CV, in German or English, choosing between five templates: My design, Editorial, Swiss, Brief, or Plain, one column. For a CV, first choose one page or more pages. On one page, app-ply makes the type slightly smaller and has the AI shorten the text until it fits. Edit the text, or say what should change. The template and CV length you pick under **Profile and CV → Template and length** are what new applications start with. Then download the page as PDF, PNG, or JPEG.
 6. **Mark as applied:** once it is sent, enter the day in the application.
 

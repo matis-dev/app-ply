@@ -26,6 +26,7 @@ const CV = 'cv';
 const PHOTO = 'photo';
 const TEMPLATE = 'template';
 const LENGTH = 'length';
+const LOOK_UP = 'lookUpCompany';
 /** When the owner's data last changed, and when it was last saved to a file. */
 const CHANGED = 'changed';
 const BACKED_UP = 'backedUp';
@@ -63,6 +64,9 @@ export const getTemplate = async (): Promise<TemplateId> => (await getChosenTemp
 const getChosenLength = () => read('profile', LENGTH, lengthSchema);
 /** What new applications start with, and how the profile shows the CV. */
 export const getLength = async (): Promise<CvLength> => (await getChosenLength()) ?? 'one';
+const getChosenLookUp = () => read('settings', LOOK_UP, z.boolean());
+/** Whether an analysis first searches the web for the company, which costs a second AI run. */
+export const getLookUpCompany = async () => (await getChosenLookUp()) ?? true;
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
 export const getRecord = (id: string) => read('records', id, recordSchema);
 
@@ -102,6 +106,8 @@ export const saveTemplate = async (value: TemplateId) =>
 	keep('profile', templateSchema.parse(value), TEMPLATE);
 export const saveLength = async (value: CvLength) =>
 	keep('profile', lengthSchema.parse(value), LENGTH);
+export const saveLookUpCompany = async (value: boolean) =>
+	keep('settings', z.boolean().parse(value), LOOK_UP);
 export const deletePhoto = () => discard('profile', PHOTO);
 export const saveDraft = async (value: Draft) =>
 	void (await (await db()).put('drafts', draftSchema.parse(value), CURRENT));
@@ -156,9 +162,10 @@ export async function isBackupDue(now = Date.now()): Promise<boolean> {
 
 /** `unreadable` counts damaged records, which the backup cannot contain. */
 export async function exportAll(): Promise<{ backup: Backup; unreadable: number }> {
-	const [settings, profile, cvDetails, photo, template, length, draft, { records, unreadable }] =
+	const [settings, lookUpCompany, profile, cvDetails, photo, template, length, draft, stored] =
 		await Promise.all([
 			getSettings(),
+			getChosenLookUp(),
 			getProfile(),
 			getCvDetails(),
 			getPhoto(),
@@ -167,6 +174,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			getDraft(),
 			listRecords()
 		]);
+	const { records, unreadable } = stored;
 	const exportedAt = new Date().toISOString();
 	return {
 		backup: {
@@ -174,6 +182,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			version: 1,
 			exportedAt,
 			settings,
+			lookUpCompany,
 			profile,
 			cvDetails,
 			photo,
@@ -205,6 +214,7 @@ export async function importAll(backup: Backup) {
 	try {
 		for (const store of STORES) writes.push(transaction.objectStore(store).clear());
 		put('settings', backup.settings, CURRENT);
+		put('settings', backup.lookUpCompany, LOOK_UP);
 		put('settings', backup.exportedAt, BACKED_UP);
 		put('profile', backup.profile, CURRENT);
 		put('profile', backup.cvDetails, CV);

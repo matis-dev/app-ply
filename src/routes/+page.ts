@@ -1,8 +1,13 @@
 import type { PageLoad } from './$types';
-import { getDraft, getProfile } from '#lib/storage/db.ts';
+import { getDraft, getLookUpCompany, getProfile } from '#lib/storage/db.ts';
 
 export const load: PageLoad = async ({ parent }) => {
-	if ((await parent()).storageFailed) return { profile: undefined, draft: undefined };
-	const [profile, draft] = await Promise.all([getProfile(), getDraft()]);
-	return { profile, draft };
+	if ((await parent()).storageFailed)
+		return { profile: undefined, draft: undefined, lookUpCompany: true };
+	const [profile, draft, lookUpCompany] = await Promise.all([
+		getProfile(),
+		getDraft(),
+		getLookUpCompany()
+	]);
+	return { profile, draft, lookUpCompany };
 };

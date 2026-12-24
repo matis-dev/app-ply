@@ -256,6 +256,7 @@ export const backupSchema = z.strictObject({
 	version: z.literal(1),
 	exportedAt: z.iso.datetime(),
 	settings: settingsSchema.optional(),
+	lookUpCompany: z.boolean().optional(),
 	profile: profileSchema.optional(),
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),

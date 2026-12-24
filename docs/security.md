@@ -6,7 +6,7 @@ A job posting is text from a stranger. It can hold instructions aimed at an AI, 
 
 app-ply **does not scan postings for hidden instructions, and it does not warn about them**. A scanner can always be worded around. Instead, app-ply assumes that any posting may contain them, and makes sure that following them would achieve nothing: an AI that knows your profile can only return text.
 
-One run can do more. Before each analysis, app-ply looks up the company on the web. That run can search, so it never gets your profile. The analysis then gets what was found, but cannot search.
+One run can do more. Before each analysis, unless you turn it off, app-ply looks up the company on the web. That run can search, so it never gets your profile. The analysis then gets what was found, but cannot search.
 
 ## What protects you
 
