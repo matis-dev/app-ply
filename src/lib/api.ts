@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { fromBase64 } from './base64';
 import { fail, isErrorCode, type Result } from './errors';
 import { HELPER, partSchema, PROTOCOL, REPLY_LENGTH_MAX } from './messages';
 import type { TaskName } from './server/tasks';
-
-const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 
 /** Chrome starts the helper for this one task. Disconnecting is how the helper learns to stop. */
 function ask(task: TaskName, body: unknown, signal?: AbortSignal) {
@@ -36,7 +35,7 @@ function ask(task: TaskName, body: unknown, signal?: AbortSignal) {
 
 function read(base64: string): Result<unknown> {
 	try {
-		const reply = JSON.parse(new TextDecoder().decode(bytes(base64))) as {
+		const reply = JSON.parse(new TextDecoder().decode(fromBase64(base64))) as {
 			ok?: unknown;
 			data?: unknown;
 			code?: unknown;
@@ -65,6 +64,6 @@ export async function post<T>(
 export async function postForPdf(body: unknown): Promise<Result<Blob>> {
 	const reply = await post('pdf', body, z.base64());
 	return reply.ok
-		? { ok: true, data: new Blob([bytes(reply.data)], { type: 'application/pdf' }) }
+		? { ok: true, data: new Blob([fromBase64(reply.data)], { type: 'application/pdf' }) }
 		: reply;
 }

@@ -22,6 +22,7 @@
 		letterReply,
 		REQUEST_MAX,
 		type ApplicationRecord,
+		type Certificate,
 		type CvContent,
 		type CvFacts,
 		type CvLength,
@@ -32,7 +33,7 @@
 		type LetterContent,
 		type Settings
 	} from '../schemas';
-	import { updateRecord } from '../storage/db';
+	import { getCertificateFiles, updateRecord } from '../storage/db';
 	import { templateIds, type TemplateId } from '../templates';
 	import ApplicationViews from './ApplicationViews.svelte';
 	import { lengthNames } from './length-names';
@@ -57,11 +58,23 @@
 		/** What an application without documents starts with. */
 		template: TemplateId;
 		length: CvLength;
+		certificates: Certificate[];
 	};
 	const SHORTEN_MAX = 2;
 	const IMAGE_TYPES = ['png', 'jpeg'] as const;
 	const languageNames = { de: m.language_de, en: m.language_en };
-	let { title, type, record, settings, profile, facts, photo, template, length }: Props = $props();
+	let {
+		title,
+		type,
+		record,
+		settings,
+		profile,
+		facts,
+		photo,
+		template,
+		length,
+		certificates
+	}: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let documents = $state<Documents>({
@@ -124,6 +137,17 @@
 	const bothDisabled = $derived(
 		making || waiting || !page || !otherPage || !measuredOther || bothReasons.length > 0
 	);
+
+	/** Until the owner chooses, all of them. Those that were removed since then are left out. */
+	const chosen = $derived(
+		certificates.map(({ id }) => id).filter((id) => documents.certificates?.includes(id) ?? true)
+	);
+	function choose(changed: string, checked: boolean) {
+		documents.certificates = certificates
+			.map(({ id }) => id)
+			.filter((id) => (id === changed ? checked : chosen.includes(id)));
+		void save();
+	}
 
 	$effect(() => {
 		const target = otherPage;
@@ -309,10 +333,26 @@
 		await invalidate('app-ply:records');
 	}
 
+	/** Reads the certificates first, so nothing is printed when one of them is missing. */
+	async function print(pages: DocumentPageData[], ids: string[]): Promise<Result<Blob>> {
+		if (!ids.length) return postForPdf(pages);
+		try {
+			const files = await getCertificateFiles(ids);
+			if (!files) return fail('certificates-not-joined');
+			const pdf = await postForPdf(pages);
+			if (!pdf.ok) return pdf;
+			const { joinCertificates } = await import('../pdf/certificates');
+			return await joinCertificates(pdf.data, files);
+		} catch {
+			return fail('storage');
+		}
+	}
+
 	async function saveFile(
 		pages: DocumentPageData[],
 		label: string,
-		format: 'pdf' | 'png' | 'jpeg' = 'pdf'
+		format: 'pdf' | 'png' | 'jpeg' = 'pdf',
+		certificateIds: string[] = []
 	) {
 		// The other document can be opened while the file is made, so everything is read first.
 		const kind = type;
@@ -320,7 +360,7 @@
 		making = true;
 		fileProblem = undefined;
 		notify(m.doc_making());
-		const pdf = await postForPdf(pages);
+		const pdf = await print(pages, certificateIds);
 		const file = pdf.ok && format !== 'pdf' ? await asImage(pdf.data, format) : pdf;
 		making = false;
 		if (!file.ok) {
@@ -347,7 +387,7 @@
 						{ ...otherPage, scale: measuredOther.scale },
 						{ ...page, scale: fit.scale }
 					];
-		void saveFile(pages, labels[page.language].application);
+		void saveFile(pages, labels[page.language].application, 'pdf', chosen);
 	}
 	/** The button that was pressed goes away, so the focus moves to the heading. */
 	function cancelOther() {
@@ -448,6 +488,21 @@
 						</button>
 					{/each}
 				</div>
+				{#if certificates.length}
+					<fieldset class="certificates">
+						<legend>{m.doc_certificates()}</legend>
+						{#each certificates as { id, name, pages } (id)}
+							<label class="check">
+								<input
+									type="checkbox"
+									checked={chosen.includes(id)}
+									onchange={(event) => choose(id, event.currentTarget.checked)}
+								/>
+								<span>{name} <span class="hint">{m.doc_pages({ pages })}</span></span>
+							</label>
+						{/each}
+					</fieldset>
+				{/if}
 				<div class="row">
 					<button
 						type="button"
@@ -688,6 +743,20 @@
 	}
 	fieldset > .hint {
 		margin-top: var(--space-2);
+	}
+	.certificates {
+		margin-top: var(--space-3);
+		overflow-wrap: anywhere;
+	}
+	.certificates .check {
+		align-items: baseline;
+	}
+	.certificates .check > span {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-3);
+		align-items: baseline;
+		min-width: 0;
 	}
 	details ul {
 		padding-left: 1.2rem;

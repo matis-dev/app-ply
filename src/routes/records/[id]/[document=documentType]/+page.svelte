@@ -28,6 +28,7 @@
 			photo={data.photo}
 			template={data.template}
 			length={data.length}
+			certificates={data.certificates}
 		/>
 	{/key}
 {:else}

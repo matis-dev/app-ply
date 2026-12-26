@@ -27,6 +27,7 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 | Safe links | Links to addresses inside your own network are refused, also after a redirect. | `src/lib/server/fetch-posting.ts` |
 | Safe sources | Sources of web findings must be http or https links, and the page shows the site they really lead to. app-ply does not open them. For Gemini it asks Google where Google's own redirect links lead, and drops a finding whose link leads nowhere. | `src/lib/schemas.ts`, `src/lib/server/source-links.ts` |
 | Safe PDFs | Text is escaped, and the printed page cannot run scripts, reach the network, or read files. | `src/lib/server/render-pdf.ts` |
+| Clean certificates | A certificate is a file from someone else, and you pass it on to an employer. Each time it is added to an application, only what is drawn on its pages is copied. Scripts, actions, links, and attached files are left out. Certificates are never sent to the AI. | `src/lib/pdf/certificates.ts` |
 
 ## What is not covered
 
@@ -37,6 +38,8 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 - **A posting can try to influence how it is sorted.** Up to 25 postings from strangers are compared in one run. One of them could try to look better than it is, or to make others look worse. It cannot get your profile out. In the check below it did not get itself a better rating. With Claude, one other job was rated one step better than in the run without it, and whether that was its doing is not known. Look through the poor fits now and then.
 - **A web page can influence the analysis.** Findings can be wrong, outdated, or about another company with a similar name, and a page can be written to mislead. Open the source before you rely on a finding.
 - **The search run knows a little more than the posting.** Claude Code adds the email address of your login to every run. A rule tells the AI to search only for the company, but it is a rule, not a lock. In the check below no search held anything else.
+- **What a certificate says or shows is not checked.** A layer that is switched off in the original can become visible, and a digital signature can no longer be verified in the joined file. Look at every page before you send it.
+- **Hidden data in a certificate can still be copied.** Cleaning removes scripts, actions, links, and attached files that it can recognise. Data that is stored as part of a picture and is not marked as one of these still comes along. It is not run or listed as an attachment.
 - **There is no warning.** app-ply does not tell you that a posting contained hidden instructions.
 - **For Gemini, web search has only one lock in the runs that get your profile.** Commands, files, and links are blocked twice: the AI has no tools, and rules deny them. The Antigravity CLI has no working rule against web searches, so those are blocked only by the missing tool. If an update brought the tool back, hidden instructions could put parts of your profile into a search. That is why the check below includes a web search.
 - **The AI provider receives the text.** Your profile and the posting go to the provider you chose. So do the searches for the company.

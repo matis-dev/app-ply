@@ -7,6 +7,10 @@ export const PROFILE_MAX = 40_000;
 export const SOURCE_MAX = 100_000;
 export const REQUEST_MAX = 2000;
 export const PHOTO_MAX = 3_000_000;
+export const PDF_MAX_BYTES = 10 * 1024 * 1024;
+export const CERTIFICATES_MAX = 20;
+/** All together. In a backup they grow by a third, which leaves room for other files. */
+export const CERTIFICATES_MAX_BYTES = 30 * 1024 * 1024;
 
 const short = z.string().max(300);
 const long = z.string().max(3000);
@@ -178,6 +182,17 @@ export type DocumentPageData = z.infer<typeof pageSchema>;
 export type DocumentType = DocumentPageData['type'];
 export const printSchema = z.array(pageSchema).min(1).max(2);
 
+const certificateBase = z.strictObject({
+	id: z.uuid(),
+	name: short.min(1),
+	pages: z.number().int().min(1)
+});
+/** What is known about each certificate, in the owner's order. The files are stored beside it. */
+export const certificatesSchema = z
+	.array(certificateBase.extend({ size: z.number().int().min(1) }))
+	.max(CERTIFICATES_MAX);
+export type Certificate = z.infer<typeof certificatesSchema>[number];
+
 /** `previous` is one step of undo; `request` is the change the owner is still typing. */
 const versions = <T extends z.ZodType>(content: T) => {
 	const version = z.strictObject({
@@ -194,6 +209,8 @@ export const documentsSchema = z.strictObject({
 	cv: versions(cvContent),
 	/** Missing in records saved before there was a choice, which are one page. */
 	length: lengthSchema.optional(),
+	/** The ids of those that follow the CV. Missing until the owner chooses, which means all. */
+	certificates: z.array(z.uuid()).max(CERTIFICATES_MAX).optional(),
 	/** What the page shows, kept so that a return visit continues there. */
 	type: z.enum(['letter', 'cv']),
 	language: languageSchema,
@@ -393,6 +410,18 @@ export const backupSchema = z.strictObject({
 	profile: profileSchema.optional(),
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),
+	certificates: z
+		.array(
+			certificateBase.extend({
+				data: z
+					.base64()
+					.min(1)
+					.max(Math.ceil(PDF_MAX_BYTES / 3) * 4)
+			})
+		)
+		.max(CERTIFICATES_MAX)
+		.refine((list) => new Set(list.map(({ id }) => id)).size === list.length)
+		.optional(),
 	/** What new applications start with. */
 	template: templateSchema.optional(),
 	length: lengthSchema.optional(),

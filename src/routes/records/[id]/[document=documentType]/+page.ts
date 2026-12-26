@@ -1,5 +1,6 @@
 import type { PageLoad } from './$types';
 import {
+	getCertificates,
 	getCvDetails,
 	getLength,
 	getPhoto,
@@ -11,13 +12,14 @@ import {
 export const load: PageLoad = async ({ params, parent }) => {
 	const type = params.document;
 	if ((await parent()).storageFailed) return { type };
-	const [record, profile, details, photo, template, length] = await Promise.all([
+	const [record, profile, details, photo, template, length, certificates] = await Promise.all([
 		getRecord(params.id),
 		getProfile(),
 		getCvDetails(),
 		getPhoto(),
 		getTemplate(),
-		getLength()
+		getLength(),
+		getCertificates()
 	]);
-	return { type, record, profile, details, photo, template, length };
+	return { type, record, profile, details, photo, template, length, certificates };
 };

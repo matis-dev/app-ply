@@ -1,7 +1,8 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { makePdf } from '../../../tests/pdf.ts';
-import { extractText, PDF_MAX_BYTES } from './extract-text';
+import { PDF_MAX_BYTES } from '../schemas';
+import { extractText } from './extract-text';
 
 const open = getDocument;
 const file = (content: BlobPart) => new Blob([content], { type: 'application/pdf' });

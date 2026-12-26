@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
+import { newDocuments } from './documents/edit';
 import {
 	analysisReply,
 	analysisSchema,
@@ -21,6 +22,15 @@ describe('schemas', () => {
 	it('accepts a complete record, with or without a link', () => {
 		expect(recordSchema.safeParse(record).success).toBe(true);
 		expect(recordSchema.safeParse({ ...record, url: undefined }).success).toBe(true);
+	});
+	it('accepts documents with and without a choice of certificates, but only of ids', () => {
+		const accepts = (certificates?: string[]) =>
+			recordSchema.safeParse({
+				...record,
+				documents: { ...newDocuments(analysis), certificates }
+			}).success;
+		expect([accepts(), accepts([]), accepts([record.id])]).toEqual([true, true, true]);
+		expect(accepts(['../photo'])).toBe(false);
 	});
 	it('rejects a missing field, an extra key, and an over-long text', () => {
 		expect(analysisSchema.safeParse({ ...analysis, role: undefined }).success).toBe(false);

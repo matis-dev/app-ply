@@ -3,8 +3,16 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
+import { newDocuments } from '../documents/edit';
+import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, PDF_MAX_BYTES } from '../schemas';
 
 let db: typeof import('./db');
+
+const certificate = (name: string, bytes = new Uint8Array([37, 0, 255])) => ({
+	name,
+	pages: 2,
+	bytes
+});
 
 async function putRaw(store: string, value: unknown, key?: string) {
 	const raw = await openDB('apply', 1);
@@ -168,7 +176,8 @@ describe('backup reminder', () => {
 		['a record', () => db.saveRecord(record)],
 		['a photo', () => db.savePhoto(photo)],
 		['a removed photo', () => db.deletePhoto()],
-		['a default length', () => db.saveLength('more')]
+		['a default length', () => db.saveLength('more')],
+		['a certificate', () => db.addCertificate(certificate('Zeugnis'))]
 	])('asks for the first backup after saving %s', async (_name, change) => {
 		await change();
 		expect(await db.isBackupDue()).toBe(true);
@@ -232,6 +241,130 @@ describe('partial changes', () => {
 	});
 });
 
+describe('certificates', () => {
+	/** Lets `act` interfere whenever something is written. Returns how to stop. */
+	function onPut(act: (key: string | undefined, transaction: IDBTransaction) => void) {
+		type Put = (this: IDBObjectStore, value: unknown, key?: string) => IDBRequest<IDBValidKey>;
+		const original = Reflect.get(IDBObjectStore.prototype, 'put') as Put;
+		const interfere: Put = function (value, key) {
+			const request = original.call(this, value, key);
+			act(key, this.transaction);
+			return request;
+		};
+		const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(interfere as never);
+		return () => put.mockRestore();
+	}
+	const names = async () => (await db.getCertificates()).map(({ name }) => name);
+	const idOf = async (name: string) =>
+		(await db.getCertificates()).find((known) => known.name === name)!.id;
+	const stored = async () => {
+		const raw = await openDB('apply', 1);
+		const keys = (await raw.getAllKeys('profile')).filter(
+			(key) => typeof key === 'string' && key.startsWith('cert')
+		);
+		raw.close();
+		return keys.length;
+	};
+
+	it('adds to the end of the list, and gives the files in its order', async () => {
+		expect(await db.getCertificates()).toEqual([]);
+		await db.addCertificate(certificate('a', new Uint8Array([1])));
+		const added = await db.addCertificate(certificate('b', new Uint8Array([2, 3])));
+		const list = await db.getCertificates();
+		expect(added).toEqual({ ok: true, data: list });
+		expect(list).toEqual([
+			{ id: expect.any(String) as string, name: 'a', pages: 2, size: 1 },
+			{ id: expect.any(String) as string, name: 'b', pages: 2, size: 2 }
+		]);
+		const [a, b] = list;
+		expect(await db.getCertificateFiles([b.id, a.id])).toEqual([
+			new Uint8Array([1]),
+			new Uint8Array([2, 3])
+		]);
+		expect(await db.getCertificateFiles([b.id])).toEqual([new Uint8Array([2, 3])]);
+		expect(await db.getCertificateFiles([])).toEqual([]);
+	});
+	it('moves one place up or down, and not past the ends', async () => {
+		for (const name of ['a', 'b', 'c']) await db.addCertificate(certificate(name));
+		const moved = await db.moveCertificate(await idOf('c'), -1);
+		expect(moved).toEqual(await db.getCertificates());
+		expect(await names()).toEqual(['a', 'c', 'b']);
+		await db.moveCertificate(await idOf('a'), 1);
+		expect(await names()).toEqual(['c', 'a', 'b']);
+		expect(await db.moveCertificate(await idOf('c'), -1)).toHaveLength(3);
+		await db.moveCertificate(await idOf('b'), 1);
+		await db.moveCertificate('gone', 1);
+		expect(await names()).toEqual(['c', 'a', 'b']);
+	});
+	it('removes the file too, and changes no application', async () => {
+		await db.addCertificate(certificate('a'));
+		await db.addCertificate(certificate('b'));
+		const id = await idOf('a');
+		const documents = { ...newDocuments(record.analysis), certificates: [id] };
+		const sent = { ...record, documents };
+		await db.saveRecord(sent);
+		expect(await db.removeCertificate(id)).toEqual(await db.getCertificates());
+		expect(await names()).toEqual(['b']);
+		expect(await stored()).toBe(2);
+		expect(await db.getRecord(record.id)).toEqual(sent);
+	});
+	it('gives no files when one of them is gone', async () => {
+		await db.addCertificate(certificate('a'));
+		await db.addCertificate(certificate('b'));
+		const ids = [await idOf('a'), await idOf('b')];
+		await db.removeCertificate(ids[0]);
+		expect(await db.getCertificateFiles(ids)).toBeUndefined();
+		await putRaw('profile', 'damaged', `certificate-${ids[1]}`);
+		expect(await db.getCertificateFiles([ids[1]])).toBeUndefined();
+	});
+	it('refuses more than fits, and keeps what is there', async () => {
+		const full = { ok: false, code: 'certificates-full' };
+		const third = new Uint8Array(PDF_MAX_BYTES);
+		for (const name of ['a', 'b', 'c']) await db.addCertificate(certificate(name, third));
+		expect(3 * PDF_MAX_BYTES).toBe(CERTIFICATES_MAX_BYTES);
+		expect(await db.addCertificate(certificate('d', new Uint8Array(1)))).toEqual(full);
+		expect(await names()).toEqual(['a', 'b', 'c']);
+		for (const name of ['a', 'b', 'c']) await db.removeCertificate(await idOf(name));
+
+		for (let count = 0; count < CERTIFICATES_MAX; count++)
+			expect((await db.addCertificate(certificate(`${count}`))).ok).toBe(true);
+		expect(await db.addCertificate(certificate('one more'))).toEqual(full);
+		expect(await stored()).toBe(CERTIFICATES_MAX + 1);
+	});
+	it.each(['certificate-', 'certificates', 'changed'])(
+		'changes nothing when the disk is full while writing %s',
+		async (key) => {
+			await db.addCertificate(certificate('a'));
+			await db.savePhoto(photo);
+			await db.saveRecord(record);
+			const stop = onPut((name) => {
+				if (name?.startsWith(key)) throw new DOMException('full', 'QuotaExceededError');
+			});
+			await expect(db.addCertificate(certificate('b'))).rejects.toThrow('full');
+			stop();
+			expect(await names()).toEqual(['a']);
+			expect(await stored()).toBe(2);
+			expect(await db.getPhoto()).toBe(photo);
+			expect((await db.listRecords()).records).toEqual([record]);
+			expect((await db.addCertificate(certificate('b'))).ok).toBe(true);
+		}
+	);
+	it('changes nothing when the browser ends the transaction itself', async () => {
+		await db.addCertificate(certificate('a'));
+		const stop = onPut((name, transaction) => {
+			if (name === 'certificates') transaction.abort();
+		});
+		await expect(db.addCertificate(certificate('b'))).rejects.toThrow();
+		stop();
+		expect(await names()).toEqual(['a']);
+		expect(await stored()).toBe(2);
+	});
+	it('keeps both when two are added at the same time', async () => {
+		await Promise.all(['a', 'b'].map((name) => db.addCertificate(certificate(name))));
+		expect((await names()).sort()).toEqual(['a', 'b']);
+	});
+});
+
 describe('backup', () => {
 	const profile = { markdown: '## Skills', updatedAt: '2026-12-01T10:00:00.000Z' };
 	const cvDetails = { facts, updatedAt: '2026-12-02T10:00:00.000Z' };
@@ -242,6 +375,7 @@ describe('backup', () => {
 		await db.saveProfile(profile);
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
+		await db.addCertificate(certificate('Zeugnis'));
 		await db.saveTemplate('brief');
 		await db.saveLength('more');
 		await db.saveDraft({ url: '', text: 'draft', running: false });
@@ -269,6 +403,17 @@ describe('backup', () => {
 		expect(await db.getCvDetails()).toEqual(cvDetails);
 		expect(await db.getTemplate()).toBe('brief');
 		expect(await db.getLength()).toBe('more');
+		const list = await db.getCertificates();
+		expect(list).toEqual([{ id: list[0].id, name: 'Zeugnis', pages: 2, size: 3 }]);
+		expect(await db.getCertificateFiles([list[0].id])).toEqual([new Uint8Array([37, 0, 255])]);
+	});
+	it('counts a certificate whose file is damaged, and has no field without any', async () => {
+		await fill();
+		const [{ id }] = await db.getCertificates();
+		await putRaw('profile', 'damaged', `certificate-${id}`);
+		const { backup, unreadable } = await db.exportAll();
+		expect(unreadable).toBe(1);
+		expect(JSON.stringify(backup)).not.toContain('certificates');
 	});
 	it('replaces what was there, and copes with an empty backup and legacy app name', async () => {
 		await fill();
@@ -279,12 +424,27 @@ describe('backup', () => {
 		if (!legacy.ok) throw new Error(legacy.code);
 		await db.importAll(legacy.data);
 		expect(await db.getProfile()).toBeUndefined();
+		expect(await db.getCertificates()).toEqual([]);
 		expect((await db.listRecords()).records).toEqual([]);
 	});
 	it('refuses a file that is not a complete backup', async () => {
 		await fill();
 		const { backup } = await db.exportAll();
+		const [known] = backup.certificates!;
+		const withCertificates = (...certificates: object[]) => asFile({ ...backup, certificates });
+		expect((await db.readBackup(withCertificates(known))).ok).toBe(true);
 		const bad = [
+			withCertificates({ ...known, id: '../photo' }),
+			withCertificates({ ...known, data: '<script>' }),
+			withCertificates({ ...known, data: '' }),
+			withCertificates({ ...known, data: 'A'.repeat(4 * Math.ceil(PDF_MAX_BYTES / 3) + 4) }),
+			withCertificates(known, known),
+			withCertificates(
+				...Array.from({ length: CERTIFICATES_MAX + 1 }, () => ({
+					...known,
+					id: crypto.randomUUID()
+				}))
+			),
 			new Blob(['not json']),
 			asFile({ ...backup, app: 'other' }),
 			asFile({ ...backup, version: 2 }),
@@ -303,6 +463,7 @@ describe('backup', () => {
 		const unstorable = { ...record, id: () => {} } as unknown as typeof record;
 		await expect(db.importAll({ ...backup, records: [unstorable] })).rejects.toThrow();
 		expect((await db.exportAll()).backup.records).toEqual([record]);
+		expect((await db.exportAll()).backup.certificates).toEqual(backup.certificates);
 		expect(await db.getProfile()).toEqual(profile);
 	});
 });

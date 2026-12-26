@@ -1,33 +1,25 @@
-import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { ApplicationRecord, Documents } from '../src/lib/schemas';
+import type { Documents } from '../src/lib/schemas';
 import { templateIds } from '../src/lib/templates';
 import { fullCv, fullLetter } from '../tests/long';
 import { analysis, facts, letterText } from '../tests/samples';
-import { expect, record, test } from './fixtures';
+import { contentOf, HARMFUL, makeHostilePdf, makePages, makePdf } from '../tests/pdf';
+import {
+	APP,
+	downloadFrom,
+	expect,
+	pagesOf,
+	record,
+	sampleDocuments,
+	test,
+	withDocuments
+} from './fixtures';
 
 const { name, title, contact } = facts;
-const base: Documents = {
-	type: 'letter',
-	language: 'de',
-	template: 'styled',
-	photo: { letter: true, cv: false },
-	letter: {
-		de: { current: { name, title, contact, ...letterText }, request: '' },
-		en: { current: { ...fullLetter, greeting: 'Dear Nordlicht team,' }, request: '' }
-	},
-	cv: { en: { current: fullCv, request: '' } },
-	length: 'one',
-	running: false
-};
-const withDocuments = (change: Partial<Documents> = {}): ApplicationRecord => ({
-	...record,
-	documents: { ...base, ...change }
-});
 const longLetter = (times: number) => ({
 	...fullLetter,
 	body: Array(times).fill(fullLetter.body).join('\n\n')
@@ -38,35 +30,6 @@ const letterPath = `#/records/${record.id}/letter`;
 const cvPath = `#/records/${record.id}/cv`;
 const preview = (page: Page) => page.getByRole('region', { name: 'Page preview' });
 
-async function downloadFrom(page: Page, button: string) {
-	const waiting = page.waitForEvent('download');
-	await page.getByRole('button', { name: button, exact: true }).click();
-	const file = await waiting;
-	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
-}
-async function pagesOf(bytes: Buffer) {
-	const task = getDocument({ data: new Uint8Array(bytes) });
-	const pdf = await task.promise;
-	const pages = [];
-	for (let number = 1; number <= pdf.numPages; number++) {
-		const { items } = await (await pdf.getPage(number)).getTextContent();
-		pages.push(
-			items.flatMap((item) =>
-				'str' in item
-					? [
-							{
-								str: item.str,
-								// Coordinates on a second document can differ by ~1e-13 pt from rounding.
-								transform: item.transform.map((value: number) => Math.round(value * 1e4) / 1e4)
-							}
-						]
-					: []
-			)
-		);
-	}
-	await task.destroy();
-	return pages;
-}
 async function textOf(bytes: Buffer, pages = 1) {
 	const task = getDocument({ data: new Uint8Array(bytes) });
 	const pdf = await task.promise;
@@ -897,7 +860,7 @@ test('clears the note at once when switching documents or languages, and hides i
 			withDocuments({
 				letter: {
 					de: { current: withDigit, request: '' },
-					en: base.letter.en
+					en: sampleDocuments.letter.en
 				},
 				cv: { de: { current: fullCv, request: '' } }
 			})
@@ -1161,4 +1124,113 @@ test('one PDF: Tab from JPEG reaches the button and Enter downloads', async ({ p
 	expect((await waiting).suggestedFilename()).toBe(
 		'Alex-Mueller_Application_Nordlicht-Software-GmbH.pdf'
 	);
+});
+
+/** Two made-up certificates, the second one with two pages. */
+const certificates = [
+	{ id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0fc001', name: 'Arbeitszeugnis', pdf: makePdf(['Work']) },
+	{
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0fc002',
+		name: 'Master of Science',
+		pdf: makePages([['Degree'], ['Grades']])
+	}
+];
+const [work, degree] = certificates;
+const inEnglish = withDocuments({ language: 'en' });
+
+test('certificates: all are ticked until the owner chooses, for each application', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	const other = { ...inEnglish, id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0009' };
+	await seed({ cvDetails: true, records: [inEnglish, other], certificates });
+	await page.goto(letterPath);
+	const first = page.getByRole('checkbox', { name: 'Arbeitszeugnis Number of pages: 1' });
+	const second = page.getByRole('checkbox', { name: 'Master of Science Number of pages: 2' });
+	await expect(first).toBeChecked();
+	await expect(second).toBeChecked();
+	await first.focus();
+	await page.keyboard.press('Space');
+	await expect(first).not.toBeChecked();
+	await expect(page.getByRole('button', { name: BOTH, exact: true })).toBeEnabled();
+	await inspect('documents-certificates');
+
+	await page.goto(cvPath);
+	await expect(second).toBeChecked();
+	await expect(first).not.toBeChecked();
+	await page.goto(`#/records/${other.id}/letter`);
+	await expect(first).toBeChecked();
+	await expect(second).toBeChecked();
+});
+
+test('certificates: follow the CV in the order of the list', async ({ page, seed }) => {
+	test.slow();
+	await seed({ cvDetails: true, records: [inEnglish], certificates });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	const boxes = page.getByRole('group', { name: 'Certificates to add' }).getByRole('checkbox');
+	await expect(both).toBeEnabled();
+	const all = await downloadFrom(page, BOTH);
+	expect(all.name).toBe('Alex-Mueller_Application_Nordlicht-Software-GmbH.pdf');
+	for (const box of await boxes.all()) await box.uncheck();
+	await expect(both).toBeEnabled();
+	const without = await pagesOf((await downloadFrom(page, BOTH)).bytes);
+	expect(without).toHaveLength(2);
+	const [workPages, degreePages] = [await pagesOf(work.pdf), await pagesOf(degree.pdf)];
+	expect(await pagesOf(all.bytes)).toEqual([...without, ...workPages, ...degreePages]);
+
+	await page.goto('#/profile/certificates');
+	await page.getByRole('button', { name: 'Move up Master of Science' }).click();
+	await expect(page.getByRole('status')).toHaveText('Master of Science is now number 1 of 2.');
+	await page.goto(cvPath);
+	await expect(both).toBeEnabled();
+	for (const box of await boxes.all()) await box.check();
+	await expect(both).toBeEnabled();
+	const moved = await downloadFrom(page, BOTH);
+	expect(await pagesOf(moved.bytes)).toEqual([...without, ...degreePages, ...workPages]);
+});
+
+test('certificates: no script or embedded file reaches the downloaded file', async ({
+	page,
+	seed
+}) => {
+	const pdf = makeHostilePdf();
+	const before = pdf.toString('latin1');
+	expect(HARMFUL.filter((word) => !before.includes(word))).toEqual([]);
+	await seed({ cvDetails: true, records: [inEnglish], certificates: [{ ...work, pdf }] });
+	await page.goto(letterPath);
+	await expect(page.getByRole('button', { name: BOTH, exact: true })).toBeEnabled();
+	const { bytes } = await downloadFrom(page, BOTH);
+	expect(await textOf(bytes, 3)).toContain('Certificate text');
+	const after = await contentOf(bytes);
+	expect(HARMFUL.filter((word) => after.includes(word))).toEqual([]);
+	expect(after).toContain('Signed by Ada');
+});
+
+test('certificates: one that is gone stops the download instead of being left out', async ({
+	page,
+	seed,
+	context
+}) => {
+	await seed({ cvDetails: true, records: [inEnglish], certificates });
+	await page.goto(letterPath);
+	const both = page.getByRole('button', { name: BOTH, exact: true });
+	await expect(both).toBeEnabled();
+	const tab = await context.newPage();
+	await tab.goto(`${APP}#/profile/certificates`);
+	await tab.getByRole('button', { name: 'Remove Arbeitszeugnis' }).click();
+	await expect(tab.getByRole('status')).toHaveText('Arbeitszeugnis removed.');
+	await tab.close();
+
+	let downloaded = false;
+	page.on('download', () => (downloaded = true));
+	await both.click();
+	await expect(page.locator('.problem')).toContainText('A certificate could not be added');
+	await expect(page.locator('.problem')).toBeFocused();
+	expect(downloaded).toBe(false);
+	await page.reload();
+	await expect(both).toBeEnabled();
+	const { bytes } = await downloadFrom(page, BOTH);
+	expect((await pagesOf(bytes)).slice(2)).toEqual(await pagesOf(degree.pdf));
 });

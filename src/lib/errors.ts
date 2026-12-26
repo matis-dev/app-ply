@@ -27,7 +27,12 @@ export const errorMessages = {
 	'chrome-missing': m.error_chrome_missing,
 	'render-failed': m.error_render_failed,
 	'photo-unreadable': m.error_photo_unreadable,
-	'backup-invalid': m.error_backup_invalid
+	'backup-invalid': m.error_backup_invalid,
+	'certificate-unreadable': m.error_certificate_unreadable,
+	'certificate-protected': m.error_certificate_protected,
+	'certificate-too-large': m.error_certificate_too_large,
+	'certificates-full': m.error_certificates_full,
+	'certificates-not-joined': m.error_certificates_not_joined
 } as const;
 
 export type ErrorCode = keyof typeof errorMessages;

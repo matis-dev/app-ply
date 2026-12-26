@@ -11,6 +11,7 @@
 	import { cvFactsReply, type CvFacts } from '#lib/schemas.ts';
 	import { changedSections, sections } from '#lib/sections.ts';
 	import { saveCvDetails } from '#lib/storage/db.ts';
+	import CertificatesSection from '#lib/ui/CertificatesSection.svelte';
 	import CvFields from '#lib/ui/CvFields.svelte';
 	import CvMap from '#lib/ui/CvMap.svelte';
 	import { lengthNames } from '#lib/ui/length-names.ts';
@@ -29,14 +30,15 @@
 		contact: { title: m.section_contact, hint: m.section_contact_hint },
 		jobs: { title: m.section_jobs, hint: m.section_jobs_hint },
 		education: { title: m.section_education, hint: m.section_education_hint },
-		skills: { title: m.section_skills, hint: m.section_skills_hint }
+		skills: { title: m.section_skills, hint: m.section_skills_hint },
+		certificates: { title: m.section_certificates, hint: m.section_certificates_hint }
 	};
 
 	let { data }: PageProps = $props();
 	// svelte-ignore state_referenced_locally
 	const start = data.profile ? 'person' : 'text';
 	const section = $derived(page.params.section ?? start);
-	const editing = $derived(section !== 'text' && section !== 'template');
+	const editing = $derived(!['text', 'template', 'certificates'].includes(section));
 
 	// Both texts live here, so a change in one section is known in all of them.
 	// svelte-ignore state_referenced_locally
@@ -49,6 +51,8 @@
 	let template = $state(data.template);
 	// svelte-ignore state_referenced_locally
 	let length = $state(data.length);
+	// svelte-ignore state_referenced_locally
+	let certificates = $state.raw(data.certificates);
 	// svelte-ignore state_referenced_locally
 	let facts = $state<CvFacts | undefined>(data.details?.facts);
 	// svelte-ignore state_referenced_locally
@@ -189,6 +193,13 @@
 		bind:length
 	/>
 
+	<CertificatesSection
+		open={section === 'certificates'}
+		title={m.section_certificates()}
+		hint={m.section_certificates_hint()}
+		bind:certificates
+	/>
+
 	<section class="pane" hidden={!editing} aria-labelledby="map-title">
 		<div class="stack map">
 			<div class="map-head">
@@ -239,7 +250,7 @@
 </div>
 
 <style>
-	/* Seven sections fit on every screen, so this list never scrolls. */
+	/* Eight sections fit on every screen, so this list never scrolls. */
 	nav ul {
 		max-height: none;
 	}

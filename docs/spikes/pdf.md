@@ -31,3 +31,16 @@ The Chrome sandbox stays on. `--no-sandbox` was never needed.
 - The variable font is embedded as Type 3. Extraction works; some strict PDF tools may not like it.
 - Text that is too long makes a second page, unless the template cuts it off. The app checks the fit before printing, and the helper refuses a PDF that is not exactly one page, unless it is a CV that may have more.
 - **Several pages (tested 2026-12-23, Chrome 159 and Chromium 161).** The templates break a long CV themselves, with `column-height` and `column-wrap: wrap`, one column per sheet. The printed page is an `inline-block`, so Chrome cuts it at each A4 edge as it is. As a normal block, it was laid out again for paper, and further pages lost their top margin.
+- **Two documents in one file (tested 2026-12-24).** The letter and the CV can be printed together: the page holds both, one after the other, and each looks as it does in its own file. This needs Chrome 145 or later, because of `column-wrap`.
+
+## Adding certificates
+
+Tested 2026-12-24 in Node 24 with `@cantoo/pdf-lib` 2.11.1, a letter-like file printed by the installed Chrome, and made-up or public PDFs. Used by `src/lib/pdf/certificates.ts`, which runs in the page, not in the helper.
+
+- 15 ordinary PDFs with 1 to 93 pages looked the same before and after joining, compared pixel by pixel at 50 dpi. So did the pages in front of them. The title and the links of the first file stayed.
+- A hostile PDF held scripts, page actions, a launch link, and an embedded file. Joined without cleaning, all of them were in the result. With cleaning, none was, and its visible signature and ticked box were still there.
+- **Names cannot be trusted (added 2026-12-26).** Scripts and files listed as a font or a picture, or under a made-up name, came through the first version of the cleaning. It now also looks at what each object is. Fonts named like a script or a file are kept.
+- Three scans of 9.5 MB each were joined in 0.2 seconds.
+- **`extractPages` in `pdfjs-dist` is not used,** although it can join PDFs too: it copies scripts, page actions, and embedded files into the result and has no way to leave them out.
+- **A file that was cut off can look complete.** Cut between two pages, it lost pages without an error, even in the strict mode of the package. So a file without `%%EOF` near its end is refused.
+- **Layers, links, and digital signatures.** A layer that is switched off in a certificate can become visible, because that setting is lost. Links stop working. A digital signature stays visible but can no longer be verified.

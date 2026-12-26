@@ -1,8 +1,6 @@
 import type { getDocument } from 'pdfjs-dist';
 import { fail, type Result } from '../errors';
-import { SOURCE_MAX } from '../schemas';
-
-export const PDF_MAX_BYTES = 10 * 1024 * 1024;
+import { PDF_MAX_BYTES, SOURCE_MAX } from '../schemas';
 
 /** Text only. pdf.js runs no scripts here, and the file never leaves the browser. */
 export async function extractText(file: Blob, open: typeof getDocument): Promise<Result<string>> {

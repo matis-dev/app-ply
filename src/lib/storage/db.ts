@@ -1,8 +1,12 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { z } from 'zod';
+import { fromBase64, toBase64 } from '../base64';
 import { fail, type Result } from '../errors';
 import {
 	backupSchema,
+	CERTIFICATES_MAX,
+	CERTIFICATES_MAX_BYTES,
+	certificatesSchema,
 	criteriaSchema,
 	cvDetailsSchema,
 	DISMISSED_MAX,
@@ -17,6 +21,7 @@ import {
 	templateSchema,
 	type ApplicationRecord,
 	type Backup,
+	type Certificate,
 	type Criteria,
 	type CvDetails,
 	type CvLength,
@@ -32,6 +37,9 @@ const CV = 'cv';
 const PHOTO = 'photo';
 const TEMPLATE = 'template';
 const LENGTH = 'length';
+const CERTIFICATES = 'certificates';
+/** Each file has its own key, so the list loads without them. */
+const fileKey = (id: string) => `certificate-${id}`;
 const LOOK_UP = 'lookUpCompany';
 const CRITERIA = 'jobCriteria';
 const COMPARE = 'compareJobs';
@@ -74,6 +82,10 @@ export const getTemplate = async (): Promise<TemplateId> => (await getChosenTemp
 const getChosenLength = () => read('profile', LENGTH, lengthSchema);
 /** What new applications start with, and how the profile shows the CV. */
 export const getLength = async (): Promise<CvLength> => (await getChosenLength()) ?? 'one';
+export const getCertificates = async () =>
+	(await read('profile', CERTIFICATES, certificatesSchema)) ?? [];
+const getCertificateFile = ({ id }: Certificate) =>
+	read('profile', fileKey(id), z.instanceof(Uint8Array));
 const getChosenLookUp = () => read('settings', LOOK_UP, z.boolean());
 /** Whether an analysis first searches the web for the company, which costs a second AI run. */
 export const getLookUpCompany = async () => (await getChosenLookUp()) ?? true;
@@ -145,6 +157,88 @@ export const saveDraft = async (value: Draft) =>
 export const saveRecord = async (value: ApplicationRecord) =>
 	keep('records', recordSchema.parse(value));
 
+type CertificateChange = {
+	list: Certificate[];
+	/** Without bytes, the file is deleted. */
+	file?: { id: string; bytes?: Uint8Array };
+};
+/**
+ * Changes the list and its files together, or not at all. The list is read inside the transaction,
+ * so nothing that another tab does at the same time is lost.
+ */
+async function changeCertificates(
+	change: (list: Certificate[]) => CertificateChange | undefined
+): Promise<Certificate[] | undefined> {
+	const transaction = (await db()).transaction(['profile', 'settings'], 'readwrite');
+	const store = transaction.objectStore('profile');
+	try {
+		const stored = certificatesSchema.safeParse(await store.get(CERTIFICATES)).data;
+		const changed = change(stored ?? []);
+		if (!changed) return undefined;
+		const { list, file } = changed;
+		if (file?.bytes) await store.put(file.bytes, fileKey(file.id));
+		else if (file) await store.delete(fileKey(file.id));
+		await store.put(certificatesSchema.parse(list), CERTIFICATES);
+		await transaction.objectStore('settings').put(new Date().toISOString(), CHANGED);
+		await transaction.done;
+		tellWatchers();
+		return list;
+	} catch (error) {
+		try {
+			transaction.abort();
+		} catch {
+			// The browser has already ended it, for example because the disk is full.
+		}
+		await transaction.done.catch(() => {});
+		throw error;
+	}
+}
+
+export async function addCertificate({
+	name,
+	pages,
+	bytes
+}: {
+	name: string;
+	pages: number;
+	bytes: Uint8Array;
+}): Promise<Result<Certificate[]>> {
+	const added = { id: crypto.randomUUID(), name, pages, size: bytes.length };
+	const list = await changeCertificates((stored) => {
+		const list = [...stored, added];
+		const total = list.reduce((sum, { size }) => sum + size, 0);
+		if (list.length > CERTIFICATES_MAX || total > CERTIFICATES_MAX_BYTES) return undefined;
+		return { list, file: { id: added.id, bytes } };
+	});
+	return list ? { ok: true, data: list } : fail('certificates-full');
+}
+
+/** Swaps it with its neighbour. Past either end, nothing changes. */
+export async function moveCertificate(id: string, by: 1 | -1): Promise<Certificate[]> {
+	const moved = await changeCertificates((stored) => {
+		const from = stored.findIndex((certificate) => certificate.id === id);
+		const neighbour = stored[from + by];
+		if (from < 0 || !neighbour) return undefined;
+		return { list: stored.with(from + by, stored[from]).with(from, neighbour) };
+	});
+	return moved ?? getCertificates();
+}
+
+export const removeCertificate = async (id: string): Promise<Certificate[]> =>
+	(await changeCertificates((stored) => ({
+		list: stored.filter((certificate) => certificate.id !== id),
+		file: { id }
+	})))!;
+
+/** In the order of the list. Nothing if one of them is missing, so that none is left out unseen. */
+export async function getCertificateFiles(ids: string[]): Promise<Uint8Array[] | undefined> {
+	const wanted = (await getCertificates()).filter(({ id }) => ids.includes(id));
+	const files = (await Promise.all(wanted.map(getCertificateFile))).filter(
+		(file) => file !== undefined
+	);
+	return files.length === ids.length ? files : undefined;
+}
+
 /**
  * Changes part of a stored record. A record deleted in another tab stays deleted: nothing is
  * written, and nothing is returned.
@@ -191,7 +285,7 @@ export async function isBackupDue(now = Date.now()): Promise<boolean> {
 	return !backedUp || (changed > backedUp && now - Date.parse(backedUp) > BACKUP_EVERY_MS);
 }
 
-/** `unreadable` counts damaged records, which the backup cannot contain. */
+/** `unreadable` counts damaged records and certificates, which the backup cannot contain. */
 export async function exportAll(): Promise<{ backup: Backup; unreadable: number }> {
 	const [
 		settings,
@@ -205,7 +299,8 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		template,
 		length,
 		draft,
-		stored
+		stored,
+		listed
 	] = await Promise.all([
 		getSettings(),
 		getChosenLookUp(),
@@ -218,9 +313,16 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		getChosenTemplate(),
 		getChosenLength(),
 		getDraft(),
-		listRecords()
+		listRecords(),
+		getCertificates()
 	]);
-	const { records, unreadable } = stored;
+	const files = await Promise.all(listed.map(getCertificateFile));
+	const certificates = listed.flatMap(({ id, name, pages }, index) => {
+		const file = files[index];
+		return file ? [{ id, name, pages, data: toBase64(file) }] : [];
+	});
+	const { records } = stored;
+	const unreadable = stored.unreadable + listed.length - certificates.length;
 	const exportedAt = new Date().toISOString();
 	return {
 		backup: {
@@ -235,6 +337,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			profile,
 			cvDetails,
 			photo,
+			certificates: certificates.length ? certificates : undefined,
 			template,
 			length,
 			draft,
@@ -255,6 +358,10 @@ export async function readBackup(file: Blob): Promise<Result<Backup>> {
 
 /** Replaces everything in one transaction: either the whole backup is stored, or nothing changes. */
 export async function importAll(backup: Backup) {
+	const certificates = backup.certificates?.map(({ data, ...known }) => ({
+		...known,
+		bytes: fromBase64(data)
+	}));
 	const transaction = (await db()).transaction(STORES, 'readwrite');
 	const writes: Promise<unknown>[] = [transaction.done];
 	const put = (store: string, value: unknown, key?: string) => {
@@ -271,6 +378,12 @@ export async function importAll(backup: Backup) {
 		put('profile', backup.profile, CURRENT);
 		put('profile', backup.cvDetails, CV);
 		put('profile', backup.photo, PHOTO);
+		put(
+			'profile',
+			certificates?.map(({ bytes, ...known }) => ({ ...known, size: bytes.length })),
+			CERTIFICATES
+		);
+		for (const { id, bytes } of certificates ?? []) put('profile', bytes, fileKey(id));
 		put('profile', backup.template, TEMPLATE);
 		put('profile', backup.length, LENGTH);
 		put('drafts', backup.draft, CURRENT);

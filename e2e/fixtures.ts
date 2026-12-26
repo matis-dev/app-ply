@@ -1,4 +1,5 @@
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -10,16 +11,68 @@ import {
 	type BrowserContextOptions,
 	type Page
 } from '@playwright/test';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { EXTENSION_ID } from '../src/extension/manifest';
 import { install } from '../src/helper/install';
-import type { ApplicationRecord, Criteria, CvFacts, JobList } from '../src/lib/schemas';
+import type { ApplicationRecord, Criteria, CvFacts, Documents, JobList } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
-import { facts, gemini, greyPhoto, record, settings } from '../tests/samples';
+import { fullCv, fullLetter } from '../tests/long';
+import { facts, gemini, greyPhoto, letterText, record, settings } from '../tests/samples';
 import { DIST } from './build';
 
 /** The tool's address. A page is named by what follows, such as `#/records`. */
 export const APP = `chrome-extension://${EXTENSION_ID}/index.html`;
+
+const { name, title, contact } = facts;
+export const sampleDocuments: Documents = {
+	type: 'letter',
+	language: 'de',
+	template: 'styled',
+	photo: { letter: true, cv: false },
+	letter: {
+		de: { current: { name, title, contact, ...letterText }, request: '' },
+		en: { current: { ...fullLetter, greeting: 'Dear Nordlicht team,' }, request: '' }
+	},
+	cv: { en: { current: fullCv, request: '' } },
+	length: 'one',
+	running: false
+};
+export const withDocuments = (change: Partial<Documents> = {}): ApplicationRecord => ({
+	...record,
+	documents: { ...sampleDocuments, ...change }
+});
+
+export async function downloadFrom(page: Page, button: string) {
+	const waiting = page.waitForEvent('download');
+	await page.getByRole('button', { name: button, exact: true }).click();
+	const file = await waiting;
+	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
+}
+
+export async function pagesOf(bytes: Buffer) {
+	const task = getDocument({ data: new Uint8Array(bytes) });
+	const pdf = await task.promise;
+	const pages = [];
+	for (let number = 1; number <= pdf.numPages; number++) {
+		const { items } = await (await pdf.getPage(number)).getTextContent();
+		pages.push(
+			items.flatMap((item) =>
+				'str' in item
+					? [
+							{
+								str: item.str,
+								// Coordinates on a second document can differ by ~1e-13 pt from rounding.
+								transform: item.transform.map((value: number) => Math.round(value * 1e4) / 1e4)
+							}
+						]
+					: []
+			)
+		);
+	}
+	await task.destroy();
+	return pages;
+}
 
 type Browser = {
 	context: BrowserContext;
@@ -138,6 +191,7 @@ type Seed = {
 	/** True stands for the sample CV. */
 	cvDetails?: boolean | CvFacts;
 	photo?: boolean;
+	certificates?: { id: string; name: string; pdf: Buffer }[];
 	records?: ApplicationRecord[];
 	draft?: { url: string; text: string; running: boolean };
 	jobCriteria?: Criteria;
@@ -152,6 +206,7 @@ async function seed(
 		profile = true,
 		cvDetails,
 		photo,
+		certificates = [],
 		records,
 		draft,
 		jobCriteria,
@@ -172,6 +227,12 @@ async function seed(
 			if (data.profile) write.objectStore('profile').put(data.profile, 'current');
 			if (data.cvDetails) write.objectStore('profile').put(data.cvDetails, 'cv');
 			if (data.photo) write.objectStore('profile').put(data.photo, 'photo');
+			const files = data.certificates.map(({ id, name, pages, base64 }) => {
+				const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+				write.objectStore('profile').put(bytes, `certificate-${id}`);
+				return { id, name, pages, size: bytes.length };
+			});
+			if (files.length) write.objectStore('profile').put(files, 'certificates');
 			if (data.draft) write.objectStore('drafts').put(data.draft, 'current');
 			if (data.jobCriteria) write.objectStore('settings').put(data.jobCriteria, 'jobCriteria');
 			if (data.jobList) write.objectStore('drafts').put(data.jobList, 'jobs');
@@ -190,6 +251,12 @@ async function seed(
 				updatedAt: '2026-12-02T10:00:00.000Z'
 			},
 			photo: photo && greyPhoto,
+			certificates: await Promise.all(
+				certificates.map(async ({ id, name, pdf }) => ({
+					...{ id, name, pages: (await pagesOf(pdf)).length },
+					base64: pdf.toString('base64')
+				}))
+			),
 			records: records ?? [],
 			draft,
 			jobCriteria,

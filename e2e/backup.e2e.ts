@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, record, test } from './fixtures';
+import { makePdf } from '../tests/pdf';
+import { downloadFrom, expect, pagesOf, record, test, withDocuments } from './fixtures';
 
 const asFile = (content: string) => ({
 	name: 'backup.json',
@@ -8,7 +9,12 @@ const asFile = (content: string) => ({
 });
 
 test('moves everything to an empty browser', async ({ page, seed, inspect, otherPage: other }) => {
-	await seed({ cvDetails: true, photo: true, records: [record] });
+	const pdf = makePdf(['Work']);
+	const certificates = [
+		{ id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0fc001', name: 'Arbeitszeugnis', pdf }
+	];
+	const records = [withDocuments({ language: 'en' })];
+	await seed({ cvDetails: true, photo: true, records, certificates });
 	await page.goto('#/settings');
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download backup' }).click();
@@ -54,6 +60,11 @@ test('moves everything to an empty browser', async ({ page, seed, inspect, other
 	await other.goto('#/profile/person');
 	await expect(other.getByLabel('Name', { exact: true })).toHaveValue('Alex Müller');
 	await expect(other.getByRole('img', { name: 'Your photo' })).toBeVisible();
+	await other.goto(`#/records/${record.id}/letter`);
+	const both = 'Download letter and CV as one PDF';
+	await expect(other.getByRole('button', { name: both })).toBeEnabled();
+	const pages = await pagesOf((await downloadFrom(other, both)).bytes);
+	expect(pages.slice(2)).toEqual(await pagesOf(pdf));
 });
 
 test('a backup from the app before the extension is restored completely', async ({

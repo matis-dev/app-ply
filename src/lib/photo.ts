@@ -1,3 +1,4 @@
+import { toBase64 } from './base64';
 import { fail, type Result } from './errors';
 import { photoSchema } from './schemas';
 
@@ -6,12 +7,8 @@ const MAX_BYTES = 15_000_000;
 /** Enough for 300 dots per inch at the size the letter prints it. */
 const MAX_SIDE = 1000;
 
-async function toDataUrl(blob: Blob) {
-	const bytes = new Uint8Array(await blob.arrayBuffer());
-	let binary = '';
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return `data:${blob.type};base64,${btoa(binary)}`;
-}
+const toDataUrl = async (blob: Blob) =>
+	`data:${blob.type};base64,${toBase64(new Uint8Array(await blob.arrayBuffer()))}`;
 
 /** Draws the photo again at print size, which also drops hidden data such as the location. */
 export async function readPhoto(file: Blob): Promise<Result<string>> {
