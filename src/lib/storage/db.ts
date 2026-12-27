@@ -255,22 +255,27 @@ export async function getCertificateFiles(ids: string[]): Promise<Uint8Array[] |
 	return files.length === ids.length ? files : undefined;
 }
 
+type RecordChange = Partial<Omit<ApplicationRecord, 'id'>>;
+
 /**
  * Changes part of a stored record. A record deleted in another tab stays deleted: nothing is
- * written, and nothing is returned.
+ * written, and nothing is returned. A function reads the latest stored record inside the
+ * transaction and may return nothing to leave it unchanged.
  */
-export async function updateRecord(
+export function updateRecord(
 	id: string,
-	change: Partial<Omit<ApplicationRecord, 'id'>>
+	change: RecordChange | ((stored: ApplicationRecord) => RecordChange | undefined)
 ): Promise<ApplicationRecord | undefined> {
-	const transaction = (await db()).transaction('records', 'readwrite');
-	const stored = recordSchema.safeParse(await transaction.store.get(id)).data;
-	if (!stored) return undefined;
-	const updated = recordSchema.parse({ ...stored, ...change });
-	await transaction.store.put(updated);
-	await transaction.done;
-	await note(CHANGED);
-	return updated;
+	return writeIn(['records'], async (transaction) => {
+		const records = transaction.objectStore('records');
+		const stored = recordSchema.safeParse(await records.get(id)).data;
+		if (!stored) return undefined;
+		const patch = typeof change === 'function' ? change(stored) : change;
+		if (!patch) return undefined;
+		const updated = recordSchema.parse({ ...stored, ...patch });
+		await records.put(updated);
+		return updated;
+	});
 }
 
 /** Stores the files only if the application still exists and is still marked as applied. */
@@ -284,7 +289,7 @@ export function saveSent(id: string, files: SentFile[]): Promise<SentFiles | und
 	});
 }
 
-/** Sets the status back and removes any kept files together, or changes nothing. */
+/** Sets the status back and removes any outcomes and kept files together, or changes nothing. */
 export const undoApplied = (id: string): Promise<ApplicationRecord | undefined> =>
 	writeIn(['records', 'profile'], async (transaction) => {
 		const records = transaction.objectStore('records');
@@ -293,7 +298,8 @@ export const undoApplied = (id: string): Promise<ApplicationRecord | undefined> 
 		const updated = recordSchema.parse({
 			...stored,
 			status: 'considering',
-			appliedAt: undefined
+			appliedAt: undefined,
+			outcomes: undefined
 		});
 		await records.put(updated);
 		await transaction.objectStore('profile').delete(sentKey(id));

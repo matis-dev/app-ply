@@ -419,8 +419,8 @@ test('files saved in another tab are not deleted without asking', async ({ page,
 	}, record.id);
 
 	await page.getByRole('button', { name: 'I have not applied yet' }).click();
-	await expect(page.getByRole('button', { name: 'Keep the files' })).toBeFocused();
-	await page.getByRole('button', { name: 'Keep the files' }).click();
+	await expect(page.getByRole('button', { name: 'Keep everything' })).toBeFocused();
+	await page.getByRole('button', { name: 'Keep everything' }).click();
 	await expect(page.getByRole('button', { name: 'Download Cover letter' })).toBeVisible();
 	expect(await readSentKey(page, record.id)).toBeDefined();
 });
@@ -446,13 +446,13 @@ test('undoing with kept files asks first via keyboard and deletes them on confir
 	const trigger = page.getByRole('button', { name: 'I have not applied yet' });
 	await trigger.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'Keep the files' })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Keep everything' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(trigger).toBeFocused();
 	await expect(page.getByRole('button', { name: 'Download Cover letter' })).toBeVisible();
 
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'Keep the files' })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Keep everything' })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Delete and mark as not applied' })).toBeFocused();
 	await page.keyboard.press('Enter');
@@ -564,6 +564,6 @@ test('visual and axe: undo confirmation dialog', async ({ page, seed, inspect })
 	});
 	await page.goto(`#/records/${record.id}`);
 	await page.getByRole('button', { name: 'I have not applied yet' }).click();
-	await expect(page.getByRole('button', { name: 'Keep the files' })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Keep everything' })).toBeFocused();
 	await inspect('records-sent-undo');
 });

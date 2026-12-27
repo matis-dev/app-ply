@@ -4,6 +4,7 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
 import { newDocuments } from '../documents/edit';
+import { addOutcome } from '../outcomes';
 import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, PDF_MAX_BYTES } from '../schemas';
 
 let db: typeof import('./db');
@@ -244,7 +245,27 @@ describe('partial changes', () => {
 	});
 	it('does not bring back a deleted record', async () => {
 		expect(await db.updateRecord(record.id, { status: 'considering' })).toBeUndefined();
+		expect(await db.updateRecord(record.id, () => ({ status: 'considering' }))).toBeUndefined();
 		expect((await db.listRecords()).records).toEqual([]);
+	});
+	it('keeps both entries when two functional updates run at the same time', async () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-21' };
+		await db.saveRecord(applied);
+		const first = { type: 'interview' as const, date: '2027-01-10' };
+		const second = { type: 'rejected' as const, date: '2026-12-21' };
+		await Promise.all([
+			db.updateRecord(applied.id, (stored) => ({ outcomes: addOutcome(stored.outcomes, first) })),
+			db.updateRecord(applied.id, (stored) => ({ outcomes: addOutcome(stored.outcomes, second) }))
+		]);
+		expect((await db.getRecord(applied.id))?.outcomes).toEqual([first, second]);
+	});
+	it('writes nothing and leaves backup state alone when a function returns nothing', async () => {
+		await db.saveRecord(record);
+		await db.noteBackup(new Date().toISOString());
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		expect(await db.updateRecord(record.id, () => undefined)).toBeUndefined();
+		expect(await db.getRecord(record.id)).toEqual(record);
+		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(false);
 	});
 	it('removes the photo', async () => {
 		await db.savePhoto(photo);
@@ -367,7 +388,15 @@ describe('certificates', () => {
 });
 
 describe('sent files', () => {
-	const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-21' };
+	const applied = {
+		...record,
+		status: 'applied' as const,
+		appliedAt: '2026-12-21',
+		outcomes: [
+			{ type: 'interview' as const, date: '2027-01-10' },
+			{ type: 'rejected' as const, date: '2026-12-21' }
+		]
+	};
 	const other = {
 		...applied,
 		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002'
@@ -407,9 +436,14 @@ describe('sent files', () => {
 		expect(await db.getSent(other.id)).toBeUndefined();
 		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(false);
 	});
-	it('undoApplied deletes the files and keeps the texts, and ignores a deleted application', async () => {
+	it('undoApplied deletes outcomes and files and keeps the texts, and ignores a deleted application', async () => {
 		const documents = newDocuments(record.analysis);
-		await db.saveRecord({ ...applied, documents });
+		const withOutcomes = {
+			...applied,
+			documents,
+			outcomes: [{ type: 'interview' as const, date: '2027-01-10' }]
+		};
+		await db.saveRecord(withOutcomes);
 		await db.saveSent(applied.id, [letterFile]);
 
 		const undone = await db.undoApplied(applied.id);
@@ -449,15 +483,19 @@ describe('sent files', () => {
 			expect((await db.getCertificates()).map(({ name }) => name)).toEqual(['a']);
 		}
 	);
-	it('keeps both the applied status and the files when undoing fails halfway', async () => {
-		await db.saveRecord(applied);
+	it('keeps the applied status, outcomes, and files when undoing fails halfway', async () => {
+		const withOutcomes = {
+			...applied,
+			outcomes: [{ type: 'interview' as const, date: '2027-01-10' }]
+		};
+		await db.saveRecord(withOutcomes);
 		await db.saveSent(applied.id, [letterFile]);
 		const stop = onPut((name) => {
 			if (name === 'changed') throw new DOMException('full', 'QuotaExceededError');
 		});
 		await expect(db.undoApplied(applied.id)).rejects.toThrow('full');
 		stop();
-		expect(await db.getRecord(applied.id)).toEqual(applied);
+		expect(await db.getRecord(applied.id)).toEqual(withOutcomes);
 		expect((await db.getSent(applied.id))?.files).toEqual([letterFile]);
 	});
 });
@@ -465,7 +503,15 @@ describe('sent files', () => {
 describe('backup', () => {
 	const profile = { markdown: '## Skills', updatedAt: '2026-12-01T10:00:00.000Z' };
 	const cvDetails = { facts, updatedAt: '2026-12-02T10:00:00.000Z' };
-	const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-21' };
+	const applied = {
+		...record,
+		status: 'applied' as const,
+		appliedAt: '2026-12-21',
+		outcomes: [
+			{ type: 'interview' as const, date: '2027-01-10' },
+			{ type: 'rejected' as const, date: '2026-12-21' }
+		]
+	};
 	const sentLetter = {
 		type: 'letter' as const,
 		name: 'Alex-Mueller_Cover-letter_Nordlicht.pdf',
@@ -600,6 +646,14 @@ describe('backup', () => {
 			asFile({ ...backup, version: 2 }),
 			asFile({ ...backup, records: [record, { id: 'broken' }] }),
 			asFile({ ...backup, records: [{ ...record, url: 'javascript:alert(1)' }] }),
+			asFile({
+				...backup,
+				records: [{ ...record, outcomes: [{ type: 'interview', date: '2026-12-21' }] }]
+			}),
+			asFile({
+				...backup,
+				records: [{ ...applied, outcomes: [{ type: 'hired', date: '2026-12-21' }] }]
+			}),
 			asFile({ ...backup, photo: 'https://example.com/me.png' }),
 			asFile({ ...backup, length: 'two' }),
 			{ size: db.BACKUP_MAX + 1 } as Blob

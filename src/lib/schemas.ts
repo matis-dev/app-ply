@@ -11,6 +11,7 @@ export const PDF_MAX_BYTES = 10 * 1024 * 1024;
 export const CERTIFICATES_MAX = 20;
 /** All together. In a backup they grow by a third, which leaves room for other files. */
 export const CERTIFICATES_MAX_BYTES = 30 * 1024 * 1024;
+export const OUTCOMES_MAX = 100;
 
 const short = z.string().max(300);
 const long = z.string().max(3000);
@@ -252,12 +253,24 @@ export const documentsSchema = z.strictObject({
 });
 export type Documents = z.infer<typeof documentsSchema>;
 
+export const outcomeTypes = ['interview', 'offer', 'rejected', 'withdrawn'] as const;
+export type OutcomeType = (typeof outcomeTypes)[number];
+export const outcomeSchema = z.strictObject({
+	type: z.enum(outcomeTypes),
+	date: z.iso.date()
+});
+export type Outcome = z.infer<typeof outcomeSchema>;
+const uniqueOutcomes = (list: Outcome[]) =>
+	new Set(list.map(({ type, date }) => `${type}:${date}`)).size === list.length;
+
 export const recordSchema = z
 	.strictObject({
 		id: z.uuid(),
 		createdAt: z.iso.datetime(),
 		status: z.enum(['considering', 'applied']),
 		appliedAt: z.iso.date().optional(),
+		/** Missing until an outcome is recorded. Only present on an applied application. */
+		outcomes: z.array(outcomeSchema).max(OUTCOMES_MAX).refine(uniqueOutcomes).optional(),
 		url: httpUrl.optional(),
 		postingText: z.string().min(1).max(POSTING_MAX),
 		analysis: analysisSchema,
@@ -265,7 +278,11 @@ export const recordSchema = z
 		research: researchSchema.optional(),
 		documents: documentsSchema.optional()
 	})
-	.refine(({ status, appliedAt }) => (status === 'applied') === (appliedAt !== undefined));
+	.refine(
+		({ status, appliedAt, outcomes }) =>
+			(status === 'applied') === (appliedAt !== undefined) &&
+			(status === 'applied' || outcomes === undefined)
+	);
 export type ApplicationRecord = z.infer<typeof recordSchema>;
 
 /** `running` stays true when the tab closes mid-analysis, which is how a return visit knows. */

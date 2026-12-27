@@ -57,11 +57,14 @@
 	import type { PageProps } from './$types';
 	import { formatDay, today } from '#lib/format.ts';
 	import { nextStep } from '#lib/next-step.ts';
+	import { addOutcome, removeOutcome } from '#lib/outcomes.ts';
 	import { askedItems } from '#lib/posting-facts.ts';
+	import type { Outcome } from '#lib/schemas.ts';
 	import { deleteRecord, getSent, undoApplied, updateRecord } from '#lib/storage/db.ts';
 	import AnalysisFacts from '#lib/ui/AnalysisFacts.svelte';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
+	import OutcomeSection from '#lib/ui/Outcome.svelte';
 	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 	import SentFiles from '#lib/ui/SentFiles.svelte';
@@ -69,6 +72,7 @@
 	let { data }: PageProps = $props();
 	let dialog = $state<HTMLDialogElement>();
 	let undoDialog = $state<HTMLDialogElement>();
+	let undoLost = $state({ files: false, outcomes: false });
 	let problem = $state<ErrorCode>();
 	let day = $state(today());
 	let nextTitle = $state<HTMLElement>();
@@ -102,6 +106,29 @@
 		}
 	}
 
+	async function changeOutcomes(
+		id: string,
+		change: (list: Outcome[] | undefined) => Outcome[],
+		savedMessage: string
+	): Promise<boolean> {
+		problem = undefined;
+		try {
+			const stored = await updateRecord(id, (record) =>
+				record.status === 'applied' ? { outcomes: change(record.outcomes) } : undefined
+			);
+			await invalidateAll();
+			if (!stored) {
+				nextTitle?.focus();
+				return false;
+			}
+			notify(savedMessage);
+			return true;
+		} catch {
+			problem = 'storage';
+			return false;
+		}
+	}
+
 	async function undo(id: string) {
 		undoDialog?.close();
 		problem = undefined;
@@ -119,16 +146,19 @@
 		}
 	}
 
-	/** Asks when there are files to lose. Read now: another tab may have saved them meanwhile. */
+	/** Asks when there are files or outcomes to lose. Read now: another tab may have saved them meanwhile. */
 	async function requestUndo(id: string) {
 		problem = undefined;
 		try {
-			const sent = await getSent(id);
+			const [sent, stored] = await Promise.all([getSent(id), getRecord(id)]);
 			if (viewing !== id) return;
-			if (!sent) return await undo(id);
+			const files = !!sent;
+			const outcomes = !!stored?.outcomes?.length;
+			if (!files && !outcomes) return await undo(id);
+			undoLost = { files, outcomes };
 			undoDialog?.showModal();
-			// Show them too, if this page does not know about them yet.
-			if (!data.sent) await invalidate('app-ply:records');
+			// Show what is stored now, in case another tab changed it.
+			await invalidate('app-ply:records');
 		} catch {
 			problem = 'storage';
 		}
@@ -190,12 +220,26 @@
 					<a class="button" href={cv}>{m.next_open_cv()}</a>
 				</div>
 			{:else if appliedAt}
-				<p>{m.applied_text({ date: formatDay(appliedAt) })} {m.next_done()}</p>
+				<p>
+					{m.applied_text({ date: formatDay(appliedAt) })}
+					{step === 'done' ? m.next_done() : m.next_wait()}
+				</p>
 				<div class="row">
 					<button type="button" onclick={() => void requestUndo(id)}>{m.applied_undo()}</button>
 				</div>
 			{/if}
 		</section>
+		{#if appliedAt}
+			{#key id}
+				<OutcomeSection
+					outcomes={data.record.outcomes ?? []}
+					onadd={(entry: Outcome) =>
+						changeOutcomes(id, (list) => addOutcome(list, entry), m.outcome_saved())}
+					onremove={(entry: Outcome) =>
+						changeOutcomes(id, (list) => removeOutcome(list, entry), m.outcome_removed())}
+				/>
+			{/key}
+		{/if}
 		{#if appliedAt && (data.sent || isMaking || hasDocuments)}
 			<SentFiles
 				sent={data.sent}
@@ -244,11 +288,21 @@
 	</aside>
 	<dialog bind:this={undoDialog} aria-labelledby="undo-title">
 		<div class="stack">
-			<h2 id="undo-title">{m.sent_undo_title()}</h2>
-			<p>{m.sent_undo_text()}</p>
+			<h2 id="undo-title">{m.applied_undo_title()}</h2>
+			<p>
+				{[
+					undoLost.files && m.sent_undo_text(),
+					undoLost.outcomes && m.outcome_undo_text(),
+					m.applied_undo_text()
+				]
+					.filter(Boolean)
+					.join(' ')}
+			</p>
 			<div class="row">
-				<button type="button" onclick={() => undoDialog?.close()}>{m.sent_keep()}</button>
-				<button type="button" class="danger" onclick={() => undo(id)}>{m.sent_undo()}</button>
+				<button type="button" onclick={() => undoDialog?.close()}>{m.applied_keep()}</button>
+				<button type="button" class="danger" onclick={() => undo(id)}>
+					{m.applied_undo_confirm()}
+				</button>
 			</div>
 		</div>
 	</dialog>

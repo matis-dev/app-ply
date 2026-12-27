@@ -37,7 +37,30 @@ describe('the next step for an application', () => {
 		expect(documentsReady(application)).toBe('both');
 		expect(nextStep(application)).toBe('send');
 	});
-	it('is done after applying, whatever is written', () => {
-		expect(nextStep({ ...record, status: 'applied' })).toBe('done');
+	it('waits after applying while open, and is done after a rejection or withdrawal', () => {
+		const applied = { ...record, status: 'applied' as const };
+		expect(nextStep(applied)).toBe('wait');
+		expect(nextStep({ ...applied, outcomes: [] })).toBe('wait');
+		expect(nextStep({ ...applied, outcomes: [{ type: 'interview', date: '2027-01-10' }] })).toBe(
+			'wait'
+		);
+		expect(nextStep({ ...applied, outcomes: [{ type: 'offer', date: '2026-12-21' }] })).toBe(
+			'wait'
+		);
+		expect(nextStep({ ...applied, outcomes: [{ type: 'rejected', date: '2026-12-21' }] })).toBe(
+			'done'
+		);
+		expect(nextStep({ ...applied, outcomes: [{ type: 'withdrawn', date: '2026-12-21' }] })).toBe(
+			'done'
+		);
+		expect(
+			nextStep({
+				...applied,
+				outcomes: [
+					{ type: 'rejected', date: '2026-12-21' },
+					{ type: 'interview', date: '2026-12-22' }
+				]
+			})
+		).toBe('wait');
 	});
 });

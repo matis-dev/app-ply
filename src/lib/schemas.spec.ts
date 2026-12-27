@@ -11,6 +11,9 @@ import {
 	defaultSettings,
 	httpUrl,
 	lengthSchema,
+	OUTCOMES_MAX,
+	outcomeSchema,
+	outcomeTypes,
 	PDF_MAX_BYTES,
 	photoSchema,
 	POSTING_MAX,
@@ -128,6 +131,54 @@ describe('schemas', () => {
 		expect(accepts({ status: 'applied' })).toBe(false);
 		expect(accepts({ appliedAt: '2026-12-20' })).toBe(false);
 		expect(accepts({ status: 'applied', appliedAt: '20.12.2026' })).toBe(false);
+	});
+	it('accepts valid outcomes only on an applied application, and rejects malformed or excessive ones', () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };
+		const accepts = (outcomes: unknown, base: object = applied) =>
+			recordSchema.safeParse({ ...base, outcomes }).success;
+		const day = (index: number) => {
+			const date = new Date(Date.UTC(2026, 0, 1 + index));
+			return date.toISOString().slice(0, 10);
+		};
+		expect(accepts(undefined)).toBe(true);
+		expect(accepts([])).toBe(true);
+		expect(
+			accepts(outcomeTypes.map((type, index) => ({ type, date: `2027-01-0${index + 1}` })))
+		).toBe(true);
+		expect(
+			accepts(
+				Array.from({ length: OUTCOMES_MAX }, (_, index) => ({
+					type: 'interview',
+					date: day(index)
+				}))
+			)
+		).toBe(true);
+
+		expect(outcomeSchema.safeParse({ type: 'hired', date: '2026-12-21' }).success).toBe(false);
+		expect(outcomeSchema.safeParse({ type: '__proto__', date: '2026-12-21' }).success).toBe(false);
+		for (const badDate of ['2026-02-30', '2026-02-29', '2026-13-01', '21.12.2026', ''])
+			expect(outcomeSchema.safeParse({ type: 'interview', date: badDate }).success, badDate).toBe(
+				false
+			);
+		expect(
+			outcomeSchema.safeParse({ type: 'interview', date: '2026-12-21', note: 'extra' }).success
+		).toBe(false);
+		expect(
+			accepts([
+				{ type: 'interview', date: '2026-12-21' },
+				{ type: 'interview', date: '2026-12-21' }
+			])
+		).toBe(false);
+		expect(
+			accepts(
+				Array.from({ length: OUTCOMES_MAX + 1 }, (_, index) => ({
+					type: 'interview',
+					date: day(index)
+				}))
+			)
+		).toBe(false);
+		expect(accepts([{ type: 'interview', date: '2026-12-21' }], record)).toBe(false);
+		expect(accepts([], record)).toBe(false);
 	});
 	it('accepts every known template and rejects unknown names', () => {
 		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);

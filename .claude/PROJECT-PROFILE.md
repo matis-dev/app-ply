@@ -153,6 +153,7 @@
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` (`template`, `length`, …) → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
+- A field that only an applied application has → `undoApplied` in `src/lib/storage/db.ts` (so undoing clears it and stays valid under `recordSchema`), and the undo dialog in `src/routes/records/[id]/+page.svelte`
 - Size limit for a kept file (`PDF_MAX_BYTES`) → stated both when saving (`sentSchema` / `makeSentFiles`) and in `backupSchema` (`pdfBase64`); they must stay equal or one saved file makes a backup impossible to restore
 - `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`. Not every section belongs to the CV details: profile text, template, and certificates are left out of `editing` in `src/routes/profile/[[section=profileSection]]/+page.svelte`
