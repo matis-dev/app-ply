@@ -20,6 +20,19 @@ async function putRaw(store: string, value: unknown, key?: string) {
 	raw.close();
 }
 
+/** Lets `act` interfere whenever something is written. Returns how to stop. */
+function onPut(act: (key: string | undefined, transaction: IDBTransaction) => void) {
+	type Put = (this: IDBObjectStore, value: unknown, key?: string) => IDBRequest<IDBValidKey>;
+	const original = Reflect.get(IDBObjectStore.prototype, 'put') as Put;
+	const interfere: Put = function (value, key) {
+		const request = original.call(this, value, key);
+		act(key, this.transaction);
+		return request;
+	};
+	const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(interfere as never);
+	return () => put.mockRestore();
+}
+
 beforeEach(async () => {
 	globalThis.indexedDB = new IDBFactory();
 	vi.resetModules();
@@ -242,18 +255,6 @@ describe('partial changes', () => {
 });
 
 describe('certificates', () => {
-	/** Lets `act` interfere whenever something is written. Returns how to stop. */
-	function onPut(act: (key: string | undefined, transaction: IDBTransaction) => void) {
-		type Put = (this: IDBObjectStore, value: unknown, key?: string) => IDBRequest<IDBValidKey>;
-		const original = Reflect.get(IDBObjectStore.prototype, 'put') as Put;
-		const interfere: Put = function (value, key) {
-			const request = original.call(this, value, key);
-			act(key, this.transaction);
-			return request;
-		};
-		const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(interfere as never);
-		return () => put.mockRestore();
-	}
 	const names = async () => (await db.getCertificates()).map(({ name }) => name);
 	const idOf = async (name: string) =>
 		(await db.getCertificates()).find((known) => known.name === name)!.id;
@@ -365,9 +366,111 @@ describe('certificates', () => {
 	});
 });
 
+describe('sent files', () => {
+	const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-21' };
+	const other = {
+		...applied,
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002'
+	};
+	const letterFile = {
+		type: 'letter' as const,
+		name: 'Alex-Mueller_Cover-letter_Nordlicht.pdf',
+		bytes: new Uint8Array([37, 80, 68, 70, 1])
+	};
+	const cvFile = {
+		type: 'cv' as const,
+		name: 'Alex-Mueller_CV_Nordlicht.pdf',
+		bytes: new Uint8Array([37, 80, 68, 70, 2])
+	};
+
+	it('saves and reads back the same bytes, replaces on retry, and marks a backup as due', async () => {
+		await db.saveRecord(applied);
+		await db.noteBackup(new Date().toISOString());
+		await new Promise((resolve) => setTimeout(resolve, 2));
+
+		const saved = await db.saveSent(applied.id, [letterFile, cvFile]);
+		expect(saved).toEqual({ savedAt: expect.any(String) as string, files: [letterFile, cvFile] });
+		expect(await db.getSent(applied.id)).toEqual(saved);
+		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(true);
+
+		const replaced = { ...letterFile, bytes: new Uint8Array([9, 8, 7]) };
+		await db.saveSent(applied.id, [replaced]);
+		expect((await db.getSent(applied.id))?.files).toEqual([replaced]);
+	});
+	it('stores nothing when the application is not marked as applied or was deleted', async () => {
+		await db.saveRecord(record);
+		await db.noteBackup(new Date().toISOString());
+		expect(await db.saveSent(record.id, [letterFile])).toBeUndefined();
+		expect(await db.getSent(record.id)).toBeUndefined();
+
+		expect(await db.saveSent(other.id, [letterFile])).toBeUndefined();
+		expect(await db.getSent(other.id)).toBeUndefined();
+		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(false);
+	});
+	it('undoApplied deletes the files and keeps the texts, and ignores a deleted application', async () => {
+		const documents = newDocuments(record.analysis);
+		await db.saveRecord({ ...applied, documents });
+		await db.saveSent(applied.id, [letterFile]);
+
+		const undone = await db.undoApplied(applied.id);
+		expect(undone).toEqual({ ...record, documents });
+		expect(await db.getRecord(applied.id)).toEqual({ ...record, documents });
+		expect(await db.getSent(applied.id)).toBeUndefined();
+		expect(await db.undoApplied(other.id)).toBeUndefined();
+	});
+	it('deleteRecord removes the application and its files while keeping another application', async () => {
+		await db.saveRecord(applied);
+		await db.saveRecord(other);
+		await db.saveSent(applied.id, [letterFile]);
+		await db.saveSent(other.id, [cvFile]);
+
+		await db.deleteRecord(applied.id);
+		expect(await db.getRecord(applied.id)).toBeUndefined();
+		expect(await db.getSent(applied.id)).toBeUndefined();
+		expect((await db.getSent(other.id))?.files).toEqual([cvFile]);
+	});
+	it.each(['sent-', 'changed'])(
+		'changes nothing when the disk is full while writing %s',
+		async (key) => {
+			const profile = { markdown: '## Skills', updatedAt: '2026-12-01T10:00:00.000Z' };
+			await db.saveProfile(profile);
+			await db.savePhoto(photo);
+			await db.addCertificate(certificate('a'));
+			await db.saveRecord(applied);
+			const stop = onPut((name) => {
+				if (name?.startsWith(key)) throw new DOMException('full', 'QuotaExceededError');
+			});
+			await expect(db.saveSent(applied.id, [letterFile])).rejects.toThrow('full');
+			stop();
+			expect(await db.getSent(applied.id)).toBeUndefined();
+			expect(await db.getRecord(applied.id)).toEqual(applied);
+			expect(await db.getProfile()).toEqual(profile);
+			expect(await db.getPhoto()).toBe(photo);
+			expect((await db.getCertificates()).map(({ name }) => name)).toEqual(['a']);
+		}
+	);
+	it('keeps both the applied status and the files when undoing fails halfway', async () => {
+		await db.saveRecord(applied);
+		await db.saveSent(applied.id, [letterFile]);
+		const stop = onPut((name) => {
+			if (name === 'changed') throw new DOMException('full', 'QuotaExceededError');
+		});
+		await expect(db.undoApplied(applied.id)).rejects.toThrow('full');
+		stop();
+		expect(await db.getRecord(applied.id)).toEqual(applied);
+		expect((await db.getSent(applied.id))?.files).toEqual([letterFile]);
+	});
+});
+
 describe('backup', () => {
 	const profile = { markdown: '## Skills', updatedAt: '2026-12-01T10:00:00.000Z' };
 	const cvDetails = { facts, updatedAt: '2026-12-02T10:00:00.000Z' };
+	const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-21' };
+	const sentLetter = {
+		type: 'letter' as const,
+		name: 'Alex-Mueller_Cover-letter_Nordlicht.pdf',
+		bytes: new Uint8Array([37, 80, 68, 70, 45])
+	};
 	const asFile = (value: unknown) => new Blob([JSON.stringify(value)]);
 	async function fill() {
 		await db.saveSettings(settings);
@@ -379,7 +482,8 @@ describe('backup', () => {
 		await db.saveTemplate('brief');
 		await db.saveLength('more');
 		await db.saveDraft({ url: '', text: 'draft', running: false });
-		await db.saveRecord(record);
+		await db.saveRecord(applied);
+		await db.saveSent(applied.id, [sentLetter]);
 	}
 
 	it('brings everything back in an empty browser', async () => {
@@ -406,14 +510,17 @@ describe('backup', () => {
 		const list = await db.getCertificates();
 		expect(list).toEqual([{ id: list[0].id, name: 'Zeugnis', pages: 2, size: 3 }]);
 		expect(await db.getCertificateFiles([list[0].id])).toEqual([new Uint8Array([37, 0, 255])]);
+		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
 	});
-	it('counts a certificate whose file is damaged, and has no field without any', async () => {
+	it('counts a certificate or sent entry that is damaged, and omits the field when empty', async () => {
 		await fill();
 		const [{ id }] = await db.getCertificates();
 		await putRaw('profile', 'damaged', `certificate-${id}`);
+		await putRaw('profile', 'damaged', `sent-${applied.id}`);
 		const { backup, unreadable } = await db.exportAll();
-		expect(unreadable).toBe(1);
+		expect(unreadable).toBe(2);
 		expect(JSON.stringify(backup)).not.toContain('certificates');
+		expect(JSON.stringify(backup)).not.toContain('"sent"');
 	});
 	it('replaces what was there, and copes with an empty backup and legacy app name', async () => {
 		await fill();
@@ -425,14 +532,44 @@ describe('backup', () => {
 		await db.importAll(legacy.data);
 		expect(await db.getProfile()).toBeUndefined();
 		expect(await db.getCertificates()).toEqual([]);
+		expect(await db.getSent(applied.id)).toBeUndefined();
 		expect((await db.listRecords()).records).toEqual([]);
+	});
+	it('leaves out sent files whose application is not in the backup', async () => {
+		await fill();
+		const { backup } = await db.exportAll();
+		const orphan = { ...backup.sent![0], id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0099' };
+		await db.importAll({ ...backup, sent: [...backup.sent!, orphan] });
+		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
+		expect(await db.getSent(orphan.id)).toBeUndefined();
+		const raw = await openDB('apply', 1);
+		expect(await raw.get('profile', `sent-${orphan.id}`)).toBeUndefined();
+		raw.close();
+	});
+	it('packs a backup up to the limit and refuses one above it or too long to build', async () => {
+		await fill();
+		const { backup } = await db.exportAll();
+		const full = db.toBackupFile(backup);
+		expect(full.ok).toBe(true);
+		const size = full.ok ? full.data.size : 0;
+		expect(db.toBackupFile(backup, size).ok).toBe(true);
+		expect(db.toBackupFile(backup, size - 1)).toEqual({ ok: false, code: 'backup-too-large' });
+		const stringify = vi.spyOn(JSON, 'stringify').mockImplementationOnce(() => {
+			throw new RangeError('Invalid string length');
+		});
+		expect(db.toBackupFile(backup)).toEqual({ ok: false, code: 'backup-too-large' });
+		stringify.mockRestore();
 	});
 	it('refuses a file that is not a complete backup', async () => {
 		await fill();
 		const { backup } = await db.exportAll();
 		const [known] = backup.certificates!;
+		const [knownSent] = backup.sent!;
+		const [knownFile] = knownSent.files;
 		const withCertificates = (...certificates: object[]) => asFile({ ...backup, certificates });
+		const withSent = (...sent: object[]) => asFile({ ...backup, sent });
 		expect((await db.readBackup(withCertificates(known))).ok).toBe(true);
+		expect((await db.readBackup(withSent(knownSent))).ok).toBe(true);
 		const bad = [
 			withCertificates({ ...known, id: '../photo' }),
 			withCertificates({ ...known, data: '<script>' }),
@@ -445,6 +582,19 @@ describe('backup', () => {
 					id: crypto.randomUUID()
 				}))
 			),
+			withSent({ ...knownSent, id: '../photo' }),
+			withSent({ ...knownSent, files: [{ ...knownFile, name: '../letter.pdf' }] }),
+			withSent({ ...knownSent, files: [{ ...knownFile, name: 'dir/letter.pdf' }] }),
+			withSent({ ...knownSent, files: [{ ...knownFile, name: 'letter.html' }] }),
+			withSent({ ...knownSent, files: [{ ...knownFile, name: '.pdf' }] }),
+			withSent({ ...knownSent, files: [{ ...knownFile, data: '<script>' }] }),
+			withSent({ ...knownSent, files: [{ ...knownFile, data: '' }] }),
+			withSent({
+				...knownSent,
+				files: [{ ...knownFile, data: 'A'.repeat(4 * Math.ceil(PDF_MAX_BYTES / 3)) }]
+			}),
+			withSent({ ...knownSent, files: [knownFile, knownFile] }),
+			withSent(knownSent, knownSent),
 			new Blob(['not json']),
 			asFile({ ...backup, app: 'other' }),
 			asFile({ ...backup, version: 2 }),
@@ -462,8 +612,9 @@ describe('backup', () => {
 		const { backup } = await db.exportAll();
 		const unstorable = { ...record, id: () => {} } as unknown as typeof record;
 		await expect(db.importAll({ ...backup, records: [unstorable] })).rejects.toThrow();
-		expect((await db.exportAll()).backup.records).toEqual([record]);
+		expect((await db.exportAll()).backup.records).toEqual([applied]);
 		expect((await db.exportAll()).backup.certificates).toEqual(backup.certificates);
+		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
 		expect(await db.getProfile()).toEqual(profile);
 	});
 });

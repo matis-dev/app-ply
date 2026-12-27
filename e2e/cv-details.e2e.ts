@@ -94,6 +94,10 @@ test('adds, refuses, and removes a photo', async ({ page, seed }) => {
 	await expect(page.getByRole('status')).toHaveText('Photo saved.');
 	await page.reload();
 	await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Your photo' })).toHaveAttribute(
+		'src',
+		/^data:image\/jpeg;base64,/
+	);
 	await page.getByRole('button', { name: 'Remove photo' }).click();
 	await expect(input).toBeFocused();
 	await page.reload();

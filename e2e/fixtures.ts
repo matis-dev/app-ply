@@ -192,6 +192,11 @@ type Seed = {
 	cvDetails?: boolean | CvFacts;
 	photo?: boolean;
 	certificates?: { id: string; name: string; pdf: Buffer }[];
+	sent?: {
+		id: string;
+		savedAt?: string;
+		files: { type: 'letter' | 'cv'; name: string; bytes: Buffer }[];
+	}[];
 	records?: ApplicationRecord[];
 	draft?: { url: string; text: string; running: boolean };
 	jobCriteria?: Criteria;
@@ -207,6 +212,7 @@ async function seed(
 		cvDetails,
 		photo,
 		certificates = [],
+		sent = [],
 		records,
 		draft,
 		jobCriteria,
@@ -233,6 +239,19 @@ async function seed(
 				return { id, name, pages, size: bytes.length };
 			});
 			if (files.length) write.objectStore('profile').put(files, 'certificates');
+			for (const entry of data.sent) {
+				write.objectStore('profile').put(
+					{
+						savedAt: entry.savedAt,
+						files: entry.files.map(({ type, name, base64 }) => ({
+							type,
+							name,
+							bytes: Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+						}))
+					},
+					`sent-${entry.id}`
+				);
+			}
 			if (data.draft) write.objectStore('drafts').put(data.draft, 'current');
 			if (data.jobCriteria) write.objectStore('settings').put(data.jobCriteria, 'jobCriteria');
 			if (data.jobList) write.objectStore('drafts').put(data.jobList, 'jobs');
@@ -257,6 +276,15 @@ async function seed(
 					base64: pdf.toString('base64')
 				}))
 			),
+			sent: sent.map(({ id, savedAt = '2026-12-21T10:00:00.000Z', files }) => ({
+				id,
+				savedAt,
+				files: files.map(({ type, name, bytes }) => ({
+					type,
+					name,
+					base64: bytes.toString('base64')
+				}))
+			})),
 			records: records ?? [],
 			draft,
 			jobCriteria,

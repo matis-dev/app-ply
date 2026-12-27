@@ -10,11 +10,26 @@ const asFile = (content: string) => ({
 
 test('moves everything to an empty browser', async ({ page, seed, inspect, otherPage: other }) => {
 	const pdf = makePdf(['Work']);
+	const sentLetter = makePdf(['Sent cover letter']);
 	const certificates = [
 		{ id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0fc001', name: 'Arbeitszeugnis', pdf }
 	];
-	const records = [withDocuments({ language: 'en' })];
-	await seed({ cvDetails: true, photo: true, records, certificates });
+	const records = [
+		{ ...withDocuments({ language: 'en' }), status: 'applied' as const, appliedAt: '2026-12-21' }
+	];
+	const sent = [
+		{
+			id: record.id,
+			files: [
+				{
+					type: 'letter' as const,
+					name: 'Alex-Mueller_Cover-letter_Nordlicht.pdf',
+					bytes: sentLetter
+				}
+			]
+		}
+	];
+	await seed({ cvDetails: true, photo: true, records, certificates, sent });
 	await page.goto('#/settings');
 	const waiting = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download backup' }).click();
@@ -55,6 +70,8 @@ test('moves everything to an empty browser', async ({ page, seed, inspect, other
 	await expect(other.getByRole('status')).toHaveText('Backup restored.');
 	await expect(other.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(other.getByRole('link', { name: 'Nordlicht' })).toBeVisible();
+	const restored = await downloadFrom(other, 'Download Cover letter');
+	expect(restored.bytes.equals(sentLetter)).toBe(true);
 	await other.goto('#/settings');
 	await expect(other.getByLabel('Model')).toHaveValue('sonnet');
 	await other.goto('#/profile/person');

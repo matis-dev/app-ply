@@ -28,6 +28,7 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 | Safe sources | Sources of web findings must be http or https links, and the page shows the site they really lead to. app-ply does not open them. For Gemini it asks Google where Google's own redirect links lead, and drops a finding whose link leads nowhere. | `src/lib/schemas.ts`, `src/lib/server/source-links.ts` |
 | Safe PDFs | Text is escaped, and the printed page cannot run scripts, reach the network, or read files. | `src/lib/server/render-pdf.ts` |
 | Clean certificates | A certificate is a file from someone else, and you pass it on to an employer. Each time it is added to an application, only what is drawn on its pages is copied. Scripts, actions, links, and attached files are left out. Certificates are never sent to the AI. | `src/lib/pdf/certificates.ts` |
+| Kept files open as PDF only | A kept file from storage or a restored backup always opens with the fixed type `application/pdf`, never as an HTML page of the extension. In backups, ids must be UUIDs, file names allow only letters, digits, `_`, `-`, and `.pdf`, each file is capped at 10 MB, and files without their application are left out. | `src/lib/ui/SentFiles.svelte`, `src/lib/schemas.ts`, `src/lib/storage/db.ts` |
 
 ## What is not covered
 

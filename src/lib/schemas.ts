@@ -193,6 +193,39 @@ export const certificatesSchema = z
 	.max(CERTIFICATES_MAX);
 export type Certificate = z.infer<typeof certificatesSchema>[number];
 
+const uniqueBy =
+	<K extends string>(key: K) =>
+	<T extends Record<K, string>>(list: T[]) =>
+		new Set(list.map((item) => item[key])).size === list.length;
+
+const sentFileBase = z.strictObject({
+	type: z.enum(['letter', 'cv']),
+	/** Letters, digits, `_`, `-`, and `.pdf` only, so a restored backup cannot carry a path or HTML name. */
+	name: short.regex(/^[A-Za-z0-9_-]+\.pdf$/)
+});
+export const sentFileSchema = sentFileBase.extend({
+	bytes: z
+		.instanceof(Uint8Array)
+		.refine((bytes) => bytes.length > 0 && bytes.length <= PDF_MAX_BYTES)
+});
+export type SentFile = z.infer<typeof sentFileSchema>;
+export const sentSchema = z.strictObject({
+	savedAt: z.iso.datetime(),
+	files: z.array(sentFileSchema).min(1).max(2).refine(uniqueBy('type'))
+});
+export type SentFiles = z.infer<typeof sentSchema>;
+
+/** Same decoded ceiling as `PDF_MAX_BYTES`, so a saved file always fits in a backup. */
+const pdfBase64 = z
+	.base64()
+	.min(1)
+	.max(Math.ceil(PDF_MAX_BYTES / 3) * 4)
+	.refine((data) => {
+		// Not a regex: one that looks for padding at the end takes seconds on a long run of `=`.
+		const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+		return (data.length / 4) * 3 - padding <= PDF_MAX_BYTES;
+	});
+
 /** `previous` is one step of undo; `request` is the change the owner is still typing. */
 const versions = <T extends z.ZodType>(content: T) => {
 	const version = z.strictObject({
@@ -411,16 +444,23 @@ export const backupSchema = z.strictObject({
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),
 	certificates: z
+		.array(certificateBase.extend({ data: pdfBase64 }))
+		.max(CERTIFICATES_MAX)
+		.refine(uniqueBy('id'))
+		.optional(),
+	sent: z
 		.array(
-			certificateBase.extend({
-				data: z
-					.base64()
+			z.strictObject({
+				id: z.uuid(),
+				savedAt: z.iso.datetime(),
+				files: z
+					.array(sentFileBase.extend({ data: pdfBase64 }))
 					.min(1)
-					.max(Math.ceil(PDF_MAX_BYTES / 3) * 4)
+					.max(2)
+					.refine(uniqueBy('type'))
 			})
 		)
-		.max(CERTIFICATES_MAX)
-		.refine((list) => new Set(list.map(({ id }) => id)).size === list.length)
+		.refine(uniqueBy('id'))
 		.optional(),
 	/** What new applications start with. */
 	template: templateSchema.optional(),

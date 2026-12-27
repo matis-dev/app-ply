@@ -44,3 +44,17 @@ Tested 2026-12-24 in Node 24 with `@cantoo/pdf-lib` 2.11.1, a letter-like file p
 - **`extractPages` in `pdfjs-dist` is not used,** although it can join PDFs too: it copies scripts, page actions, and embedded files into the result and has no way to leave them out.
 - **A file that was cut off can look complete.** Cut between two pages, it lost pages without an error, even in the strict mode of the package. So a file without `%%EOF` near its end is refused.
 - **Layers, links, and digital signatures.** A layer that is switched off in a certificate can become visible, because that setting is lost. Links stop working. A digital signature stays visible but can no longer be verified.
+
+## Keeping sent files
+
+Tested 2026-12-26 with Chrome 159, the made-up long letter and CV from `tests/long.ts`, and two generated 800 × 1000 pictures:
+
+| | Letter | CV |
+|---|---|---|
+| Without photo, all five templates | 57 to 90 KB | 108 to 166 KB |
+| WebP photo, all five templates | 1.5 to 2.2 MB | 1.6 to 2.2 MB |
+| JPEG photo, My design and Plain | 0.20 to 0.39 MB | 0.25 to 0.47 MB |
+
+- Chrome unpacks WebP images when printing to PDF, whereas JPEG images stay compressed, so new photos are stored as JPEG on a white ground (`src/lib/photo.ts`).
+- Printing the same text twice produces different bytes, so a kept file cannot be reproduced later and has to be stored as bytes.
+- Opening a `blob:` URL with `target="_blank"` opens a PDF tab when its type is fixed to `application/pdf`; a `text/html` blob opens as an extension page, so `src/lib/ui/SentFiles.svelte` hardcodes `application/pdf`.

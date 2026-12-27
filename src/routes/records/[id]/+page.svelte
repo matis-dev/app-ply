@@ -1,35 +1,134 @@
+<script module lang="ts">
+	import { invalidate } from '$app/navigation';
+	import { SvelteMap } from 'svelte/reactivity';
+	import { pagesToSend } from '#lib/documents/edit.ts';
+	import { makeSentFiles } from '#lib/documents/sent.ts';
+	import type { ErrorCode } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { ApplicationRecord } from '#lib/schemas.ts';
+	import { getPhoto, getRecord, saveSent } from '#lib/storage/db.ts';
+	import { notify } from '#lib/ui/notifications.svelte.ts';
+
+	/** The run that builds each application's sent PDFs. Survives switching to another application. */
+	const making = new SvelteMap<string, symbol>();
+	let copyProblem = $state<{ id: string; code: ErrorCode }>();
+	let viewing: string | undefined;
+
+	async function makeCopies(id: string, source?: { record: ApplicationRecord; photo?: string }) {
+		if (making.has(id)) return;
+		if (copyProblem?.id === id) copyProblem = undefined;
+		const run = Symbol();
+		making.set(id, run);
+		// After marking, `applied_saved` was just announced; the progress line is enough.
+		if (!source) notify(m.sent_making());
+		try {
+			const [target, photo] = source
+				? [source.record, source.photo]
+				: await Promise.all([getRecord(id), getPhoto()]);
+			if (!target || target.status !== 'applied' || !pagesToSend(target, photo).length) {
+				if (viewing === id) await invalidate('app-ply:records');
+				return;
+			}
+			const made = await makeSentFiles(target, photo);
+			// Undone meanwhile: these files show what was there before, so they are dropped.
+			if (making.get(id) !== run) return;
+			if (!made.ok) {
+				if (viewing === id) copyProblem = { id, code: made.code };
+				return;
+			}
+			const saved = await saveSent(id, made.data);
+			if (saved) {
+				await invalidate('app-ply:records');
+				if (viewing === id) notify(m.sent_saved());
+			} else if (viewing === id) {
+				await invalidate('app-ply:records');
+			}
+		} catch {
+			if (viewing === id && making.get(id) === run) copyProblem = { id, code: 'storage' };
+		} finally {
+			if (making.get(id) === run) making.delete(id);
+		}
+	}
+</script>
+
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
-	import type { ErrorCode } from '#lib/errors.ts';
 	import { formatDay, today } from '#lib/format.ts';
 	import { nextStep } from '#lib/next-step.ts';
-	import { m } from '#lib/paraglide/messages.js';
 	import { askedItems } from '#lib/posting-facts.ts';
-	import { deleteRecord, updateRecord } from '#lib/storage/db.ts';
+	import { deleteRecord, getSent, undoApplied, updateRecord } from '#lib/storage/db.ts';
 	import AnalysisFacts from '#lib/ui/AnalysisFacts.svelte';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
-	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
+	import SentFiles from '#lib/ui/SentFiles.svelte';
 
 	let { data }: PageProps = $props();
 	let dialog = $state<HTMLDialogElement>();
+	let undoDialog = $state<HTMLDialogElement>();
 	let problem = $state<ErrorCode>();
 	let day = $state(today());
 	let nextTitle = $state<HTMLElement>();
 
-	async function setApplied(id: string, appliedAt?: string) {
+	/** The id alone, so that reloading the same application clears nothing. */
+	const openId = $derived(data.record?.id);
+	$effect(() => {
+		const id = openId;
+		viewing = id;
+		problem = undefined;
+		return () => {
+			if (viewing === id) viewing = undefined;
+			if (copyProblem?.id === id) copyProblem = undefined;
+		};
+	});
+
+	async function markApplied(id: string, appliedAt: string) {
 		problem = undefined;
 		try {
-			const status = appliedAt ? 'applied' : 'considering';
-			const stored = await updateRecord(id, { status, appliedAt });
+			const stored = await updateRecord(id, { status: 'applied', appliedAt });
 			await invalidateAll();
 			// The button that was pressed is gone, so the focus goes to what changed.
 			nextTitle?.focus();
-			if (stored) notify(appliedAt ? m.applied_saved() : m.applied_undone());
+			if (!stored) return;
+			notify(m.applied_saved());
+			if (pagesToSend(stored, data.photo).length) {
+				void makeCopies(id, { record: stored, photo: data.photo });
+			}
+		} catch {
+			problem = 'storage';
+		}
+	}
+
+	async function undo(id: string) {
+		undoDialog?.close();
+		problem = undefined;
+		if (copyProblem?.id === id) copyProblem = undefined;
+		try {
+			const stored = await undoApplied(id);
+			// A run still going must not save over what is made after marking again.
+			making.delete(id);
+			await invalidateAll();
+			// The button that was pressed is gone, so the focus goes to what changed.
+			nextTitle?.focus();
+			if (stored) notify(m.applied_undone());
+		} catch {
+			problem = 'storage';
+		}
+	}
+
+	/** Asks when there are files to lose. Read now: another tab may have saved them meanwhile. */
+	async function requestUndo(id: string) {
+		problem = undefined;
+		try {
+			const sent = await getSent(id);
+			if (viewing !== id) return;
+			if (!sent) return await undo(id);
+			undoDialog?.showModal();
+			// Show them too, if this page does not know about them yet.
+			if (!data.sent) await invalidate('app-ply:records');
 		} catch {
 			problem = 'storage';
 		}
@@ -57,6 +156,9 @@
 	{const asks = $derived(askedItems(analysis))}
 	{const step = $derived(nextStep(data.record))}
 	{const against = $derived(analysis.verdict.recommendation === 'skip')}
+	{const hasDocuments = $derived(pagesToSend(data.record, data.photo).length > 0)}
+	{const isMaking = $derived(making.has(id))}
+	{const sentProblem = $derived(copyProblem?.id === id ? copyProblem.code : undefined)}
 	{const letter = $derived(
 		resolve('/records/[id]/[document=documentType]', { id, document: 'letter' })
 	)}
@@ -90,14 +192,25 @@
 			{:else if appliedAt}
 				<p>{m.applied_text({ date: formatDay(appliedAt) })} {m.next_done()}</p>
 				<div class="row">
-					<button type="button" onclick={() => setApplied(id)}>{m.applied_undo()}</button>
+					<button type="button" onclick={() => void requestUndo(id)}>{m.applied_undo()}</button>
 				</div>
 			{/if}
 		</section>
+		{#if appliedAt && (data.sent || isMaking || hasDocuments)}
+			<SentFiles
+				sent={data.sent}
+				making={isMaking}
+				problem={sentProblem}
+				onretry={() => void makeCopies(id)}
+			/>
+		{/if}
 		{#if !appliedAt}
 			<section class="group">
 				<h2>{m.applied_title()}</h2>
-				<p class="hint" id="applied-hint">{m.applied_hint()}</p>
+				<p class="hint" id="applied-hint">
+					{m.applied_hint()}{#if hasDocuments}
+						{m.applied_copy()}{/if}
+				</p>
 				<label for="applied">{m.applied_date()}</label>
 				<div class="row">
 					<input
@@ -111,7 +224,7 @@
 						type="button"
 						class={{ primary: step === 'send' }}
 						disabled={!day}
-						onclick={() => setApplied(id, day)}
+						onclick={() => markApplied(id, day)}
 					>
 						{m.applied_mark()}
 					</button>
@@ -129,6 +242,16 @@
 			</button>
 		</div>
 	</aside>
+	<dialog bind:this={undoDialog} aria-labelledby="undo-title">
+		<div class="stack">
+			<h2 id="undo-title">{m.sent_undo_title()}</h2>
+			<p>{m.sent_undo_text()}</p>
+			<div class="row">
+				<button type="button" onclick={() => undoDialog?.close()}>{m.sent_keep()}</button>
+				<button type="button" class="danger" onclick={() => undo(id)}>{m.sent_undo()}</button>
+			</div>
+		</div>
+	</dialog>
 	<dialog bind:this={dialog} aria-labelledby="delete-title">
 		<div class="stack">
 			<h2 id="delete-title">{m.record_delete_title({ name: analysis.company.name })}</h2>

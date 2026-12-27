@@ -28,6 +28,8 @@ export const errorMessages = {
 	'render-failed': m.error_render_failed,
 	'photo-unreadable': m.error_photo_unreadable,
 	'backup-invalid': m.error_backup_invalid,
+	'backup-too-large': m.error_backup_too_large,
+	'copy-too-long': m.error_copy_too_long,
 	'certificate-unreadable': m.error_certificate_unreadable,
 	'certificate-protected': m.error_certificate_protected,
 	'certificate-too-large': m.error_certificate_too_large,

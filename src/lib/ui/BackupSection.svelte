@@ -6,7 +6,14 @@
 	import { formatDate, today } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Backup } from '../schemas';
-	import { exportAll, importAll, listRecords, noteBackup, readBackup } from '../storage/db';
+	import {
+		exportAll,
+		importAll,
+		listRecords,
+		noteBackup,
+		readBackup,
+		toBackupFile
+	} from '../storage/db';
 	import { notify } from './notifications.svelte.ts';
 	import Problem from './Problem.svelte';
 
@@ -19,8 +26,12 @@
 		problem = undefined;
 		try {
 			const { backup, unreadable } = await exportAll();
-			const file = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-			download(file, `app-ply-backup-${today()}.json`);
+			const file = toBackupFile(backup);
+			if (!file.ok) {
+				problem = file.code;
+				return;
+			}
+			download(file.data, `app-ply-backup-${today()}.json`);
 			await noteBackup(backup.exportedAt);
 			notify(unreadable ? m.backup_incomplete({ count: unreadable }) : m.backup_downloaded());
 		} catch {

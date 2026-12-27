@@ -5,6 +5,7 @@ import { download } from './download';
 import { readPhoto } from './photo';
 
 const sizes: [number, number][] = [];
+const steps: string[] = [];
 class FakeCanvas {
 	constructor(
 		public width: number,
@@ -12,7 +13,15 @@ class FakeCanvas {
 	) {
 		sizes.push([width, height]);
 	}
-	getContext = () => ({ drawImage: () => {} });
+	getContext = () => {
+		const context = {
+			fillStyle: '',
+			fillRect: (x: number, y: number, w: number, h: number) =>
+				steps.push(`fill:${context.fillStyle}:${x},${y},${w},${h}`),
+			drawImage: () => steps.push('draw')
+		};
+		return context;
+	};
 	convertToBlob = ({ type }: { type: string }) => Promise.resolve(new Blob(['image'], { type }));
 }
 const image = (width: number, height: number) =>
@@ -20,6 +29,7 @@ const image = (width: number, height: number) =>
 
 beforeEach(() => {
 	sizes.length = 0;
+	steps.length = 0;
 	vi.stubGlobal('OffscreenCanvas', FakeCanvas);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -28,12 +38,13 @@ describe('readPhoto', () => {
 	const png = new Blob(['x'], { type: 'image/png' });
 	const refused = { ok: false, code: 'photo-unreadable' };
 
-	it('draws the photo again, no larger than print needs', async () => {
+	it('draws the photo onto white as a JPEG, no larger than print needs', async () => {
 		image(4000, 3000);
 		expect(await readPhoto(png)).toEqual({
 			ok: true,
-			data: `data:image/webp;base64,${btoa('image')}`
+			data: `data:image/jpeg;base64,${btoa('image')}`
 		});
+		expect(steps).toEqual(['fill:#ffffff:0,0,1000,750', 'draw']);
 		image(300, 200);
 		await readPhoto(png);
 		expect(sizes).toEqual([

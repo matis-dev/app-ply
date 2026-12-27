@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
+import { toBase64 } from './base64';
 import { newDocuments } from './documents/edit';
 import {
 	analysisReply,
@@ -9,10 +11,12 @@ import {
 	defaultSettings,
 	httpUrl,
 	lengthSchema,
+	PDF_MAX_BYTES,
 	photoSchema,
 	POSTING_MAX,
 	recordSchema,
 	researchSchema,
+	sentSchema,
 	settingsSchema,
 	templateSchema
 } from './schemas';
@@ -159,5 +163,58 @@ describe('schemas', () => {
 			`${photo}\n`
 		])
 			expect(photoSchema.safeParse(value).success, value).toBe(false);
+	});
+	it('still accepts a backup saved before sent files existed', () => {
+		const saved = JSON.parse(readFileSync('tests/backup-slice-2.json', 'utf8')) as unknown;
+		expect(backupSchema.safeParse(saved).success).toBe(true);
+	});
+	it('allows a sent file up to PDF_MAX_BYTES both in storage and in a backup', () => {
+		const exact = new Uint8Array(PDF_MAX_BYTES);
+		const over = new Uint8Array(PDF_MAX_BYTES + 1);
+		const savedAt = '2026-12-26T10:00:00.000Z';
+		expect(
+			sentSchema.safeParse({
+				savedAt,
+				files: [{ type: 'letter', name: 'Alex_Cover-letter_Nordlicht.pdf', bytes: exact }]
+			}).success
+		).toBe(true);
+		for (const bytes of [new Uint8Array(0), over])
+			expect(
+				sentSchema.safeParse({
+					savedAt,
+					files: [{ type: 'letter', name: 'Alex_Cover-letter_Nordlicht.pdf', bytes }]
+				}).success
+			).toBe(false);
+		const backupWith = (bytes: Uint8Array) =>
+			backupSchema.safeParse({
+				app: 'app-ply',
+				version: 1,
+				exportedAt: savedAt,
+				records: [],
+				sent: [
+					{
+						id: record.id,
+						savedAt,
+						files: [
+							{ type: 'letter', name: 'Alex_Cover-letter_Nordlicht.pdf', data: toBase64(bytes) }
+						]
+					}
+				]
+			}).success;
+		expect(backupWith(exact)).toBe(true);
+		expect(backupWith(over)).toBe(false);
+	});
+	it('a backup file with one endless run of padding does not freeze the page', () => {
+		const data = `${'='.repeat(40_000)}A`;
+		const id = record.id;
+		const savedAt = '2026-12-26T10:00:00.000Z';
+		const base = { app: 'app-ply', version: 1, exportedAt: savedAt, records: [] };
+		const start = performance.now();
+		for (const hostile of [
+			{ certificates: [{ id, name: 'Zeugnis', pages: 1, data }] },
+			{ sent: [{ id, savedAt, files: [{ type: 'cv', name: 'Alex_CV.pdf', data }] }] }
+		])
+			expect(backupSchema.safeParse({ ...base, ...hostile }).success).toBe(false);
+		expect(performance.now() - start).toBeLessThan(500);
 	});
 });

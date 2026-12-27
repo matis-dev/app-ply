@@ -132,6 +132,7 @@
   - Whether a real AI keeps a salary or start date that the owner typed into a letter when it revises or shortens the text. Last tried on 2026-12-24 with one made-up letter, shortened on Claude Sonnet; not tried on Gemini.
   - Whether a real AI shortens a CV enough to fit one page. The stand-in always answers with a short text.
   - Tests join made-up certificates only. After an update of `@cantoo/pdf-lib`, join a real one and look at every page, above all signatures and stamps.
+  - No test uses a real photo; browser tests use a two-pixel square and the PDF size spike used generated images. After changing photo encoding, add a real photo and compare a printed letter with an older PDF.
   - The minimum Chrome version is written by hand in `src/extension/manifest.ts`. No test compares it with the CSS that is used.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
   - Tests for structured posting data (`job-data.spec.ts`, `fetch-posting.spec.ts`) use made-up pages; a job system can change its JSON-LD format without failing the suite. Last tried on 2026-12-24 with the built helper and real links: Ashby, HelloFresh, Recruitee, Personio, Greenhouse, N26, Teamtailor, and Join worked. Workday answered the helper with 429, also for a single request, while the saved page was read correctly. No page stated a closing date in its data, so that part has never met a real page.
@@ -152,6 +153,7 @@
 - An AI provider or model in `src/lib/providers.ts` → `settingsSchema`, `src/lib/server/cli/ai.ts` and an adapter, `src/lib/ui/model-names.ts`, `messages/en.json` (models, the two login and install errors), a stand-in in `e2e/bin/`, `README.md`, `docs/security.md`; raise `PROTOCOL`
 - A permission in `src/extension/manifest.ts` → the table in `README.md`
 - A stored key in `src/lib/storage/db.ts` (`template`, `length`, …) → `exportAll`, `importAll`, and `backupSchema`, or it is missing from backups
+- Size limit for a kept file (`PDF_MAX_BYTES`) → stated both when saving (`sentSchema` / `makeSentFiles`) and in `backupSchema` (`pdfBase64`); they must stay equal or one saved file makes a backup impossible to restore
 - `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`. Not every section belongs to the CV details: profile text, template, and certificates are left out of `editing` in `src/routes/profile/[[section=profileSection]]/+page.svelte`
 - A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile

@@ -20,8 +20,12 @@ export async function readPhoto(file: Blob): Promise<Result<string>> {
 			Math.max(1, Math.round(image.width * scale)),
 			Math.max(1, Math.round(image.height * scale))
 		);
-		canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-		const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.92 });
+		const context = canvas.getContext('2d')!;
+		// JPEG has no transparency; without a white ground, transparent edges turn black.
+		context.fillStyle = '#ffffff';
+		context.fillRect(0, 0, canvas.width, canvas.height);
+		context.drawImage(image, 0, 0, canvas.width, canvas.height);
+		const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
 		return { ok: true, data: photoSchema.parse(await toDataUrl(blob)) };
 	} catch {
 		return fail('photo-unreadable');

@@ -1,4 +1,4 @@
-import { openDB, type IDBPDatabase } from 'idb';
+import { openDB, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { z } from 'zod';
 import { fromBase64, toBase64 } from '../base64';
 import { fail, type Result } from '../errors';
@@ -17,6 +17,7 @@ import {
 	photoSchema,
 	profileSchema,
 	recordSchema,
+	sentSchema,
 	settingsSchema,
 	templateSchema,
 	type ApplicationRecord,
@@ -28,6 +29,8 @@ import {
 	type Draft,
 	type JobList,
 	type Profile,
+	type SentFile,
+	type SentFiles,
 	type Settings
 } from '../schemas';
 import type { TemplateId } from '../templates';
@@ -40,6 +43,7 @@ const LENGTH = 'length';
 const CERTIFICATES = 'certificates';
 /** Each file has its own key, so the list loads without them. */
 const fileKey = (id: string) => `certificate-${id}`;
+const sentKey = (id: string) => `sent-${id}`;
 const LOOK_UP = 'lookUpCompany';
 const CRITERIA = 'jobCriteria';
 const COMPARE = 'compareJobs';
@@ -99,6 +103,7 @@ export const getDismissedJobs = async () => (await getStoredDismissed()) ?? [];
 export const getJobList = () => read('drafts', JOBS, jobListSchema);
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
 export const getRecord = (id: string) => read('records', id, recordSchema);
+export const getSent = (id: string) => read('profile', sentKey(id), sentSchema);
 
 const watchers = new Set<() => void>();
 /** Calls back whenever the answer of `isBackupDue` may have changed. Returns how to stop. */
@@ -157,32 +162,19 @@ export const saveDraft = async (value: Draft) =>
 export const saveRecord = async (value: ApplicationRecord) =>
 	keep('records', recordSchema.parse(value));
 
-type CertificateChange = {
-	list: Certificate[];
-	/** Without bytes, the file is deleted. */
-	file?: { id: string; bytes?: Uint8Array };
-};
-/**
- * Changes the list and its files together, or not at all. The list is read inside the transaction,
- * so nothing that another tab does at the same time is lost.
- */
-async function changeCertificates(
-	change: (list: Certificate[]) => CertificateChange | undefined
-): Promise<Certificate[] | undefined> {
-	const transaction = (await db()).transaction(['profile', 'settings'], 'readwrite');
-	const store = transaction.objectStore('profile');
+/** Runs a write across `stores` and records `CHANGED`, or rolls everything back on error. */
+async function writeIn<T>(
+	stores: string[],
+	act: (transaction: IDBPTransaction<unknown, string[], 'readwrite'>) => Promise<T | undefined>
+): Promise<T | undefined> {
+	const transaction = (await db()).transaction([...stores, 'settings'], 'readwrite');
 	try {
-		const stored = certificatesSchema.safeParse(await store.get(CERTIFICATES)).data;
-		const changed = change(stored ?? []);
-		if (!changed) return undefined;
-		const { list, file } = changed;
-		if (file?.bytes) await store.put(file.bytes, fileKey(file.id));
-		else if (file) await store.delete(fileKey(file.id));
-		await store.put(certificatesSchema.parse(list), CERTIFICATES);
+		const result = await act(transaction);
+		if (result === undefined) return undefined;
 		await transaction.objectStore('settings').put(new Date().toISOString(), CHANGED);
 		await transaction.done;
 		tellWatchers();
-		return list;
+		return result;
 	} catch (error) {
 		try {
 			transaction.abort();
@@ -193,6 +185,30 @@ async function changeCertificates(
 		throw error;
 	}
 }
+
+type CertificateChange = {
+	list: Certificate[];
+	/** Without bytes, the file is deleted. */
+	file?: { id: string; bytes?: Uint8Array };
+};
+/**
+ * Changes the list and its files together, or not at all. The list is read inside the transaction,
+ * so nothing that another tab does at the same time is lost.
+ */
+const changeCertificates = (
+	change: (list: Certificate[]) => CertificateChange | undefined
+): Promise<Certificate[] | undefined> =>
+	writeIn(['profile'], async (transaction) => {
+		const store = transaction.objectStore('profile');
+		const stored = certificatesSchema.safeParse(await store.get(CERTIFICATES)).data;
+		const changed = change(stored ?? []);
+		if (!changed) return undefined;
+		const { list, file } = changed;
+		if (file?.bytes) await store.put(file.bytes, fileKey(file.id));
+		else if (file) await store.delete(fileKey(file.id));
+		await store.put(certificatesSchema.parse(list), CERTIFICATES);
+		return list;
+	});
 
 export async function addCertificate({
 	name,
@@ -257,7 +273,40 @@ export async function updateRecord(
 	return updated;
 }
 
-export const deleteRecord = (id: string) => discard('records', id);
+/** Stores the files only if the application still exists and is still marked as applied. */
+export function saveSent(id: string, files: SentFile[]): Promise<SentFiles | undefined> {
+	const sent = sentSchema.parse({ savedAt: new Date().toISOString(), files });
+	return writeIn(['records', 'profile'], async (transaction) => {
+		const stored = recordSchema.safeParse(await transaction.objectStore('records').get(id)).data;
+		if (stored?.status !== 'applied') return undefined;
+		await transaction.objectStore('profile').put(sent, sentKey(id));
+		return sent;
+	});
+}
+
+/** Sets the status back and removes any kept files together, or changes nothing. */
+export const undoApplied = (id: string): Promise<ApplicationRecord | undefined> =>
+	writeIn(['records', 'profile'], async (transaction) => {
+		const records = transaction.objectStore('records');
+		const stored = recordSchema.safeParse(await records.get(id)).data;
+		if (!stored) return undefined;
+		const updated = recordSchema.parse({
+			...stored,
+			status: 'considering',
+			appliedAt: undefined
+		});
+		await records.put(updated);
+		await transaction.objectStore('profile').delete(sentKey(id));
+		return updated;
+	});
+
+export const deleteRecord = async (id: string) => {
+	await writeIn(['records', 'profile'], async (transaction) => {
+		await transaction.objectStore('records').delete(id);
+		await transaction.objectStore('profile').delete(sentKey(id));
+		return true;
+	});
+};
 
 /** Newest first. `unreadable` counts rows that no longer match the schema. */
 export async function listRecords() {
@@ -322,7 +371,33 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		return file ? [{ id, name, pages, data: toBase64(file) }] : [];
 	});
 	const { records } = stored;
-	const unreadable = stored.unreadable + listed.length - certificates.length;
+	const database = await db();
+	const rawSent = await Promise.all(
+		records.map(async ({ id }) => {
+			const raw: unknown = await database.get('profile', sentKey(id));
+			return { id, raw };
+		})
+	);
+	const sent: NonNullable<Backup['sent']> = [];
+	let unreadableSent = 0;
+	for (const { id, raw } of rawSent) {
+		if (raw === undefined) continue;
+		const parsed = sentSchema.safeParse(raw);
+		if (!parsed.success) {
+			unreadableSent++;
+			continue;
+		}
+		sent.push({
+			id,
+			savedAt: parsed.data.savedAt,
+			files: parsed.data.files.map(({ type, name, bytes }) => ({
+				type,
+				name,
+				data: toBase64(bytes)
+			}))
+		});
+	}
+	const unreadable = stored.unreadable + listed.length - certificates.length + unreadableSent;
 	const exportedAt = new Date().toISOString();
 	return {
 		backup: {
@@ -338,6 +413,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			cvDetails,
 			photo,
 			certificates: certificates.length ? certificates : undefined,
+			sent: sent.length ? sent : undefined,
 			template,
 			length,
 			draft,
@@ -345,6 +421,16 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		},
 		unreadable
 	};
+}
+
+/** Packs a backup into a JSON file, refusing one that would be too large to restore. */
+export function toBackupFile(backup: Backup, max = BACKUP_MAX): Result<Blob> {
+	try {
+		const file = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+		return file.size > max ? fail('backup-too-large') : { ok: true, data: file };
+	} catch {
+		return fail('backup-too-large');
+	}
 }
 
 export async function readBackup(file: Blob): Promise<Result<Backup>> {
@@ -362,6 +448,16 @@ export async function importAll(backup: Backup) {
 		...known,
 		bytes: fromBase64(data)
 	}));
+	const recordIds = new Set(backup.records.map(({ id }) => id));
+	const sent = backup.sent
+		?.filter(({ id }) => recordIds.has(id))
+		.map(({ id, savedAt, files }) => ({
+			id,
+			value: {
+				savedAt,
+				files: files.map(({ type, name, data }) => ({ type, name, bytes: fromBase64(data) }))
+			}
+		}));
 	const transaction = (await db()).transaction(STORES, 'readwrite');
 	const writes: Promise<unknown>[] = [transaction.done];
 	const put = (store: string, value: unknown, key?: string) => {
@@ -384,6 +480,7 @@ export async function importAll(backup: Backup) {
 			CERTIFICATES
 		);
 		for (const { id, bytes } of certificates ?? []) put('profile', bytes, fileKey(id));
+		for (const { id, value } of sent ?? []) put('profile', value, sentKey(id));
 		put('profile', backup.template, TEMPLATE);
 		put('profile', backup.length, LENGTH);
 		put('drafts', backup.draft, CURRENT);

@@ -317,3 +317,13 @@ By: user (planning-architect) · revisit if: most applications need only a few o
 Why: they follow the CV in the order of the list, and a new certificate would otherwise always come last.
 Rejected: the order of adding, where changing it means removing and adding again.
 By: user (planning-architect) · revisit if: never
+
+### 2026-12-26 — The letter and the CV are kept as two files, without the one PDF
+Why: certificates can add up to 30 MB to every application, and a backup holds 200 MB. They stay in the profile.
+Rejected: also keeping the one PDF with the certificates; a list of the ticked certificates, which can be wrong when the files were sent separately.
+By: user (planning-architect) · revisit if: it matters which certificates a company received
+
+### 2026-12-26 — New photos are stored as JPEG
+Why: Chrome unpacks a WebP photo inside a PDF. In a test, a letter with a photo had 1.5 MB with WebP and 0.2 MB with JPEG, which matters for downloads and for the kept files.
+Rejected: keeping WebP, which would fill a backup after roughly 50 to 75 applications.
+By: user (planning-architect) · revisit if: Chrome keeps WebP photos packed in a PDF

@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { analysis, cvAnswer, facts, letterText, photo } from '../../../tests/samples.ts';
+import { analysis, cvAnswer, facts, letterText, photo, record } from '../../../tests/samples.ts';
 import { documentsSchema, type Documents } from '../schemas';
 import { templateIds } from '../templates';
 import { buildCv } from './build-cv';
-import { cvWording, newDocuments, shortenRequest, toPage, withoutBlanks } from './edit';
+import {
+	cvWording,
+	newDocuments,
+	pagesToSend,
+	shortenRequest,
+	toPage,
+	withoutBlanks
+} from './edit';
 import { formatPeriod, labels, suggestLanguage } from './labels';
 
 describe('buildCv', () => {
@@ -143,5 +150,39 @@ describe('documents of a record', () => {
 		expect(shortenRequest(3, { type, template })).toContain(
 			`A line holds about ${characters} characters.`
 		);
+	});
+	it('picks letter then CV in the current language for pagesToSend, with photo only where on', () => {
+		expect(pagesToSend(record, photo)).toEqual([]);
+		expect(pagesToSend({ ...record, documents: fresh }, photo)).toEqual([]);
+
+		const letterOnly: Documents = {
+			...fresh,
+			letter: { de: { current: letter, request: '' } }
+		};
+		expect(pagesToSend({ ...record, documents: letterOnly })).toEqual([
+			{ type: 'letter', content: letter, language: 'de', template: 'styled' }
+		]);
+		expect(pagesToSend({ ...record, documents: letterOnly }, photo)).toEqual([
+			{ type: 'letter', content: letter, language: 'de', template: 'styled', photo }
+		]);
+
+		const otherLanguageCv: Documents = {
+			...letterOnly,
+			cv: { en: { current: cv, request: '' } }
+		};
+		expect(
+			pagesToSend({ ...record, documents: otherLanguageCv }, photo).map((p) => p.type)
+		).toEqual(['letter']);
+
+		const both: Documents = {
+			...letterOnly,
+			cv: { de: { current: cv, request: '' } }
+		};
+		const pages = pagesToSend({ ...record, documents: both }, photo);
+		expect(pages.map((p) => p.type)).toEqual(['letter', 'cv']);
+		expect(pages[0]).toHaveProperty('photo', photo);
+		expect(pages[1]).not.toHaveProperty('photo');
+		expect(pagesToSend({ ...record, documents: both })).not.toEqual(pages);
+		expect(pagesToSend({ ...record, documents: both })[0]).not.toHaveProperty('photo');
 	});
 });

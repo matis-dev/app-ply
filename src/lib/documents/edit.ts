@@ -1,5 +1,6 @@
 import type {
 	Analysis,
+	ApplicationRecord,
 	CvContent,
 	CvFacts,
 	CvLength,
@@ -50,6 +51,17 @@ export function toPage(documents: Documents, photo?: string): DocumentPageData |
 	}
 	const content = documents.cv[language]?.current;
 	return content && { type, content: withoutBlanks(content), length, ...base };
+}
+
+/** Letter, then CV, each only if written in the current language. Empty when there is nothing to keep. */
+export function pagesToSend(
+	{ documents }: Pick<ApplicationRecord, 'documents'>,
+	photo?: string
+): DocumentPageData[] {
+	if (!documents) return [];
+	return (['letter', 'cv'] as const)
+		.map((type) => toPage({ ...documents, type }, photo))
+		.filter((page) => page !== undefined);
 }
 
 /** Most lines of a CV are bullets that end before the edge, so there the template hardly matters. */
