@@ -518,6 +518,7 @@ test('fits a 360 px screen without sideways scrolling when files are kept or mis
 });
 
 test('visual and axe: kept files', async ({ page, seed, inspect }) => {
+	await page.clock.setFixedTime('2026-12-21T10:00:00Z');
 	await seed({
 		records: [applied()],
 		sent: [
@@ -541,6 +542,7 @@ test('visual and axe: application marked before this update shows missing notice
 	seed,
 	inspect
 }) => {
+	await page.clock.setFixedTime('2026-12-21T10:00:00Z');
 	await seed({ records: [applied()] });
 	await page.goto(`#/records/${record.id}`);
 	await expect(page.getByText('There is no copy of what you sent.')).toBeVisible();
@@ -549,6 +551,7 @@ test('visual and axe: application marked before this update shows missing notice
 });
 
 test('visual and axe: undo confirmation dialog', async ({ page, seed, inspect }) => {
+	await page.clock.setFixedTime('2026-12-21T10:00:00Z');
 	await seed({
 		records: [applied()],
 		sent: [

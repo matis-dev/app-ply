@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -436,14 +437,15 @@ describe('sent files', () => {
 		expect(await db.getSent(other.id)).toBeUndefined();
 		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(false);
 	});
-	it('undoApplied deletes outcomes and files and keeps the texts, and ignores a deleted application', async () => {
+	it('undoApplied deletes follow-up day, outcomes, and files and keeps the texts, and ignores a deleted application', async () => {
 		const documents = newDocuments(record.analysis);
-		const withOutcomes = {
+		const withFollowUp = {
 			...applied,
 			documents,
+			followUpOn: '2027-01-10',
 			outcomes: [{ type: 'interview' as const, date: '2027-01-10' }]
 		};
-		await db.saveRecord(withOutcomes);
+		await db.saveRecord(withFollowUp);
 		await db.saveSent(applied.id, [letterFile]);
 
 		const undone = await db.undoApplied(applied.id);
@@ -451,6 +453,11 @@ describe('sent files', () => {
 		expect(await db.getRecord(applied.id)).toEqual({ ...record, documents });
 		expect(await db.getSent(applied.id)).toBeUndefined();
 		expect(await db.undoApplied(other.id)).toBeUndefined();
+
+		const cleared = { ...applied, followUpOn: null };
+		await db.saveRecord(cleared);
+		expect(await db.undoApplied(applied.id)).toEqual(record);
+		expect((await db.getRecord(applied.id))?.followUpOn).toBeUndefined();
 	});
 	it('deleteRecord removes the application and its files while keeping another application', async () => {
 		await db.saveRecord(applied);
@@ -567,6 +574,41 @@ describe('backup', () => {
 		expect(unreadable).toBe(2);
 		expect(JSON.stringify(backup)).not.toContain('certificates');
 		expect(JSON.stringify(backup)).not.toContain('"sent"');
+	});
+	it('brings back a changed and a cleared follow-up day, and still restores backup-slice-2.json', async () => {
+		const changed = {
+			...record,
+			status: 'applied' as const,
+			appliedAt: '2026-12-21',
+			followUpOn: '2027-01-10'
+		};
+		const cleared = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+			createdAt: '2026-12-02T10:00:00.000Z',
+			status: 'applied' as const,
+			appliedAt: '2026-12-21',
+			followUpOn: null
+		};
+		await db.saveRecord(changed);
+		await db.saveRecord(cleared);
+		const { backup } = await db.exportAll();
+		const file = asFile(backup);
+
+		globalThis.indexedDB = new IDBFactory();
+		vi.resetModules();
+		db = await import('./db');
+		const read = await db.readBackup(file);
+		if (!read.ok) throw new Error(read.code);
+		await db.importAll(read.data);
+		expect((await db.getRecord(changed.id))?.followUpOn).toBe('2027-01-10');
+		expect((await db.getRecord(cleared.id))?.followUpOn).toBeNull();
+
+		const slice2 = new Blob([readFileSync('tests/backup-slice-2.json')]);
+		const old = await db.readBackup(slice2);
+		if (!old.ok) throw new Error(old.code);
+		await db.importAll(old.data);
+		expect((await db.listRecords()).records).toHaveLength(2);
 	});
 	it('replaces what was there, and copes with an empty backup and legacy app name', async () => {
 		await fill();

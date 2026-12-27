@@ -269,6 +269,8 @@ export const recordSchema = z
 		createdAt: z.iso.datetime(),
 		status: z.enum(['considering', 'applied']),
 		appliedAt: z.iso.date().optional(),
+		/** Missing: 14 days after applying. A day: chosen by the owner. Null: cleared, never asks. */
+		followUpOn: z.iso.date().nullable().optional(),
 		/** Missing until an outcome is recorded. Only present on an applied application. */
 		outcomes: z.array(outcomeSchema).max(OUTCOMES_MAX).refine(uniqueOutcomes).optional(),
 		url: httpUrl.optional(),
@@ -279,9 +281,9 @@ export const recordSchema = z
 		documents: documentsSchema.optional()
 	})
 	.refine(
-		({ status, appliedAt, outcomes }) =>
+		({ status, appliedAt, followUpOn, outcomes }) =>
 			(status === 'applied') === (appliedAt !== undefined) &&
-			(status === 'applied' || outcomes === undefined)
+			(status === 'applied' || (followUpOn === undefined && outcomes === undefined))
 	);
 export type ApplicationRecord = z.infer<typeof recordSchema>;
 

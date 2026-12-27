@@ -55,15 +55,23 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
+	import { followUp } from '#lib/follow-up.ts';
 	import { formatDay, today } from '#lib/format.ts';
 	import { nextStep } from '#lib/next-step.ts';
 	import { addOutcome, removeOutcome } from '#lib/outcomes.ts';
 	import { askedItems } from '#lib/posting-facts.ts';
 	import type { Outcome } from '#lib/schemas.ts';
-	import { deleteRecord, getSent, undoApplied, updateRecord } from '#lib/storage/db.ts';
+	import {
+		deleteRecord,
+		getSent,
+		undoApplied,
+		updateRecord,
+		type RecordChange
+	} from '#lib/storage/db.ts';
 	import AnalysisFacts from '#lib/ui/AnalysisFacts.svelte';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
+	import FollowUpSection from '#lib/ui/FollowUp.svelte';
 	import OutcomeSection from '#lib/ui/Outcome.svelte';
 	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
@@ -89,6 +97,11 @@
 		};
 	});
 
+	function nextAppliedText(due: boolean, step: ReturnType<typeof nextStep>) {
+		if (due) return m.next_follow_up();
+		return step === 'done' ? m.next_done() : m.next_wait();
+	}
+
 	async function markApplied(id: string, appliedAt: string) {
 		problem = undefined;
 		try {
@@ -106,15 +119,15 @@
 		}
 	}
 
-	async function changeOutcomes(
+	async function changeApplied(
 		id: string,
-		change: (list: Outcome[] | undefined) => Outcome[],
+		change: (record: ApplicationRecord) => RecordChange | undefined,
 		savedMessage: string
 	): Promise<boolean> {
 		problem = undefined;
 		try {
 			const stored = await updateRecord(id, (record) =>
-				record.status === 'applied' ? { outcomes: change(record.outcomes) } : undefined
+				record.status === 'applied' ? change(record) : undefined
 			);
 			await invalidateAll();
 			if (!stored) {
@@ -128,6 +141,13 @@
 			return false;
 		}
 	}
+
+	const saveFollowUp = (id: string, next: string | null) =>
+		changeApplied(
+			id,
+			(record) => (record.outcomes?.length ? undefined : { followUpOn: next }),
+			next ? m.follow_next({ date: formatDay(next) }) : m.follow_cleared()
+		);
 
 	async function undo(id: string) {
 		undoDialog?.close();
@@ -185,6 +205,7 @@
 	{const { id, analysis, appliedAt } = $derived(data.record)}
 	{const asks = $derived(askedItems(analysis))}
 	{const step = $derived(nextStep(data.record))}
+	{const reminder = $derived(followUp(data.record))}
 	{const against = $derived(analysis.verdict.recommendation === 'skip')}
 	{const hasDocuments = $derived(pagesToSend(data.record, data.photo).length > 0)}
 	{const isMaking = $derived(making.has(id))}
@@ -222,21 +243,38 @@
 			{:else if appliedAt}
 				<p>
 					{m.applied_text({ date: formatDay(appliedAt) })}
-					{step === 'done' ? m.next_done() : m.next_wait()}
+					{nextAppliedText(!!reminder?.due, step)}
 				</p>
 				<div class="row">
 					<button type="button" onclick={() => void requestUndo(id)}>{m.applied_undo()}</button>
 				</div>
 			{/if}
 		</section>
+		{#if reminder}
+			{#key id}
+				<FollowUpSection
+					day={reminder.day}
+					due={reminder.due}
+					onsave={(next: string | null) => saveFollowUp(id, next)}
+				/>
+			{/key}
+		{/if}
 		{#if appliedAt}
 			{#key id}
 				<OutcomeSection
 					outcomes={data.record.outcomes ?? []}
 					onadd={(entry: Outcome) =>
-						changeOutcomes(id, (list) => addOutcome(list, entry), m.outcome_saved())}
+						changeApplied(
+							id,
+							(record) => ({ outcomes: addOutcome(record.outcomes, entry) }),
+							m.outcome_saved()
+						)}
 					onremove={(entry: Outcome) =>
-						changeOutcomes(id, (list) => removeOutcome(list, entry), m.outcome_removed())}
+						changeApplied(
+							id,
+							(record) => ({ outcomes: removeOutcome(record.outcomes, entry) }),
+							m.outcome_removed()
+						)}
 				/>
 			{/key}
 		{/if}

@@ -158,5 +158,6 @@
 - `src/app.css` styles for headings, lists, or text → the reset in all five document templates (`src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`), or the preview differs from the PDF
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`. Not every section belongs to the CV details: profile text, template, and certificates are left out of `editing` in `src/routes/profile/[[section=profileSection]]/+page.svelte`
 - A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
+- A browser test with an applied application → fix the clock (`page.clock.setFixedTime`), or its state and list order change 14 days after its day of applying
 
 <!-- m-skills-fingerprint: 2756467879 -->

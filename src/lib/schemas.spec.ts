@@ -180,6 +180,20 @@ describe('schemas', () => {
 		expect(accepts([{ type: 'interview', date: '2026-12-21' }], record)).toBe(false);
 		expect(accepts([], record)).toBe(false);
 	});
+	it('accepts a follow-up day or null only on an applied application, and rejects invalid dates', () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };
+		const accepts = (followUpOn: unknown, base: object = applied) =>
+			recordSchema.safeParse({ ...base, followUpOn }).success;
+
+		expect(accepts(undefined)).toBe(true);
+		expect(accepts('2027-01-04')).toBe(true);
+		expect(accepts(null)).toBe(true);
+
+		for (const bad of ['2026-02-30', '2026-02-29', '2026-13-01', '04.01.2027', '10000-01-01', ''])
+			expect(accepts(bad), bad).toBe(false);
+		expect(accepts('2027-01-04', record)).toBe(false);
+		expect(accepts(null, record)).toBe(false);
+	});
 	it('accepts every known template and rejects unknown names', () => {
 		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);
 		for (const bad of ['', 'modern', 'Styled', '__proto__'])
