@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { analysedOn } from '../analyse';
 	import { formatDate, formatDay } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ApplicationRecord, ListedJob } from '../schemas';
@@ -41,7 +42,7 @@
 {#if otherLanguage}<p class="notice careful">{m.jobs_is_other_language()}</p>{/if}
 {#if earlier}
 	<p class="notice careful">
-		{m.jobs_earlier({ date: formatDate(earlier.createdAt) })}
+		{m.jobs_earlier({ date: formatDate(analysedOn(earlier)) })}
 		<a href={resolve('/records/[id]', { id: earlier.id })}>{m.analyse_earlier_link()}</a>
 	</p>
 {/if}

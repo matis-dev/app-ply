@@ -68,6 +68,7 @@
 		updateRecord,
 		type RecordChange
 	} from '#lib/storage/db.ts';
+	import AnalyseAgain from '#lib/ui/AnalyseAgain.svelte';
 	import AnalysisFacts from '#lib/ui/AnalysisFacts.svelte';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
@@ -221,6 +222,14 @@
 			<h1 tabindex="-1">{analysis.company.name}</h1>
 			<p class="lead">{analysis.role.title}</p>
 		</div>
+		{#key id}
+			<AnalyseAgain
+				record={data.record}
+				profile={data.profile}
+				settings={data.settings}
+				lookUpCompany={data.lookUpCompany}
+			/>
+		{/key}
 		<AnalysisSheet record={data.record} />
 	</div>
 	<aside class="pane details stack">

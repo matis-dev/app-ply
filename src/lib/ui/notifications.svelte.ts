@@ -9,7 +9,10 @@ export const notification = {
 	}
 };
 
-/** Confirms something that happened. Failures use Problem.svelte, which takes focus instead. */
+/**
+ * Confirms something that happened. Failures use Problem.svelte, which takes focus instead. Only a
+ * `quiet` one is announced here as well.
+ */
 export function notify(text: string) {
 	clearTimeout(timer);
 	message = text;

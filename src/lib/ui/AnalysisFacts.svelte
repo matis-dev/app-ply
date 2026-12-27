@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { analysedOn } from '../analyse';
 	import { formatDate, formatDay } from '../format';
 	import { closingDay, statedFacts } from '../posting-facts';
 	import type { ApplicationRecord } from '../schemas';
@@ -9,6 +10,7 @@
 	const language = $derived(record.analysis.language);
 	const facts = $derived(statedFacts(record.analysis));
 	const closing = $derived(closingDay(record.analysis));
+	const date = $derived(analysedOn(record));
 </script>
 
 <dl>
@@ -61,7 +63,7 @@
 	</div>
 	<div>
 		<dt>{m.sheet_analysed()}</dt>
-		<dd><time datetime={record.createdAt}>{formatDate(record.createdAt)}</time></dd>
+		<dd><time datetime={date}>{formatDate(date)}</time></dd>
 	</div>
 </dl>
 {#if record.url}

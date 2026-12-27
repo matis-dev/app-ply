@@ -140,6 +140,7 @@
 
 ## Recurring Propagation Sites
 
+- The date of an analysis → show it with `analysedOn` from `src/lib/analyse.ts`; `createdAt` is only the order of the list
 - A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `src/lib/ui/PostingAsksFor.svelte`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/posting-facts.ts` (facts and requested items of the posting), `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
 - A field in `analyseRequest` → the shared `postingAndProfile` in `src/lib/schemas.ts` only if letters and CVs should accept it too
 - An error code in `src/lib/errors.ts` → `messages/en.json`

@@ -540,5 +540,17 @@
 	"records_empty_title": "No applications yet",
 	"record_missing_text": "It may have been deleted, or it belongs to another browser.",
 	"sheet_analysed": "Analysed on",
-	"profile_build_wait": "Choose your CV or paste its text first."
+	"profile_build_wait": "Choose your CV or paste its text first.",
+	"again_button": "Analyse again",
+	"again_outdated": "Your profile has changed since this analysis.",
+	"again_letter": "Your letter may be based on an older analysis or profile.",
+	"again_cv": "Your CV may be based on an older analysis or profile.",
+	"again_both": "Your letter and CV may be based on an older analysis or profile.",
+	"again_hint_two": "Two AI runs, with the saved posting and your current profile. Your letter and CV stay as they are.",
+	"again_hint_one": "One AI run, with the saved posting and your current profile. The company lookup is turned off. Your letter and CV stay as they are.",
+	"again_running_hint": "This analysis stays until the new one is saved. Leaving this page stops the run.",
+	"again_interrupted": "The last run did not finish. This analysis is unchanged.",
+	"again_cancelled": "Cancelled. The analysis is unchanged.",
+	"again_done": "The new analysis is saved.",
+	"again_restore": "Bring back the analysis from {date}"
 }

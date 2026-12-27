@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analysis, research } from '../tests/samples';
 import type { Page } from '@playwright/test';
-import { expect, record, test } from './fixtures';
+import { APP, expect, record, test } from './fixtures';
 
 const text = 'Posting text';
 
@@ -255,6 +255,76 @@ test('without a profile, points to creating one', async ({ page, seed, inspect }
 	await inspect('analyse-no-profile');
 	await page.getByRole('link', { name: 'Create your profile' }).click();
 	await expect(page).toHaveURL('#/profile/text');
+});
+
+test('uses a profile saved in a second tab after the page opened', async ({
+	page,
+	context,
+	seed
+}) => {
+	await seed();
+	await page.goto('#/');
+	await page.getByLabel(text).fill('A posting');
+
+	const tab = await context.newPage();
+	await tab.goto(`${APP}#/profile/text`);
+	// Only the run that gets this profile fails, so the failure shows which one was sent.
+	await tab.getByRole('textbox', { name: 'Profile text' }).fill('[[fake:rate-limited]]');
+	await tab.getByRole('button', { name: 'Save profile' }).click();
+	await expect(tab.getByRole('status')).toHaveText('Profile saved.');
+	await tab.close();
+
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page.locator('.problem')).toContainText('usage limit');
+});
+
+test('starts no run when the profile is gone or cannot be read', async ({ page, seed, answer }) => {
+	await seed();
+	await page.goto('#/');
+	const analyse = page.getByRole('button', { name: 'Analyse posting' });
+	const cancel = page.getByRole('button', { name: 'Cancel' });
+	// A run would hang here and keep its Cancel button.
+	await answer('research', { ok: true, data: research }, { hold: true });
+	await page.getByLabel(text).fill('Keep this posting');
+
+	await page.evaluate(() => {
+		const get = Reflect.get(IDBObjectStore.prototype, 'get') as (
+			this: IDBObjectStore,
+			key: IDBValidKey | IDBKeyRange
+		) => IDBRequest<unknown>;
+		IDBObjectStore.prototype.get = function (key) {
+			if (this.name !== 'profile') return get.call(this, key);
+			IDBObjectStore.prototype.get = get;
+			throw new DOMException('unreadable', 'UnknownError');
+		};
+	});
+	await analyse.click();
+	await expect(page.locator('.problem')).toContainText('could not save or read');
+	await expect(page.locator('.problem')).toBeFocused();
+	await expect(cancel).toHaveCount(0);
+
+	await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('apply', 1);
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(new Error('open failed'));
+		});
+		const write = db.transaction('profile', 'readwrite');
+		write.objectStore('profile').delete('current');
+		await new Promise((resolve) => (write.oncomplete = resolve));
+		db.close();
+	});
+	await analyse.click();
+	await expect(page.getByRole('status')).toHaveText(
+		'You need a profile before you can analyse a posting.'
+	);
+	await expect(page.getByRole('link', { name: 'Create your profile' })).toBeVisible();
+	await expect(analyse).toBeDisabled();
+	await expect(cancel).toHaveCount(0);
+
+	await page.reload();
+	await expect(page.getByLabel(text)).toHaveValue('Keep this posting');
+	await expect(page.getByRole('heading', { name: 'Analysis interrupted' })).toHaveCount(0);
 });
 
 test('AI text is shown as text, never as markup', async ({ page, seed }) => {

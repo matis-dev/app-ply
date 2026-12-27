@@ -1,22 +1,22 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { z } from 'zod';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
+	import { analysedOn, analyse as runAnalysis } from '#lib/analyse.ts';
 	import { post } from '#lib/api.ts';
 	import type { ErrorCode } from '#lib/errors.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { httpUrl, POSTING_MAX, type ApplicationRecord } from '#lib/schemas.ts';
 	import {
-		analysisSchema,
-		httpUrl,
-		POSTING_MAX,
-		researchSchema,
-		type ApplicationRecord,
-		type Research
-	} from '#lib/schemas.ts';
-	import { findRecordByUrl, saveDraft, saveLookUpCompany, saveRecord } from '#lib/storage/db.ts';
+		findRecordByUrl,
+		getProfile,
+		saveDraft,
+		saveLookUpCompany,
+		saveRecord
+	} from '#lib/storage/db.ts';
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import { effortNames, modelNames } from '#lib/ui/model-names.ts';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
@@ -90,39 +90,40 @@
 		} else fetchProblem = reply.code;
 	}
 
-	async function analyse(event?: SubmitEvent) {
+	async function submit(event?: SubmitEvent) {
 		event?.preventDefault();
+		if (!data.settings || !data.profile) return;
 		const run = (controller = new AbortController());
 		problem = undefined;
 		interrupted = false;
 		unsaved = undefined;
-		const search = lookUpCompany;
-		researching = search;
-		notify(search ? m.analyse_researching() : m.analyse_running());
+		const lookUp = lookUpCompany;
+		researching = lookUp;
+		notify(lookUp ? m.analyse_researching() : m.analyse_running());
 		await keepDraft(true);
+		// Read now: another tab may have saved it after this page was opened.
+		const profile = await getProfile().catch(() => {
+			problem = 'storage';
+		});
+		if (controller !== run) return;
+		if (!profile) {
+			controller = undefined;
+			await keepDraft();
+			if (problem) return;
+			await invalidateAll();
+			notify(m.analyse_no_profile());
+			return;
+		}
 		const posting = text;
 		const link = httpUrl.safeParse(url).data;
-		let research: Research | undefined;
-		if (search) {
-			const found = await post(
-				'research',
-				{ settings: data.settings, posting },
-				researchSchema,
-				run.signal
-			);
-			if (controller !== run) return;
-			if (!run.signal.aborted) {
+		const reply = await runAnalysis(
+			{ settings: data.settings, profile: profile.markdown, posting, lookUp },
+			run.signal,
+			() => {
+				if (controller !== run) return;
 				researching = false;
 				notify(m.analyse_running());
 			}
-			// The analysis also works without findings. After a cancel, `post` starts nothing.
-			if (found.ok) research = found.data;
-		}
-		const reply = await post(
-			'analyse',
-			{ settings: data.settings, profile: data.profile?.markdown, posting, research },
-			analysisSchema,
-			run.signal
 		);
 		// The page was left: the draft stays marked as running, so coming back offers "Run again".
 		if (controller !== run) return;
@@ -132,13 +133,14 @@
 			await keepDraft();
 			return;
 		}
+		const { analysis, research, analysedAt } = reply.data;
 		const record: ApplicationRecord = {
 			id: crypto.randomUUID(),
-			createdAt: new Date().toISOString(),
+			createdAt: analysedAt,
 			status: 'considering',
 			...(link && { url: link }),
 			postingText: posting,
-			analysis: reply.data,
+			analysis,
 			...(research && { research })
 		};
 		try {
@@ -164,7 +166,7 @@
 <svelte:head><title>{m.nav_analyse()} · {m.app_name()}</title></svelte:head>
 
 <div class="panes halves">
-	<form class="pane stack" onsubmit={analyse}>
+	<form class="pane stack" onsubmit={submit}>
 		<div class="group">
 			<h1 tabindex="-1">{m.analyse_title()}</h1>
 			<p class="lead">{m.analyse_intro()}</p>
@@ -196,7 +198,7 @@
 		{#if fetchProblem}<Problem code={fetchProblem} />{/if}
 		{#if earlier}
 			<p class="notice careful">
-				{m.analyse_earlier({ date: formatDate(earlier.createdAt) })}
+				{m.analyse_earlier({ date: formatDate(analysedOn(earlier)) })}
 				<a href={resolve('/records/[id]', { id: earlier.id })}>{m.analyse_earlier_link()}</a>
 			</p>
 		{/if}
@@ -241,7 +243,7 @@
 		{#if problem}
 			<Problem code={problem}>
 				{#if problem !== 'storage'}
-					<button type="button" onclick={() => analyse()}>{m.run_again()}</button>
+					<button type="button" onclick={() => submit()}>{m.run_again()}</button>
 				{/if}
 			</Problem>
 		{/if}

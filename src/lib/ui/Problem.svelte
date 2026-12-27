@@ -4,7 +4,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { notify } from './notifications.svelte.ts';
 
-	let { code, children }: { code: ErrorCode; children?: Snippet } = $props();
+	type Props = {
+		code: ErrorCode;
+		/** Leaves the focus where it is, so nothing announces it: the caller has to `notify`. */
+		quiet?: boolean;
+		children?: Snippet;
+	};
+	let { code, quiet = false, children }: Props = $props();
 	/** What to run in the project folder when the helper is the problem. */
 	const commands: Partial<Record<ErrorCode, string>> = {
 		'helper-missing': 'pnpm helper:install',
@@ -18,8 +24,7 @@
 	}
 </script>
 
-<!-- Taking focus is the announcement, so this is not also a live region. -->
-<div class="problem" tabindex="-1" {@attach (node: HTMLElement) => node.focus()}>
+{#snippet body()}
 	<p>{errorMessages[code]()}</p>
 	{#if command}
 		<div class="row">
@@ -28,7 +33,16 @@
 		</div>
 	{/if}
 	{#if children}<div class="row">{@render children()}</div>{/if}
-</div>
+{/snippet}
+
+{#if quiet}
+	<div class="problem">{@render body()}</div>
+{:else}
+	<!-- Taking focus is the announcement, so this is not also a live region. -->
+	<div class="problem" tabindex="-1" {@attach (node: HTMLElement) => node.focus()}>
+		{@render body()}
+	</div>
+{/if}
 
 <style>
 	.problem {

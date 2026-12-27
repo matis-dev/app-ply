@@ -264,6 +264,15 @@ export type Outcome = z.infer<typeof outcomeSchema>;
 const uniqueOutcomes = (list: Outcome[]) =>
 	new Set(list.map(({ type, date }) => `${type}:${date}`)).size === list.length;
 
+/** One analysis with what it was based on. */
+const analysed = {
+	analysis: analysisSchema,
+	/** Missing when the search failed, and in records saved before there was one. */
+	research: researchSchema.optional(),
+	/** When this analysis was started. Missing until the first new one: then `createdAt`. */
+	analysedAt: z.iso.datetime().optional()
+};
+
 export const recordSchema = z
 	.strictObject({
 		id: z.uuid(),
@@ -276,9 +285,10 @@ export const recordSchema = z
 		outcomes: z.array(outcomeSchema).max(OUTCOMES_MAX).refine(uniqueOutcomes).optional(),
 		url: httpUrl.optional(),
 		postingText: z.string().min(1).max(POSTING_MAX),
-		analysis: analysisSchema,
-		/** Missing when the search failed, and in records saved before there was one. */
-		research: researchSchema.optional(),
+		...analysed,
+		previousAnalysis: z.strictObject(analysed).optional(),
+		/** Still true when the page closes mid-run, which is how a return visit knows. */
+		analysing: z.boolean().optional(),
 		documents: documentsSchema.optional(),
 		/** Private to the owner; never sent to any AI run. */
 		notes: z.string().max(NOTES_MAX).optional()

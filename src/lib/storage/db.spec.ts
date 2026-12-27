@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
+import { replaceAnalysis } from '../analyse';
 import { newDocuments } from '../documents/edit';
 import { addOutcome } from '../outcomes';
 import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, NOTES_MAX, PDF_MAX_BYTES } from '../schemas';
@@ -270,6 +271,39 @@ describe('partial changes', () => {
 		]);
 		expect(await db.getRecord(record.id)).toEqual({ ...record, documents, notes });
 	});
+	it('keeps both a replaced analysis and a note when saved at the same time, and keeps list order', async () => {
+		const newer = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+			createdAt: '2026-12-05T10:00:00.000Z'
+		};
+		await db.saveRecord(record);
+		await db.saveRecord(newer);
+		const nextAnalysis = {
+			...record.analysis,
+			verdict: { recommendation: 'skip' as const, note: 'New verdict.' }
+		};
+		const notes = 'Spoke with Anna while re-analysing.';
+		await Promise.all([
+			db.updateRecord(record.id, (stored) =>
+				replaceAnalysis(stored, {
+					analysis: nextAnalysis,
+					analysedAt: '2026-12-27T10:00:00.000Z'
+				})
+			),
+			db.updateRecord(record.id, { notes })
+		]);
+		const updated = await db.getRecord(record.id);
+		expect(updated?.analysis).toEqual(nextAnalysis);
+		expect(updated?.research).toBeUndefined();
+		expect(updated?.analysedAt).toBe('2026-12-27T10:00:00.000Z');
+		expect(updated?.previousAnalysis).toEqual({
+			analysis: record.analysis,
+			research: record.research
+		});
+		expect(updated?.notes).toBe(notes);
+		expect((await db.listRecords()).records.map(({ id }) => id)).toEqual([newer.id, record.id]);
+	});
 	it('writes nothing and leaves backup state alone when a function returns nothing', async () => {
 		await db.saveRecord(record);
 		await db.noteBackup(new Date().toISOString());
@@ -470,6 +504,21 @@ describe('sent files', () => {
 		await db.saveRecord(cleared);
 		expect(await db.undoApplied(applied.id)).toEqual(record);
 		expect((await db.getRecord(applied.id))?.followUpOn).toBeUndefined();
+
+		const reanalysed = {
+			...applied,
+			analysedAt: '2026-12-27T10:00:00.000Z',
+			previousAnalysis: { analysis: record.analysis, research: record.research },
+			analysing: true
+		};
+		await db.saveRecord(reanalysed);
+		const undoneReanalysed = await db.undoApplied(applied.id);
+		expect(undoneReanalysed).toEqual({
+			...record,
+			analysedAt: '2026-12-27T10:00:00.000Z',
+			previousAnalysis: { analysis: record.analysis, research: record.research },
+			analysing: true
+		});
 	});
 	it('deleteRecord removes the application and its files while keeping another application', async () => {
 		await db.saveRecord(applied);
@@ -526,6 +575,9 @@ describe('backup', () => {
 		...record,
 		status: 'applied' as const,
 		appliedAt: '2026-12-21',
+		analysedAt: '2026-12-27T10:00:00.000Z',
+		previousAnalysis: { analysis: record.analysis, research: record.research },
+		analysing: true,
 		notes: 'Phone screen with Anna\n<b>Keep as text</b>',
 		outcomes: [
 			{ type: 'interview' as const, date: '2027-01-10' },
@@ -578,6 +630,9 @@ describe('backup', () => {
 		expect(await db.getCertificateFiles([list[0].id])).toEqual([new Uint8Array([37, 0, 255])]);
 		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
 		expect((await db.getRecord(applied.id))?.notes).toBe(applied.notes);
+		expect((await db.getRecord(applied.id))?.analysedAt).toBe(applied.analysedAt);
+		expect((await db.getRecord(applied.id))?.previousAnalysis).toEqual(applied.previousAnalysis);
+		expect((await db.getRecord(applied.id))?.analysing).toBe(true);
 	});
 	it('counts a certificate or sent entry that is damaged, and omits the field when empty', async () => {
 		await fill();

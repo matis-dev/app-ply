@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
+	import { analysedOn } from '#lib/analyse.ts';
 	import { followUp } from '#lib/follow-up.ts';
 	import { formatDate, formatDay, today } from '#lib/format.ts';
 	import { documentsReady } from '#lib/next-step.ts';
@@ -58,7 +59,7 @@
 		}
 		const written = documentsReady(record);
 		if (written !== 'none') return ready[written]();
-		return m.state_analysed({ date: formatDate(record.createdAt) });
+		return m.state_analysed({ date: formatDate(analysedOn(record)) });
 	}
 	/** The day of applying, or the closing date before applying. */
 	function detail(record: ApplicationRecord) {

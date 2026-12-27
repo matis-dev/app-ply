@@ -210,6 +210,39 @@ describe('schemas', () => {
 				expect(accepts(bad, base), JSON.stringify(bad)).toBe(false);
 		}
 	});
+	it('accepts re-analysis fields on both statuses and refuses extra keys or unsafe links in previousAnalysis', () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };
+		const full = {
+			analysedAt: '2026-12-27T10:00:00.000Z',
+			previousAnalysis: { analysis, research, analysedAt: '2026-12-10T10:00:00.000Z' },
+			analysing: true
+		};
+		for (const base of [record, applied]) {
+			expect(recordSchema.safeParse(base).success).toBe(true);
+			expect(recordSchema.safeParse({ ...base, ...full }).success).toBe(true);
+			expect(
+				recordSchema.safeParse({ ...base, previousAnalysis: { analysis }, analysing: false })
+					.success
+			).toBe(true);
+		}
+		expect(
+			recordSchema.safeParse({
+				...record,
+				previousAnalysis: { analysis, extra: 1 }
+			}).success
+		).toBe(false);
+		expect(
+			recordSchema.safeParse({
+				...record,
+				previousAnalysis: {
+					analysis,
+					research: { findings: [{ text: 'Bad link', url: 'javascript:alert(1)' }] }
+				}
+			}).success
+		).toBe(false);
+		expect(recordSchema.safeParse({ ...record, analysedAt: '27.12.2026' }).success).toBe(false);
+		expect(recordSchema.safeParse({ ...record, analysing: 'yes' }).success).toBe(false);
+	});
 	it('accepts every known template and rejects unknown names', () => {
 		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);
 		for (const bad of ['', 'modern', 'Styled', '__proto__'])
