@@ -12,6 +12,7 @@ export const CERTIFICATES_MAX = 20;
 /** All together. In a backup they grow by a third, which leaves room for other files. */
 export const CERTIFICATES_MAX_BYTES = 30 * 1024 * 1024;
 export const OUTCOMES_MAX = 100;
+export const NOTES_MAX = 10_000;
 
 const short = z.string().max(300);
 const long = z.string().max(3000);
@@ -278,7 +279,9 @@ export const recordSchema = z
 		analysis: analysisSchema,
 		/** Missing when the search failed, and in records saved before there was one. */
 		research: researchSchema.optional(),
-		documents: documentsSchema.optional()
+		documents: documentsSchema.optional(),
+		/** Private to the owner; never sent to any AI run. */
+		notes: z.string().max(NOTES_MAX).optional()
 	})
 	.refine(
 		({ status, appliedAt, followUpOn, outcomes }) =>

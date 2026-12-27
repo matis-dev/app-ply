@@ -36,6 +36,9 @@ project.inlang/cache/
 # Working notes: plans, the roadmap, and its stories
 /docs/plans/
 
+# Progress of an unfinished run, deleted when it ends
+/.claude/PROGRESS.md
+
 # Test output
 playwright-report
 coverage

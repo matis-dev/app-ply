@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
 import { makePdf } from '../tests/pdf';
 import type { Outcome } from '../src/lib/schemas';
-import { APP, expect, record, test } from './fixtures';
+import { APP, expect, fillStorage, readRecord, record, test } from './fixtures';
 
 const applied = (outcomes?: Outcome[]) => ({
 	...record,
@@ -19,21 +18,6 @@ const other = {
 	appliedAt: '2026-12-21',
 	analysis: { ...record.analysis, company: { name: 'Hafen Labs', summary: 'A small studio.' } }
 };
-
-const readStoredOutcomes = (page: Page, id: string) =>
-	page.evaluate(async (recordId) => {
-		const db = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('apply', 1);
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(new Error('open failed'));
-		});
-		const row = await new Promise<{ outcomes?: unknown } | undefined>((resolve) => {
-			const req = db.transaction('records', 'readonly').objectStore('records').get(recordId);
-			req.onsuccess = () => resolve(req.result as { outcomes?: unknown } | undefined);
-		});
-		db.close();
-		return row?.outcomes;
-	}, id);
 
 test('an application marked before this story waits for a reply, and outcomes update both page and list via keyboard', async ({
 	page,
@@ -124,20 +108,20 @@ test('refuses missing choice, missing date, and future rejection via browser val
 	// 1. No choice.
 	await save.click();
 	expect(await typeSelect.evaluate((el: HTMLSelectElement) => el.validity.valueMissing)).toBe(true);
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 
 	// 2. No date.
 	await typeSelect.selectOption('rejected');
 	await dateInput.fill('');
 	await save.click();
 	expect(await dateInput.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 
 	// 3. Rejection dated tomorrow.
 	await dateInput.fill('2026-12-22');
 	await save.click();
 	expect(await dateInput.evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 	await expect(page.locator('aside')).toContainText('Waiting for a reply');
 });
 
@@ -180,7 +164,7 @@ test('undo asks with the right sentences for outcomes, files, both, or neither',
 	await expect(page.getByRole('heading', { name: 'Next step' })).toBeFocused();
 	await expect(page.getByRole('status')).toHaveText('No longer marked as applied.');
 	await expect(page.getByRole('heading', { name: 'Outcome' })).toHaveCount(0);
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 
 	await page.getByRole('button', { name: 'Mark as applied' }).click();
 	await expect(page.locator('aside')).toContainText('Waiting for a reply');
@@ -213,7 +197,7 @@ test('undo asks with the right sentences for outcomes, files, both, or neither',
 	await expect(dialog).toContainText('This cannot be undone. Your texts stay.');
 	await page.getByRole('button', { name: 'Delete and mark as not applied' }).click();
 	await expect(page.getByRole('status')).toHaveText('No longer marked as applied.');
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 });
 
 test('two tabs keep both outcomes, refuse saving after undo, and ask before deleting an outcome from the other tab', async ({
@@ -249,7 +233,7 @@ test('two tabs keep both outcomes, refuse saving after undo, and ask before dele
 	await page.getByRole('button', { name: 'Save outcome' }).click();
 	await expect(page.getByRole('heading', { name: 'Next step' })).toBeFocused();
 	await expect(page.getByRole('heading', { name: 'Outcome' })).toHaveCount(0);
-	expect(await readStoredOutcomes(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.outcomes).toBeUndefined();
 
 	// 3. Outcome recorded in tab 2 after tab 1 loaded is not deleted without asking.
 	await tab.getByRole('button', { name: 'Mark as applied' }).click();
@@ -286,17 +270,7 @@ test('keeps the form values and focuses the error when storage is full', async (
 	await seed({ records: [applied()] });
 	await page.goto(`#/records/${record.id}`);
 
-	await page.evaluate(() => {
-		const put = Reflect.get(IDBObjectStore.prototype, 'put') as (
-			this: IDBObjectStore,
-			value: unknown,
-			key?: IDBValidKey
-		) => IDBRequest<IDBValidKey>;
-		IDBObjectStore.prototype.put = function (value: unknown, key) {
-			if (this.name === 'records') throw new DOMException('full', 'QuotaExceededError');
-			return put.call(this, value, key);
-		};
-	});
+	await fillStorage(page);
 
 	const typeSelect = page.getByLabel('What happened?');
 	const dateInput = page.getByLabel('Date');

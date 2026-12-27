@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import type { ApplicationRecord } from '../src/lib/schemas';
-import { APP, expect, record, test } from './fixtures';
+import { APP, expect, fillStorage, readRecord, record, test } from './fixtures';
 
 const applied = (change: Partial<ApplicationRecord> = {}): ApplicationRecord => ({
 	...record,
@@ -30,21 +30,6 @@ const withInterview: ApplicationRecord = {
 };
 
 const listNames = (page: Page) => page.locator('nav.list li a strong');
-
-const readFollowUpOn = (page: Page, id: string) =>
-	page.evaluate(async (recordId) => {
-		const db = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('apply', 1);
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(new Error('open failed'));
-		});
-		const row = await new Promise<{ followUpOn?: string | null } | undefined>((resolve) => {
-			const req = db.transaction('records', 'readonly').objectStore('records').get(recordId);
-			req.onsuccess = () => resolve(req.result as { followUpOn?: string | null } | undefined);
-		});
-		db.close();
-		return row?.followUpOn;
-	}, id);
 
 test('an application marked before this story waits on Jan 3 and moves to the top on Jan 4', async ({
 	page,
@@ -194,7 +179,7 @@ test('refuses a half-typed date via browser validation without clearing the stor
 	expect(await input.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
 
 	await page.getByRole('button', { name: 'Save day' }).click();
-	expect(await readFollowUpOn(page, record.id)).toBe('2027-01-10');
+	expect((await readRecord(page, record.id))?.followUpOn).toBe('2027-01-10');
 	await expect(page.locator('aside')).toContainText(
 		'Ask again on Jan 10, 2027 if there is no reply.'
 	);
@@ -238,7 +223,7 @@ test('undo after a changed day shows no dialog, and marking again starts with a 
 	await page.getByRole('button', { name: 'I have not applied yet' }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.getByRole('status')).toHaveText('No longer marked as applied.');
-	expect(await readFollowUpOn(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.followUpOn).toBeUndefined();
 
 	await page.getByLabel('Applied on').fill('2026-12-21');
 	await page.getByRole('button', { name: 'Mark as applied' }).click();
@@ -270,7 +255,7 @@ test('two tabs: an outcome recorded in one stops I followed up in the other and 
 	await expect(page.getByRole('heading', { name: 'Next step' })).toBeFocused();
 	await expect(page.getByRole('heading', { name: 'Follow up' })).toHaveCount(0);
 	await expect(page.locator('aside')).toContainText('Interview on Jan 10, 2027');
-	expect(await readFollowUpOn(page, record.id)).toBeUndefined();
+	expect((await readRecord(page, record.id))?.followUpOn).toBeUndefined();
 });
 
 test('keeps the typed day and focuses the error when storage is full', async ({ page, seed }) => {
@@ -278,17 +263,7 @@ test('keeps the typed day and focuses the error when storage is full', async ({ 
 	await seed({ records: [applied()] });
 	await page.goto(`#/records/${record.id}`);
 
-	await page.evaluate(() => {
-		const put = Reflect.get(IDBObjectStore.prototype, 'put') as (
-			this: IDBObjectStore,
-			value: unknown,
-			key?: IDBValidKey
-		) => IDBRequest<IDBValidKey>;
-		IDBObjectStore.prototype.put = function (value: unknown, key) {
-			if (this.name === 'records') throw new DOMException('full', 'QuotaExceededError');
-			return put.call(this, value, key);
-		};
-	});
+	await fillStorage(page);
 
 	const input = page.getByLabel('Day to follow up');
 	await input.fill('2027-02-01');

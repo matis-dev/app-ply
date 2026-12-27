@@ -72,6 +72,7 @@
 	import AnalysisSheet from '#lib/ui/AnalysisSheet.svelte';
 	import ApplicationViews from '#lib/ui/ApplicationViews.svelte';
 	import FollowUpSection from '#lib/ui/FollowUp.svelte';
+	import NotesSection from '#lib/ui/Notes.svelte';
 	import OutcomeSection from '#lib/ui/Outcome.svelte';
 	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
@@ -313,6 +314,9 @@
 				</div>
 			</section>
 		{/if}
+		{#key id}
+			<NotesSection {id} initial={data.record.notes} />
+		{/key}
 		<PostingAsksFor items={asks} />
 		<section class="stack facts">
 			<h2>{m.facts_title()}</h2>

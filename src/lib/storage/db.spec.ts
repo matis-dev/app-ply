@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
 import { newDocuments } from '../documents/edit';
 import { addOutcome } from '../outcomes';
-import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, PDF_MAX_BYTES } from '../schemas';
+import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, NOTES_MAX, PDF_MAX_BYTES } from '../schemas';
 
 let db: typeof import('./db');
 
@@ -260,6 +260,16 @@ describe('partial changes', () => {
 		]);
 		expect((await db.getRecord(applied.id))?.outcomes).toEqual([first, second]);
 	});
+	it('keeps both documents and notes when two updates run at the same time', async () => {
+		await db.saveRecord(record);
+		const documents = newDocuments(record.analysis);
+		const notes = 'Spoke with Anna.\n<b>Follow up Friday</b>';
+		await Promise.all([
+			db.updateRecord(record.id, { documents }),
+			db.updateRecord(record.id, { notes })
+		]);
+		expect(await db.getRecord(record.id)).toEqual({ ...record, documents, notes });
+	});
 	it('writes nothing and leaves backup state alone when a function returns nothing', async () => {
 		await db.saveRecord(record);
 		await db.noteBackup(new Date().toISOString());
@@ -437,11 +447,13 @@ describe('sent files', () => {
 		expect(await db.getSent(other.id)).toBeUndefined();
 		expect(await db.isBackupDue(Date.now() + 8 * 24 * 60 * 60_000)).toBe(false);
 	});
-	it('undoApplied deletes follow-up day, outcomes, and files and keeps the texts, and ignores a deleted application', async () => {
+	it('undoApplied deletes follow-up day, outcomes, and files and keeps the texts and notes, and ignores a deleted application', async () => {
 		const documents = newDocuments(record.analysis);
+		const notes = 'Recruiter: Anna\nSecond round next week';
 		const withFollowUp = {
 			...applied,
 			documents,
+			notes,
 			followUpOn: '2027-01-10',
 			outcomes: [{ type: 'interview' as const, date: '2027-01-10' }]
 		};
@@ -449,8 +461,8 @@ describe('sent files', () => {
 		await db.saveSent(applied.id, [letterFile]);
 
 		const undone = await db.undoApplied(applied.id);
-		expect(undone).toEqual({ ...record, documents });
-		expect(await db.getRecord(applied.id)).toEqual({ ...record, documents });
+		expect(undone).toEqual({ ...record, documents, notes });
+		expect(await db.getRecord(applied.id)).toEqual({ ...record, documents, notes });
 		expect(await db.getSent(applied.id)).toBeUndefined();
 		expect(await db.undoApplied(other.id)).toBeUndefined();
 
@@ -514,6 +526,7 @@ describe('backup', () => {
 		...record,
 		status: 'applied' as const,
 		appliedAt: '2026-12-21',
+		notes: 'Phone screen with Anna\n<b>Keep as text</b>',
 		outcomes: [
 			{ type: 'interview' as const, date: '2027-01-10' },
 			{ type: 'rejected' as const, date: '2026-12-21' }
@@ -564,6 +577,7 @@ describe('backup', () => {
 		expect(list).toEqual([{ id: list[0].id, name: 'Zeugnis', pages: 2, size: 3 }]);
 		expect(await db.getCertificateFiles([list[0].id])).toEqual([new Uint8Array([37, 0, 255])]);
 		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
+		expect((await db.getRecord(applied.id))?.notes).toBe(applied.notes);
 	});
 	it('counts a certificate or sent entry that is damaged, and omits the field when empty', async () => {
 		await fill();
@@ -695,6 +709,10 @@ describe('backup', () => {
 			asFile({
 				...backup,
 				records: [{ ...applied, outcomes: [{ type: 'hired', date: '2026-12-21' }] }]
+			}),
+			asFile({
+				...backup,
+				records: [{ ...record, notes: 'x'.repeat(NOTES_MAX + 1) }]
 			}),
 			asFile({ ...backup, photo: 'https://example.com/me.png' }),
 			asFile({ ...backup, length: 'two' }),

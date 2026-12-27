@@ -11,6 +11,7 @@ import {
 	defaultSettings,
 	httpUrl,
 	lengthSchema,
+	NOTES_MAX,
 	OUTCOMES_MAX,
 	outcomeSchema,
 	outcomeTypes,
@@ -193,6 +194,21 @@ describe('schemas', () => {
 			expect(accepts(bad), bad).toBe(false);
 		expect(accepts('2027-01-04', record)).toBe(false);
 		expect(accepts(null, record)).toBe(false);
+	});
+	it('accepts optional notes up to NOTES_MAX on both statuses and refuses overlong or non-string values', () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };
+		const accepts = (notes: unknown, base: object = record) =>
+			recordSchema.safeParse({ ...base, notes }).success;
+
+		for (const base of [record, applied]) {
+			expect(accepts(undefined, base)).toBe(true);
+			expect(accepts('', base)).toBe(true);
+			expect(accepts('Line one\n<b>Line two</b>', base)).toBe(true);
+			expect(accepts('x'.repeat(NOTES_MAX), base)).toBe(true);
+			expect(accepts('x'.repeat(NOTES_MAX + 1), base)).toBe(false);
+			for (const bad of [null, 42, true, ['note'], { text: 'note' }])
+				expect(accepts(bad, base), JSON.stringify(bad)).toBe(false);
+		}
 	});
 	it('accepts every known template and rejects unknown names', () => {
 		for (const id of templateIds) expect(templateSchema.safeParse(id).success, id).toBe(true);

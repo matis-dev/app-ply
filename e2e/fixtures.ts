@@ -293,6 +293,43 @@ async function seed(
 	);
 }
 
+/** The application as it is stored, or nothing once it is deleted. */
+export const readRecord = (page: Page, id: string) =>
+	page.evaluate(async (recordId) => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('apply', 1);
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(new Error('open failed'));
+		});
+		const row = await new Promise<ApplicationRecord | undefined>((resolve) => {
+			const req = db.transaction('records', 'readonly').objectStore('records').get(recordId);
+			req.onsuccess = () => resolve(req.result as ApplicationRecord | undefined);
+		});
+		db.close();
+		return row;
+	}, id);
+
+/** Makes saving an application fail as on a full disk, until the returned function is called. */
+export async function fillStorage(page: Page): Promise<() => Promise<void>> {
+	await page.evaluate(() => {
+		const put = Reflect.get(IDBObjectStore.prototype, 'put') as (
+			this: IDBObjectStore,
+			value: unknown,
+			key?: IDBValidKey
+		) => IDBRequest<IDBValidKey>;
+		(globalThis as Record<string, unknown>).__originalPut = put;
+		IDBObjectStore.prototype.put = function (value: unknown, key) {
+			if (this.name === 'records') throw new DOMException('full', 'QuotaExceededError');
+			return put.call(this, value, key);
+		};
+	});
+	return () =>
+		page.evaluate(() => {
+			IDBObjectStore.prototype.put = (globalThis as Record<string, unknown>)
+				.__originalPut as typeof IDBObjectStore.prototype.put;
+		});
+}
+
 /** Accessibility rules plus a screenshot, for one state in the project's theme. */
 async function inspect(page: Page, name: string) {
 	// Left where a test last clicked, the pointer may or may not highlight what is under it.
