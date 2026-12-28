@@ -109,11 +109,24 @@ describe('storage', () => {
 		expect(await db.listRecords()).toEqual({ records: [], unreadable: 1 });
 		expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
 	});
-	it('finds an earlier record by link, ignoring the #fragment', async () => {
+	it('finds an earlier record by link, ignoring the #fragment and tracking parameters', async () => {
+		const greenhouse = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+			url: 'https://boards.example/jobs?gh_jid=1'
+		};
 		await db.saveRecord(record);
+		await db.saveRecord(greenhouse);
 		await db.saveRecord({ ...record, id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0003', url: undefined });
 		expect((await db.findRecordByUrl(`${record.url}#apply`))?.id).toBe(record.id);
+		expect((await db.findRecordByUrl(`${record.url}?utm_source=api#apply`))?.id).toBe(record.id);
+		expect((await db.findRecordByUrl('https://boards.example/jobs?gh_jid=1&gh_src=x'))?.id).toBe(
+			greenhouse.id
+		);
+		expect(await db.findRecordByUrl('https://boards.example/jobs?gh_jid=2')).toBeUndefined();
 		expect(await db.findRecordByUrl('https://jobs.example/other')).toBeUndefined();
+		expect(await db.findRecordByUrl('https://')).toBeUndefined();
+		expect((await db.getKnownJobs()).size).toBe(2);
 	});
 	it('tries to open the database again after a failure', async () => {
 		const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {

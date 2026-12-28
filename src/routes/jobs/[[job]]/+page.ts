@@ -1,10 +1,12 @@
 import type { PageLoad } from './$types';
+import type { ApplicationRecord } from '#lib/schemas.ts';
 import {
 	getCompareJobs,
 	getCvDetails,
 	getDismissedJobs,
 	getJobCriteria,
 	getJobList,
+	getKnownJobs,
 	getProfile
 } from '#lib/storage/db.ts';
 
@@ -17,15 +19,17 @@ export const load: PageLoad = async ({ parent }) => {
 			criteria: undefined,
 			compare: false,
 			list: undefined,
-			dismissed: []
+			dismissed: [],
+			known: new Map<string, ApplicationRecord>()
 		};
-	const [profile, details, criteria, compare, list, dismissed] = await Promise.all([
+	const [profile, details, criteria, compare, list, dismissed, known] = await Promise.all([
 		getProfile(),
 		getCvDetails(),
 		getJobCriteria(),
 		getCompareJobs(),
 		getJobList(),
-		getDismissedJobs()
+		getDismissedJobs(),
+		getKnownJobs()
 	]);
-	return { profile, details, criteria, compare, list, dismissed };
+	return { profile, details, criteria, compare, list, dismissed, known };
 };

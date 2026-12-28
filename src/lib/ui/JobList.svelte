@@ -1,19 +1,20 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatDate, formatDay } from '../format';
-	import { DAYS_MAX } from '../jobs';
+	import { DAYS_MAX, linkKey } from '../jobs';
 	import { m } from '#lib/paraglide/messages.js';
-	import { fits, JOBS_MAX, type JobList, type ListedJob } from '../schemas';
+	import { fits, JOBS_MAX, type ApplicationRecord, type JobList, type ListedJob } from '../schemas';
 	import { boardNames, fitNames, placeOf, remoteNames } from './job-names';
 
 	type Props = {
 		list: JobList;
 		/** The jobs of the list that are shown, in its order. */
 		jobs: ListedJob[];
+		known: ReadonlyMap<string, ApplicationRecord>;
 		otherLanguage: number;
 		openId?: string;
 	};
-	let { list, jobs, otherLanguage, openId }: Props = $props();
+	let { list, jobs, known, otherLanguage, openId }: Props = $props();
 
 	const compared = $derived(jobs.some(({ rating }) => rating));
 	const groups = $derived(
@@ -60,6 +61,7 @@
 	{#if compared}<h3>{group.name}</h3>{/if}
 	<ul aria-label={compared ? group.name : m.jobs_list()}>
 		{#each group.jobs as job (job.id)}
+			{const record = $derived(known.get(linkKey(job.url)))}
 			<li>
 				<a
 					href={resolve('/jobs/[[job]]', { job: job.id })}
@@ -68,6 +70,13 @@
 				>
 					<strong>{job.title}</strong>
 					<span>{[job.company, placeOf(job)].filter(Boolean).join(' · ')}</span>
+					{#if record}
+						<span class="known">
+							{record.appliedAt
+								? m.status_applied({ date: formatDay(record.appliedAt) })
+								: m.jobs_known()}
+						</span>
+					{/if}
 					{#if job.rating}<span>{job.rating.reason}</span>{/if}
 					<span class="hint">{facts(job)}</span>
 				</a>
@@ -79,6 +88,9 @@
 <style>
 	strong {
 		font: 600 1.0625rem / 1.3 var(--font-display);
+	}
+	.known {
+		font-weight: 600;
 	}
 	li + li {
 		border-top: 1px solid var(--border);

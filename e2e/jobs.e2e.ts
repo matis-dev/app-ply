@@ -3,7 +3,7 @@ import { criteria, jobs } from '../tests/samples';
 import type { Found, Job, JobList, JobTexts } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
-import { answer as answerOn, expect, record, test } from './fixtures';
+import { APP, answer as answerOn, expect, record, test } from './fixtures';
 
 const [agencyJob, webJob, sapJob] = jobs;
 const text = 'Wir suchen dich für unser Team in Berlin. Du baust mit uns die Oberfläche.';
@@ -536,14 +536,143 @@ test('knows a job that is already an application, and one that is gone', async (
 	seed,
 	answer
 }) => {
-	await seed({ jobList: list(), records: [{ ...record, url: webJob.url }] });
+	await seed({
+		jobList: list(),
+		records: [{ ...record, url: `${webJob.url}?utm_source=api#apply` }]
+	});
 	await openJobs(page, answer, { path: `#/jobs/${webJob.id}` });
+	await expect(link(page, webJob)).toContainText('Analysed');
+	await expect(link(page, agencyJob)).not.toContainText('Analysed');
+	await expect(link(page, sapJob)).not.toContainText('Analysed');
 	await expect(page.getByText('You analysed this job on Dec 1, 2026.')).toBeVisible();
 	await link(page, sapJob).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(sapJob.title);
 	await expect(page.getByText('You analysed this job')).toHaveCount(0);
 	await openJobs(page, answer, { path: '#/jobs/jobicy-404' });
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This job is not in the list');
+});
+
+test('marks analysed and applied jobs in the list and keeps their ratings', async ({
+	page,
+	seed,
+	answer,
+	inspect
+}) => {
+	const [first, second, third] = list().jobs;
+	await seed({
+		jobCriteria: criteria,
+		jobList: list({
+			jobs: [
+				{ ...first, rating: { fit: 'good', reason: 'Strong React match.' } },
+				{ ...second, rating: { fit: 'possible', reason: 'Good TypeScript fit.' } },
+				{ ...third, rating: { fit: 'poor', reason: 'Different stack.' } }
+			],
+			comparedWith: '2026-12-01T10:00:00.000Z'
+		}),
+		records: [
+			{ ...record, url: `${agencyJob.url}?utm_source=newsletter` },
+			{
+				...record,
+				id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+				status: 'applied',
+				appliedAt: '2026-12-03',
+				url: `${webJob.url}#apply`
+			}
+		]
+	});
+	await openJobs(page, answer, { path: `#/jobs/${webJob.id}` });
+	await expect(link(page, agencyJob)).toContainText('Analysed');
+	await expect(link(page, agencyJob)).toContainText('Strong React match.');
+	await expect(link(page, webJob)).toContainText('Applied Dec 3, 2026');
+	await expect(link(page, webJob)).toContainText('Good TypeScript fit.');
+	await expect(link(page, sapJob)).not.toContainText(/Analysed|Applied/);
+	await expect(link(page, sapJob)).toContainText('Different stack.');
+	await inspect('jobs-known');
+});
+
+test('removes the mark after the application is deleted', async ({ page, seed, answer }) => {
+	await seed({ jobList: list(), records: [{ ...record, url: webJob.url }] });
+	await openJobs(page, answer, { path: `#/jobs/${webJob.id}` });
+	await expect(link(page, webJob)).toContainText('Analysed');
+	await page.getByRole('link', { name: 'Open that application' }).click();
+	await expect(page).toHaveURL(`#/records/${record.id}`);
+	await page.getByRole('button', { name: 'Delete application' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete application' }).click();
+	await expect(page.getByRole('status')).toHaveText('Application deleted.');
+	await page
+		.getByRole('navigation', { name: 'Main' })
+		.getByRole('link', { name: 'Find jobs' })
+		.click();
+	await expect(link(page, webJob)).not.toContainText('Analysed');
+});
+
+for (const event of ['focus', 'visibilitychange'] as const) {
+	test(`drops the mark on ${event} after deletion in another tab`, async ({
+		page,
+		context,
+		seed,
+		answer
+	}) => {
+		await seed({ jobList: list(), records: [{ ...record, url: webJob.url }] });
+		await openJobs(page, answer, { path: `#/jobs/${webJob.id}` });
+		await expect(link(page, webJob)).toContainText('Analysed');
+		await expect(page.getByText('You analysed this job on Dec 1, 2026.')).toBeVisible();
+
+		const tab = await context.newPage();
+		await tab.goto(`${APP}#/records/${record.id}`);
+		await tab.getByRole('button', { name: 'Delete application' }).click();
+		await tab.getByRole('dialog').getByRole('button', { name: 'Delete application' }).click();
+		await expect(tab.getByRole('status')).toHaveText('Application deleted.');
+
+		await page.evaluate((kind) => {
+			if (kind === 'focus') window.dispatchEvent(new Event('focus'));
+			else document.dispatchEvent(new Event('visibilitychange'));
+		}, event);
+		await expect(link(page, webJob)).not.toContainText('Analysed');
+		await expect(page.getByText('You analysed this job')).toHaveCount(0);
+		await tab.close();
+	});
+}
+
+test('leaves known jobs out of the comparison and does not count them', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({
+		jobCriteria: criteria,
+		records: [{ ...record, url: `${webJob.url}?utm_source=api` }]
+	});
+	await openJobs(page, answer);
+	await search(page).click();
+	await expect(status(page)).toHaveText('Comparison done.');
+	const match = (await sent(page)).find(({ task }) => task === 'match');
+	expect(match).toBeDefined();
+	expect(JSON.stringify(match?.body)).not.toContain(webJob.title);
+	expect(JSON.stringify(match?.body)).toContain(agencyJob.title);
+	const uncompared = page.getByRole('list', { name: 'Not compared yet' }).getByRole('link');
+	await expect(uncompared).toHaveCount(1);
+	await expect(uncompared).toContainText(webJob.title);
+	await expect(uncompared).toContainText('Analysed');
+	await expect(page.getByRole('button', { name: /^Compare the next/ })).toHaveCount(0);
+});
+
+test('compares nothing when Compare again meets only known jobs', async ({
+	page,
+	seed,
+	answer
+}) => {
+	const knownJob = { ...list().jobs[1], rating: { fit: 'poor' as const, reason: 'Rated before.' } };
+	await seed({
+		jobList: list({ jobs: [knownJob], comparedWith: '2026-11-01T10:00:00.000Z' }),
+		records: [{ ...record, url: webJob.url }]
+	});
+	await openJobs(page, answer);
+	await page.getByRole('button', { name: 'Compare again' }).click();
+	await expect(status(page)).toContainText('Nothing was compared');
+	expect(await tasks(page)).toEqual([]);
+	await expect(link(page, webJob)).toContainText('Analysed');
+	await expect(link(page, webJob)).not.toContainText('Rated before.');
 });
 
 test('text from a job board is shown as text, never as markup', async ({ page, seed, answer }) => {

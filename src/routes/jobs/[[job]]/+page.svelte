@@ -8,6 +8,7 @@
 	import {
 		arrange,
 		inOtherLanguage,
+		linkKey,
 		nextToCompare,
 		postingText,
 		toMatch,
@@ -25,14 +26,13 @@
 		matchReply,
 		POSTING_MAX,
 		TITLES_MAX,
-		type ApplicationRecord,
 		type Criteria,
 		type JobList as List,
 		type ListedJob
 	} from '#lib/schemas.ts';
 	import {
-		findRecordByUrl,
 		getDraft,
+		getKnownJobs,
 		saveCompareJobs,
 		saveDismissedJobs,
 		saveDraft,
@@ -74,6 +74,8 @@
 	let list = $state.raw<List | undefined>(data.list);
 	// svelte-ignore state_referenced_locally
 	let dismissed = $state.raw<string[]>(data.dismissed);
+	// svelte-ignore state_referenced_locally
+	let known = $state.raw(data.known);
 	let lastDismissed = $state.raw<ListedJob>();
 	let controller = $state<AbortController>();
 	let phase = $state('');
@@ -81,7 +83,6 @@
 	/** Jobs that could not be compared since the page was opened. */
 	let tried = $state.raw<ReadonlySet<string>>(new Set());
 	let loadingText = $state<string>();
-	let earlier = $state.raw<ApplicationRecord>();
 	let listTitle = $state<HTMLElement>();
 	let dialog = $state<HTMLDialogElement>();
 
@@ -110,10 +111,16 @@
 		...visible.filter(({ rating }) => !rating)
 	]);
 	const open = $derived(visible.find(({ id }) => id === params.job));
+	const earlier = $derived(open ? known.get(linkKey(open.url)) : undefined);
 	const outdated = $derived(
 		!!profile && !!list?.comparedWith && list.comparedWith !== profile.updatedAt
 	);
-	const next = $derived(nextToCompare(suitable, tried));
+	const next = $derived(nextToCompare(suitable, tried, known));
+
+	async function refreshKnown() {
+		const latest = await getKnownJobs().catch(() => undefined);
+		if (latest) known = latest;
+	}
 
 	/** Shows a change to the newest list at once, also when it cannot be saved. */
 	async function change(changed: List) {
@@ -289,13 +296,7 @@
 	$effect(() => {
 		const id = openId;
 		untrack(() => {
-			earlier = undefined;
-			if (!id || !open) return;
-			if (!open.text) void loadText(id);
-			void findRecordByUrl(open.url).then(
-				(found) => id === openId && (earlier = found),
-				() => undefined
-			);
+			if (id && open && !open.text) void loadText(id);
 		});
 	});
 
@@ -326,6 +327,12 @@
 	});
 </script>
 
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'visible') void refreshKnown();
+	}}
+/>
+<svelte:window onfocus={refreshKnown} />
 <svelte:head><title>{open?.title ?? m.nav_jobs()} · {m.app_name()}</title></svelte:head>
 
 <div class="panes three jobs">
@@ -373,6 +380,7 @@
 			<JobList
 				{list}
 				jobs={visible}
+				{known}
 				otherLanguage={kept.length - visible.length}
 				openId={params.job}
 			/>

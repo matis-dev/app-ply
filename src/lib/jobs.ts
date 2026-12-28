@@ -3,6 +3,7 @@ import {
 	JOBS_MAX,
 	MATCH_MAX,
 	MATCH_TEXT_MAX,
+	type ApplicationRecord,
 	type Criteria,
 	type Job,
 	type JobSearch,
@@ -12,6 +13,42 @@ import {
 	type MatchJob,
 	type Ratings
 } from './schemas';
+
+/**
+ * These say where a click came from, never which job it leads to. When unsure, leave a name out:
+ * a job that is wrongly taken for a known one would be skipped.
+ */
+const TRACKING =
+	/^(utm_.*|gclid|gbraid|wbraid|dclid|fbclid|msclkid|mc_cid|mc_eid|gh_src|lever-source|lever-origin)$/i;
+
+/** The same for every link to one job. */
+export function linkKey(url: string) {
+	const link = URL.parse(url);
+	if (!link) return url;
+	link.hash = '';
+	// Written anew also when nothing is removed, or "%20" and "+" would make two jobs of one.
+	link.search = new URLSearchParams(
+		[...link.searchParams].filter(([name]) => !TRACKING.test(name))
+	).toString();
+	return link.href;
+}
+
+const outranks = (candidate: ApplicationRecord, known: ApplicationRecord) =>
+	Boolean(candidate.appliedAt) !== Boolean(known.appliedAt)
+		? Boolean(candidate.appliedAt)
+		: candidate.createdAt > known.createdAt;
+
+/** One application per job link. An applied one wins over an analysed one; otherwise the newer one. */
+export function knownByLink(records: ApplicationRecord[]): Map<string, ApplicationRecord> {
+	const byLink = new Map<string, ApplicationRecord>();
+	for (const record of records) {
+		if (!record.url) continue;
+		const key = linkKey(record.url);
+		const known = byLink.get(key);
+		if (!known || outranks(record, known)) byLink.set(key, record);
+	}
+	return byLink;
+}
 
 /** How far back a search goes. Older postings are often filled. */
 export const DAYS_MAX = 28;
@@ -113,8 +150,14 @@ export function arrange(
 }
 
 /** `tried` holds jobs that could not be compared, so that they do not hold up the others. */
-export const nextToCompare = (jobs: ListedJob[], tried: ReadonlySet<string> = new Set()) =>
-	jobs.filter(({ id, rating }) => !rating && !tried.has(id)).slice(0, MATCH_MAX);
+export const nextToCompare = (
+	jobs: ListedJob[],
+	tried: ReadonlySet<string> = new Set(),
+	known: ReadonlyMap<string, unknown> = new Map()
+) =>
+	jobs
+		.filter(({ id, url, rating }) => !rating && !tried.has(id) && !known.has(linkKey(url)))
+		.slice(0, MATCH_MAX);
 
 /** The ratings no longer fit once the profile has changed. */
 export const withoutRatings = (jobs: ListedJob[]): ListedJob[] =>

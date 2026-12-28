@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { criteria, jobs } from '../../tests/samples.ts';
+import { criteria, jobs, record } from '../../tests/samples.ts';
 import {
 	arrange,
 	inOtherLanguage,
+	knownByLink,
 	languageOf,
+	linkKey,
 	merge,
 	nextToCompare,
 	postingText,
@@ -121,15 +123,82 @@ describe('the language of a posting', () => {
 	});
 });
 
+describe('known jobs by link', () => {
+	const base = 'https://jobs.example/frontend';
+
+	it('treats links that differ only in a fragment, tracking parameters, or space encoding as one job', () => {
+		expect(linkKey(`${base}#apply`)).toBe(linkKey(base));
+		expect(linkKey(`${base}?utm_source=api`)).toBe(linkKey(base));
+		expect(linkKey(`${base}?UTM_Medium=email&gh_src=board#apply`)).toBe(linkKey(base));
+		expect(linkKey(`${base}?q=a%20b`)).toBe(linkKey(`${base}?q=a+b&utm_source=x`));
+		expect(linkKey(`${base}?gh_jid=1`)).not.toBe(linkKey(`${base}?gh_jid=2`));
+		expect(linkKey(`${base}?ref=1`)).not.toBe(linkKey(base));
+		expect(linkKey('https://jobs.example/backend')).not.toBe(linkKey(base));
+		expect(linkKey('not a link')).toBe('not a link');
+	});
+
+	it('skips applications without a link and prefers applied over analysed, then the newer one', () => {
+		const older = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0001',
+			createdAt: '2026-12-01T10:00:00.000Z',
+			url: `${base}?utm_source=api`
+		};
+		const newer = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+			createdAt: '2026-12-05T10:00:00.000Z',
+			url: `${base}#apply`
+		};
+		const appliedOlder = {
+			...older,
+			status: 'applied' as const,
+			appliedAt: '2026-12-02'
+		};
+		const appliedNewer = {
+			...newer,
+			status: 'applied' as const,
+			appliedAt: '2026-12-06'
+		};
+		const withoutLink = {
+			...record,
+			id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0003',
+			url: undefined
+		};
+
+		expect(knownByLink([withoutLink]).size).toBe(0);
+		expect(knownByLink([older, newer]).get(linkKey(base))?.id).toBe(newer.id);
+		expect(knownByLink([newer, older]).get(linkKey(base))?.id).toBe(newer.id);
+		expect(knownByLink([appliedOlder, newer]).get(linkKey(base))?.id).toBe(appliedOlder.id);
+		expect(knownByLink([newer, appliedOlder]).get(linkKey(base))?.id).toBe(appliedOlder.id);
+		expect(knownByLink([older, appliedNewer]).get(linkKey(base))?.id).toBe(appliedNewer.id);
+		expect(knownByLink([appliedNewer, older]).get(linkKey(base))?.id).toBe(appliedNewer.id);
+		expect(knownByLink([appliedOlder, appliedNewer]).get(linkKey(base))?.id).toBe(appliedNewer.id);
+	});
+});
+
 describe('the comparison', () => {
 	const batch = withTexts(list(), [{ id: first.id, text: 'x'.repeat(MATCH_TEXT_MAX + 1) }]);
 
-	it('takes the next 25 without a rating', () => {
-		const many = Array.from({ length: 30 }, (_, index) => ({ ...batch[0], id: `jobicy-${index}` }));
+	it('takes the next 25 without a rating, leaving out tried and known jobs', () => {
+		const many = Array.from({ length: 30 }, (_, index) => ({
+			...batch[0],
+			id: `jobicy-${index}`,
+			url: `https://jobs.example/job-${index}`
+		}));
 		const rated = { ...many[0], rating: { fit: 'good' as const, reason: 'Yes.' } };
 		const next = nextToCompare([rated, ...many.slice(1)]);
 		expect([next.length, next[0].id, next.at(-1)?.id]).toEqual([25, 'jobicy-1', 'jobicy-25']);
 		expect(nextToCompare(many, new Set(['jobicy-0']))[0].id).toBe('jobicy-1');
+
+		const known = new Map([[linkKey('https://jobs.example/job-1?utm_source=api'), record]]);
+		const withoutKnown = nextToCompare([rated, ...many.slice(1)], new Set(), known);
+		expect([withoutKnown.length, withoutKnown[0].id, withoutKnown.at(-1)?.id]).toEqual([
+			25,
+			'jobicy-2',
+			'jobicy-26'
+		]);
+		expect(withoutKnown.map(({ id }) => id)).not.toContain('jobicy-1');
 	});
 	it('gets a shortened text and no board id, and skips a job without a text', () => {
 		const [match] = toMatch(batch);

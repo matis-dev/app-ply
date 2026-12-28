@@ -160,5 +160,6 @@
 - A profile section in `src/lib/sections.ts` → its fields there, `src/lib/ui/CvFields.svelte`, the titles in the profile page, the parts in `src/lib/ui/CvMap.svelte`, `messages/en.json`. Not every section belongs to the CV details: profile text, template, and certificates are left out of `editing` in `src/routes/profile/[[section=profileSection]]/+page.svelte`
 - A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
 - A browser test with an applied application → fix the clock (`page.clock.setFixedTime`), or its state and list order change 14 days after its day of applying
+- Whether two links are the same job → `linkKey` in `src/lib/jobs.ts`, never a comparison of the links themselves
 
 <!-- m-skills-fingerprint: 2756467879 -->

@@ -241,7 +241,7 @@ test('closing or leaving the page mid-analysis keeps the text for another run', 
 test('warns when a link was analysed before', async ({ page, seed }) => {
 	await seed({ records: [record] });
 	await page.goto('#/');
-	await page.getByLabel('Link to the posting').fill(record.url!);
+	await page.getByLabel('Link to the posting').fill(`${record.url!}?utm_source=newsletter#apply`);
 	await page.getByLabel(text).click();
 	await expect(page.getByText('You analysed this link on Dec 1, 2026.')).toBeVisible();
 	await page.getByRole('link', { name: 'Open that application' }).click();
