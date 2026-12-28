@@ -1,3 +1,4 @@
+import { stated } from './posting-facts';
 import {
 	FOUND_MAX,
 	JOBS_MAX,
@@ -33,21 +34,97 @@ export function linkKey(url: string) {
 	return link.href;
 }
 
+/** Only additions that say who may apply. Other brackets, such as "(Senior)", are part of the title. */
+const GENDERS =
+	/[([]\s*(?:(?:[mwfdxi]|div\.?)(?:\s?[/|,*]\s?(?:[mwfdxi]|div\.?))+|gn|a\*|all genders?(?: welcome)?)\s*[)\]]|\s[mwfdxi](?:[/|][mwfdxi]){2,}\s*$/giu;
+const LEGAL_FORMS = new Set(
+	'gmbh ggmbh mbh ag se kg kgaa ohg gbr ug haftungsbeschränkt ek ev eg inc ltd limited llc corp plc bv sa co'.split(
+		' '
+	)
+);
+
+const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
+/** Keeps "+" and "#", or "C++", "C#", and "C" would be one language. */
+const words = (text: string) => plain(text.normalize('NFKC').replace(/[^\p{L}\p{N}+#]+/gu, ' '));
+/** A title of nothing but signs stays as it is, or two such titles would be the same. */
+export const titleKey = (title: string) => words(title.replace(GENDERS, ' ')) || plain(title);
+export function companyKey(company: string) {
+	const parts = words(company.replaceAll('.', '')).split(' ');
+	while (parts.length > 1 && LEGAL_FORMS.has(parts.at(-1)!)) parts.pop();
+	return parts.join(' ');
+}
+
+/** Empty when title or company is missing or "Not stated", so unknown ones never match each other. */
+export function nameKey({ title, company }: Pick<Job, 'title' | 'company'>) {
+	if (!stated(title) || !stated(company)) return '';
+	const right = companyKey(company);
+	return right ? `${titleKey(title)}\n${right}` : '';
+}
+
 const outranks = (candidate: ApplicationRecord, known: ApplicationRecord) =>
 	Boolean(candidate.appliedAt) !== Boolean(known.appliedAt)
 		? Boolean(candidate.appliedAt)
 		: candidate.createdAt > known.createdAt;
 
-/** One application per job link. An applied one wins over an analysed one; otherwise the newer one. */
-export function knownByLink(records: ApplicationRecord[]): Map<string, ApplicationRecord> {
-	const byLink = new Map<string, ApplicationRecord>();
+function indexKnown(
+	records: ApplicationRecord[],
+	keyOf: (record: ApplicationRecord) => string
+): Map<string, ApplicationRecord> {
+	const known = new Map<string, ApplicationRecord>();
 	for (const record of records) {
-		if (!record.url) continue;
-		const key = linkKey(record.url);
-		const known = byLink.get(key);
-		if (!known || outranks(record, known)) byLink.set(key, record);
+		const key = keyOf(record);
+		if (!key) continue;
+		const previous = known.get(key);
+		if (!previous || outranks(record, previous)) known.set(key, record);
 	}
-	return byLink;
+	return known;
+}
+
+/** One application per job link. An applied one wins over an analysed one; otherwise the newer one. */
+export const knownByLink = (records: ApplicationRecord[]) =>
+	indexKnown(records, ({ url }) => (url ? linkKey(url) : ''));
+
+const recordKey = ({ analysis }: ApplicationRecord) =>
+	nameKey({ title: analysis.role.title, company: analysis.company.name });
+
+/** One application per job title and company. An applied one wins; otherwise the newer one. */
+export const knownByName = (records: ApplicationRecord[]) => indexKnown(records, recordKey);
+
+export type KnownJobs = {
+	byLink: ReadonlyMap<string, ApplicationRecord>;
+	byName: ReadonlyMap<string, ApplicationRecord>;
+};
+
+export const knownJobs = (records: ApplicationRecord[]): KnownJobs => ({
+	byLink: knownByLink(records),
+	byName: knownByName(records)
+});
+
+export type KnownMatch =
+	| { certain: ApplicationRecord; possible?: undefined }
+	| { certain?: undefined; possible: ApplicationRecord };
+
+/** Certain when the link is already an application; otherwise possible when title and company match. */
+export function knownAs(
+	job: Pick<Job, 'url' | 'title' | 'company'>,
+	known: KnownJobs
+): KnownMatch | undefined {
+	const certain = known.byLink.get(linkKey(job.url));
+	if (certain) return { certain };
+	const key = nameKey(job);
+	if (!key) return undefined;
+	const possible = known.byName.get(key);
+	return possible ? { possible } : undefined;
+}
+
+/** The best other application with the same title and company, or nothing. */
+export function sameJobElsewhere(
+	record: ApplicationRecord,
+	records: ApplicationRecord[]
+): ApplicationRecord | undefined {
+	const key = recordKey(record);
+	if (!key) return undefined;
+	return knownByName(records.filter(({ id }) => id !== record.id)).get(key);
 }
 
 /** How far back a search goes. Older postings are often filled. */
@@ -73,8 +150,8 @@ export const toSearch = ({
 	noAgencies
 });
 
-const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
-const sameJob = ({ title, company, place }: Job) => [title, company, place].map(plain).join('\n');
+const sameJob = ({ title, company, place }: Job) =>
+	[titleKey(title), companyKey(company), plain(place)].join('\n');
 
 /** One entry per job and per id, newest first. Of two copies, the one with a text stays. */
 export function merge(jobs: Job[]): Job[] {

@@ -5,11 +5,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ApplicationRecord, ListedJob } from '../schemas';
 	import { boardNames, fitNames, hoursNames, placeOf, remoteNames } from './job-names';
+	import SameJobNotice from './SameJobNotice.svelte';
 
 	type Props = {
 		job: ListedJob;
 		/** The application that this job has already become. */
 		earlier?: ApplicationRecord;
+		/** Another application that may be for the same job. */
+		possible?: ApplicationRecord;
 		loading: boolean;
 		/** Not the language that was searched for, which only its text shows. */
 		otherLanguage: boolean;
@@ -17,7 +20,8 @@
 		ondismiss: () => void;
 		onretry: () => void;
 	};
-	let { job, earlier, loading, otherLanguage, onanalyse, ondismiss, onretry }: Props = $props();
+	let { job, earlier, possible, loading, otherLanguage, onanalyse, ondismiss, onretry }: Props =
+		$props();
 	const board = $derived(boardNames[job.source]);
 	let textTitle = $state<HTMLElement>();
 
@@ -45,6 +49,8 @@
 		{m.jobs_earlier({ date: formatDate(analysedOn(earlier)) })}
 		<a href={resolve('/records/[id]', { id: earlier.id })}>{m.analyse_earlier_link()}</a>
 	</p>
+{:else if possible}
+	<SameJobNotice record={possible} />
 {/if}
 <div class="group">
 	<div class="row">

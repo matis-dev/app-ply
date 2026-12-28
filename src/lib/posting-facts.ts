@@ -5,7 +5,7 @@ import type { Analysis } from './schemas';
 type Analysed = Pick<Analysis, 'postingFacts'>;
 
 /** Other fields of an analysis say "Not stated", so the AI may write it here too. */
-const stated = (text = '') => (/^(not stated\.?)?$/i.test(text.trim()) ? undefined : text);
+export const stated = (text = '') => (/^(not stated\.?)?$/i.test(text.trim()) ? undefined : text);
 
 /** What the posting says about each fact. One that it does not state is undefined. */
 export const statedFacts = ({ postingFacts }: Analysed) => ({

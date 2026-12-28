@@ -57,6 +57,7 @@
 	import type { PageProps } from './$types';
 	import { followUp } from '#lib/follow-up.ts';
 	import { formatDay, today } from '#lib/format.ts';
+	import { sameJobElsewhere } from '#lib/jobs.ts';
 	import { nextStep } from '#lib/next-step.ts';
 	import { addOutcome, removeOutcome } from '#lib/outcomes.ts';
 	import { askedItems } from '#lib/posting-facts.ts';
@@ -77,6 +78,7 @@
 	import OutcomeSection from '#lib/ui/Outcome.svelte';
 	import PostingAsksFor from '#lib/ui/PostingAsksFor.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
+	import SameJobNotice from '#lib/ui/SameJobNotice.svelte';
 	import SentFiles from '#lib/ui/SentFiles.svelte';
 
 	let { data }: PageProps = $props();
@@ -205,6 +207,7 @@
 
 {#if data.record}
 	{const { id, analysis, appliedAt } = $derived(data.record)}
+	{const elsewhere = $derived(sameJobElsewhere(data.record, data.records))}
 	{const asks = $derived(askedItems(analysis))}
 	{const step = $derived(nextStep(data.record))}
 	{const reminder = $derived(followUp(data.record))}
@@ -222,6 +225,7 @@
 			<h1 tabindex="-1">{analysis.company.name}</h1>
 			<p class="lead">{analysis.role.title}</p>
 		</div>
+		{#if elsewhere}<SameJobNotice record={elsewhere} />{/if}
 		{#key id}
 			<AnalyseAgain
 				record={data.record}

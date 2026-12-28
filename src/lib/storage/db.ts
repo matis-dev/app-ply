@@ -2,7 +2,7 @@ import { openDB, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { z } from 'zod';
 import { fromBase64, toBase64 } from '../base64';
 import { fail, type Result } from '../errors';
-import { knownByLink, linkKey } from '../jobs';
+import { knownJobs, linkKey } from '../jobs';
 import {
 	backupSchema,
 	CERTIFICATES_MAX,
@@ -326,9 +326,10 @@ export async function listRecords() {
 	return { records, unreadable: rows.length - records.length };
 }
 
-export const getKnownJobs = async () => knownByLink((await listRecords()).records);
+export const getKnownJobs = async () => knownJobs((await listRecords()).records);
 
-export const findRecordByUrl = async (url: string) => (await getKnownJobs()).get(linkKey(url));
+export const findRecordByUrl = async (url: string) =>
+	(await getKnownJobs()).byLink.get(linkKey(url));
 
 /** True when there are changes outside a backup, and the last one is a week old or never happened. */
 export async function isBackupDue(now = Date.now()): Promise<boolean> {

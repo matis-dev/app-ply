@@ -126,7 +126,10 @@ describe('storage', () => {
 		expect(await db.findRecordByUrl('https://boards.example/jobs?gh_jid=2')).toBeUndefined();
 		expect(await db.findRecordByUrl('https://jobs.example/other')).toBeUndefined();
 		expect(await db.findRecordByUrl('https://')).toBeUndefined();
-		expect((await db.getKnownJobs()).size).toBe(2);
+		const known = await db.getKnownJobs();
+		expect(known.byLink.size).toBe(2);
+		expect(known.byName.size).toBe(1);
+		expect(known.byName.get('senior frontend engineer\nnordlicht software')?.id).toBe(record.id);
 	});
 	it('tries to open the database again after a failure', async () => {
 		const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {

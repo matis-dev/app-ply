@@ -48,6 +48,14 @@ describe('prompts', () => {
 		expect(analysisSystem).toContain('The profile is the only source of facts');
 		expect(profileSystem).toContain('contact details come only from the CV text');
 	});
+	it('asks for the company name and job title as the posting writes them', () => {
+		expect(analysisSystem).toContain(
+			'"company.name" is the employer\'s name and "role.title" the job title, both exactly as the posting writes them, never translated.'
+		);
+		expect(analysisSystem).toContain(
+			'Apart from "company.name", "role.title", and "postingFacts", write in English'
+		);
+	});
 	it('asks for the facts of the posting, and for nothing in their place', () => {
 		for (const fact of ['salary', 'closes', 'contact', 'reference'])
 			expect(analysisSystem).toContain(`"postingFacts.${fact}"`);

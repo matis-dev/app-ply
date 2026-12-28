@@ -8,7 +8,7 @@
 	import {
 		arrange,
 		inOtherLanguage,
-		linkKey,
+		knownAs,
 		nextToCompare,
 		postingText,
 		toMatch,
@@ -111,11 +111,11 @@
 		...visible.filter(({ rating }) => !rating)
 	]);
 	const open = $derived(visible.find(({ id }) => id === params.job));
-	const earlier = $derived(open ? known.get(linkKey(open.url)) : undefined);
+	const match = $derived(open ? knownAs(open, known) : undefined);
 	const outdated = $derived(
 		!!profile && !!list?.comparedWith && list.comparedWith !== profile.updatedAt
 	);
-	const next = $derived(nextToCompare(suitable, tried, known));
+	const next = $derived(nextToCompare(suitable, tried, known.byLink));
 
 	async function refreshKnown() {
 		const latest = await getKnownJobs().catch(() => undefined);
@@ -403,7 +403,8 @@
 		<article class="pane details stack">
 			<JobDetails
 				{job}
-				{earlier}
+				earlier={match?.certain}
+				possible={match?.possible}
 				loading={loadingText === job.id}
 				otherLanguage={!suitable.includes(job)}
 				onanalyse={() => analyse(job)}

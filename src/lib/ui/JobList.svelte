@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatDate, formatDay } from '../format';
-	import { DAYS_MAX, linkKey } from '../jobs';
+	import { DAYS_MAX, knownAs, type KnownJobs } from '../jobs';
 	import { m } from '#lib/paraglide/messages.js';
-	import { fits, JOBS_MAX, type ApplicationRecord, type JobList, type ListedJob } from '../schemas';
+	import { fits, JOBS_MAX, type JobList, type ListedJob } from '../schemas';
 	import { boardNames, fitNames, placeOf, remoteNames } from './job-names';
 
 	type Props = {
 		list: JobList;
 		/** The jobs of the list that are shown, in its order. */
 		jobs: ListedJob[];
-		known: ReadonlyMap<string, ApplicationRecord>;
+		known: KnownJobs;
 		otherLanguage: number;
 		openId?: string;
 	};
@@ -61,7 +61,7 @@
 	{#if compared}<h3>{group.name}</h3>{/if}
 	<ul aria-label={compared ? group.name : m.jobs_list()}>
 		{#each group.jobs as job (job.id)}
-			{const record = $derived(known.get(linkKey(job.url)))}
+			{const match = $derived(knownAs(job, known))}
 			<li>
 				<a
 					href={resolve('/jobs/[[job]]', { job: job.id })}
@@ -70,12 +70,14 @@
 				>
 					<strong>{job.title}</strong>
 					<span>{[job.company, placeOf(job)].filter(Boolean).join(' · ')}</span>
-					{#if record}
+					{#if match?.certain}
 						<span class="known">
-							{record.appliedAt
-								? m.status_applied({ date: formatDay(record.appliedAt) })
+							{match.certain.appliedAt
+								? m.status_applied({ date: formatDay(match.certain.appliedAt) })
 								: m.jobs_known()}
 						</span>
+					{:else if match?.possible}
+						<span>{m.jobs_maybe_known()}</span>
 					{/if}
 					{#if job.rating}<span>{job.rating.reason}</span>{/if}
 					<span class="hint">{facts(job)}</span>

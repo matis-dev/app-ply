@@ -248,6 +248,25 @@ test('warns when a link was analysed before', async ({ page, seed }) => {
 	await expect(page).toHaveURL(`#/records/${record.id}`);
 });
 
+test('notes a possible match when a new posting has the same title and company under another link', async ({
+	page,
+	seed
+}) => {
+	await seed({ records: [record] });
+	await page.goto('#/');
+	await page.getByLabel('Link to the posting').fill('https://other-board.example/senior-frontend');
+	await page.getByLabel(text).fill('Senior Frontend Engineer (m/w/d) in Berlin.');
+	await page.getByRole('button', { name: 'Analyse posting' }).click();
+	await expect(page).toHaveURL(/#\/records\/[0-9a-f-]{36}$/);
+	expect(page.url()).not.toContain(record.id);
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(
+		page.getByText('This may be the same job as one you analysed on Dec 1, 2026.')
+	).toBeVisible();
+	await page.getByRole('link', { name: 'Open that application' }).click();
+	await expect(page).toHaveURL(`#/records/${record.id}`);
+});
+
 test('without a profile, points to creating one', async ({ page, seed, inspect }) => {
 	await seed({ profile: false, draft: { url: '', text: 'A posting', running: false } });
 	await page.goto('#/');

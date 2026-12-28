@@ -255,3 +255,69 @@ test('analysis sections collapse and expand with pointer and keyboard', async ({
 	await expect(snapshotToggle).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByText(record.postingText)).toBeVisible();
 });
+
+test('notes when another application may be for the same job, and drops the notice after deletion', async ({
+	page,
+	seed,
+	inspect
+}) => {
+	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
+	const sameApplied = {
+		...record,
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+		createdAt: '2026-12-05T10:00:00.000Z',
+		status: 'applied' as const,
+		appliedAt: '2026-12-10',
+		url: 'https://other-board.example/frontend',
+		analysis: {
+			...record.analysis,
+			company: { ...record.analysis.company, name: 'Nordlicht Software SE' },
+			role: { ...record.analysis.role, title: 'Senior  frontend engineer' }
+		}
+	};
+	await seed({ records: [record, sameApplied] });
+	await page.goto(`#/records/${record.id}`);
+	await expect(
+		page.getByText('This may be the same job as one you applied for on Dec 10, 2026.')
+	).toBeVisible();
+	await inspect('records-same-job');
+
+	await page.getByRole('heading', { level: 1 }).focus();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('link', { name: 'Open that application' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('button', { name: 'Analyse again' })).toBeFocused();
+
+	await page.getByRole('link', { name: 'Open that application' }).click();
+	await expect(page).toHaveURL(`#/records/${sameApplied.id}`);
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await expect(
+		page.getByText('This may be the same job as one you analysed on Dec 1, 2026.')
+	).toBeVisible();
+
+	await page.getByRole('button', { name: 'Delete application' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete application' }).click();
+	await expect(page).toHaveURL(`#/records/${record.id}`);
+	await expect(page.getByText('This may be the same job')).toHaveCount(0);
+});
+
+test('shows no same-job notice for applications with different companies or different titles', async ({
+	page,
+	seed
+}) => {
+	const otherRole = {
+		...record,
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0003',
+		createdAt: '2026-12-06T10:00:00.000Z',
+		analysis: {
+			...record.analysis,
+			role: { ...record.analysis.role, title: 'Backend Engineer' }
+		}
+	};
+	await seed({ records: [record, other, otherRole] });
+	for (const { id } of [record, other, otherRole]) {
+		await page.goto(`#/records/${id}`);
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(page.getByText('This may be the same job')).toHaveCount(0);
+	}
+});

@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types';
-import type { ApplicationRecord } from '#lib/schemas.ts';
+import { knownJobs } from '#lib/jobs.ts';
 import {
 	getCompareJobs,
 	getCvDetails,
@@ -20,7 +20,7 @@ export const load: PageLoad = async ({ parent }) => {
 			compare: false,
 			list: undefined,
 			dismissed: [],
-			known: new Map<string, ApplicationRecord>()
+			known: knownJobs([])
 		};
 	const [profile, details, criteria, compare, list, dismissed, known] = await Promise.all([
 		getProfile(),

@@ -136,6 +136,7 @@
   - The minimum Chrome version is written by hand in `src/extension/manifest.ts`. No test compares it with the CSS that is used.
   - CSS shadow filters turn text into images in a PDF. The document templates draw shadows as gradients.
   - Tests for structured posting data (`job-data.spec.ts`, `fetch-posting.spec.ts`) use made-up pages; a job system can change its JSON-LD format without failing the suite. Last tried on 2026-12-24 with the built helper and real links: Ashby, HelloFresh, Recruitee, Personio, Greenhouse, N26, Teamtailor, and Join worked. Workday answered the helper with 429, also for a single request, while the saved page was read correctly. No page stated a closing date in its data, so that part has never met a real page.
+  - Whether a real AI keeps `company.name` and `role.title` as the posting writes them without translating them. The stand-in always returns the same answer.
   - `pnpm build` replaces the files of the extension the owner is using. For trying things out, set `APP_PLY_DIST` to another folder, as the browser tests do.
 
 ## Recurring Propagation Sites
@@ -161,5 +162,6 @@
 - A block in one of the five document templates → its `data-part` name, the page breaks under `.more`, and `src/lib/ui/CvMap.svelte`, or it cannot be clicked on the profile
 - A browser test with an applied application → fix the clock (`page.clock.setFixedTime`), or its state and list order change 14 days after its day of applying
 - Whether two links are the same job → `linkKey` in `src/lib/jobs.ts`, never a comparison of the links themselves
+- Whether two jobs may be the same → `nameKey` in `src/lib/jobs.ts`, never a comparison of titles or names themselves
 
 <!-- m-skills-fingerprint: 2756467879 -->

@@ -675,6 +675,93 @@ test('compares nothing when Compare again meets only known jobs', async ({
 	await expect(link(page, webJob)).not.toContainText('Rated before.');
 });
 
+/** An application for what is probably the first job, under another link. */
+const similar = {
+	...record,
+	url: 'https://company.example/careers/frontend',
+	analysis: {
+		...record.analysis,
+		company: { ...record.analysis.company, name: 'Nordlicht Software' },
+		role: { ...record.analysis.role, title: 'Frontend  developer' }
+	}
+};
+
+test('marks a possible match by title and company, links to it, and keeps comparing it', async ({
+	page,
+	seed,
+	answer,
+	inspect
+}) => {
+	await seed({ jobList: list(), records: [similar] });
+	await openJobs(page, answer);
+	await expect(link(page, agencyJob)).toContainText('You may know this job');
+	await expect(link(page, agencyJob)).not.toContainText(/Analysed|Applied/);
+	await expect(link(page, webJob)).not.toContainText('You may know this job');
+	await expect(link(page, sapJob)).not.toContainText('You may know this job');
+
+	await link(page, agencyJob).click();
+	await expect(
+		page.getByText('This may be the same job as one you analysed on Dec 1, 2026.')
+	).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	await inspect('jobs-maybe-known');
+
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('link', { name: 'Open that application' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('button', { name: 'Analyse this job' })).toBeFocused();
+
+	await page.getByRole('link', { name: 'Open that application' }).click();
+	await expect(page).toHaveURL(`#/records/${similar.id}`);
+});
+
+test('keeps possible-match wording unsure when applied, and prefers an identical link', async ({
+	page,
+	seed,
+	answer
+}) => {
+	const appliedSimilar = {
+		...similar,
+		id: '0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0002',
+		status: 'applied' as const,
+		appliedAt: '2026-12-03'
+	};
+	await seed({ jobList: list(), records: [appliedSimilar] });
+	await openJobs(page, answer, { path: `#/jobs/${agencyJob.id}` });
+	await expect(link(page, agencyJob)).toContainText('You may know this job');
+	await expect(link(page, agencyJob)).not.toContainText('Applied');
+	await expect(
+		page.getByText('This may be the same job as one you applied for on Dec 3, 2026.')
+	).toBeVisible();
+
+	const exactLink = { ...record, url: agencyJob.url };
+	await seed({ jobList: list(), records: [exactLink, appliedSimilar] });
+	await openJobs(page, answer, { path: `#/jobs/${agencyJob.id}` });
+	await expect(link(page, agencyJob)).toContainText('Analysed');
+	await expect(link(page, agencyJob)).not.toContainText('You may know this job');
+	await expect(page.getByText('You analysed this job on Dec 1, 2026.')).toBeVisible();
+	await expect(page.getByText('This may be the same job')).toHaveCount(0);
+});
+
+test('still compares a possible match and counts it in Compare the next', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ jobCriteria: criteria, records: [similar] });
+	await openJobs(page, answer);
+	await compare(page).uncheck();
+	await search(page).click();
+	await expect(status(page)).toHaveText('Jobs found: 3.');
+	const next = page.getByRole('button', { name: 'Compare the next 3' });
+	await expect(next).toBeVisible();
+	await next.click();
+	await expect(status(page)).toHaveText('Comparison done.');
+	const match = (await sent(page)).find(({ task }) => task === 'match');
+	expect(match).toBeDefined();
+	expect(JSON.stringify(match?.body)).toContain(agencyJob.title);
+});
+
 test('text from a job board is shown as text, never as markup', async ({ page, seed, answer }) => {
 	const hostile = '<img src=x onerror="document.title=\'hacked\'"><script>steal()</script>';
 	const job = { ...webJob, title: hostile, company: hostile, text: hostile, isNew: false };

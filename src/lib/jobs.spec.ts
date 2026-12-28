@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { criteria, jobs, record } from '../../tests/samples.ts';
 import {
 	arrange,
+	companyKey,
 	inOtherLanguage,
+	knownAs,
 	knownByLink,
+	knownByName,
+	knownJobs,
 	languageOf,
 	linkKey,
 	merge,
+	nameKey,
 	nextToCompare,
 	postingText,
+	sameJobElsewhere,
+	titleKey,
 	toMatch,
 	toSearch,
 	withoutRatings,
@@ -47,6 +54,21 @@ describe('the list', () => {
 		expect(ids(merge([second, copy]))).toEqual([second.id]);
 		expect(ids(merge([copy, { ...copy, id: 'jobicy-10' }]))).toEqual(['jobicy-9']);
 		expect(merge([])).toEqual([]);
+	});
+	it('joins copies that differ only in a gender addition or legal form, and keeps other places or titles', () => {
+		const copy = {
+			...first,
+			id: 'himalayas-copy',
+			title: 'Frontend Developer',
+			company: 'Nordlicht Software SE',
+			text: 'Full posting'
+		};
+		const otherPlace = { ...copy, id: 'himalayas-munich', place: 'Munich' };
+		expect(ids(merge([first, copy, otherPlace]))).toEqual(['himalayas-copy', 'himalayas-munich']);
+
+		const noCompanyA = { ...first, id: 'jobicy-a', company: '', title: 'Frontend Developer' };
+		const noCompanyB = { ...first, id: 'jobicy-b', company: '', title: 'Backend Developer' };
+		expect(ids(merge([noCompanyA, noCompanyB]))).toEqual(['jobicy-a', 'jobicy-b']);
 	});
 	it('never holds an id twice, because the page could not show such a list', () => {
 		const moved = { ...first, place: 'Potsdam' };
@@ -177,6 +199,163 @@ describe('known jobs by link', () => {
 	});
 });
 
+describe('known jobs by title and company', () => {
+	const withNames = (
+		id: string,
+		title: string,
+		company: string,
+		extra: Partial<typeof record> = {}
+	) => ({
+		...record,
+		id,
+		...extra,
+		analysis: {
+			...record.analysis,
+			company: { ...record.analysis.company, name: company },
+			role: { ...record.analysis.role, title }
+		}
+	});
+
+	it.each([
+		'Frontend Developer',
+		'frontend  DEVELOPER',
+		'Frontend Developer (m/w/d)',
+		'Frontend Developer (w|m|d)',
+		'Frontend Developer (m/w/div)',
+		'Frontend Developer (gn)',
+		'Frontend Developer (all genders)',
+		'Frontend Developer m/w/d'
+	])('treats "%s" as the same title', (title) => {
+		expect(titleKey(title)).toBe('frontend developer');
+	});
+
+	it('keeps languages, bracketed seniority, and symbol-only titles apart', () => {
+		expect(titleKey('C++ Developer')).toBe('c++ developer');
+		expect(titleKey('C# Developer')).toBe('c# developer');
+		expect(titleKey('C Developer')).toBe('c developer');
+		expect(titleKey('(Junior) Developer')).toBe('junior developer');
+		expect(titleKey('Developer')).toBe('developer');
+		expect(titleKey('★')).toBe('★');
+		expect(titleKey('★★')).toBe('★★');
+	});
+
+	it.each([
+		['Nordlicht', 'nordlicht'],
+		['Nordlicht GmbH', 'nordlicht'],
+		['NORDLICHT SE', 'nordlicht'],
+		['Nordlicht GmbH & Co. KG', 'nordlicht'],
+		['Nordlicht UG (haftungsbeschränkt)', 'nordlicht'],
+		['E.ON SE', 'eon'],
+		['EON', 'eon']
+	])('strips legal forms and dots from "%s" → "%s"', (company, expected) => {
+		expect(companyKey(company)).toBe(expected);
+	});
+
+	it('keeps different companies and bare legal forms apart', () => {
+		expect(companyKey('Nordlicht GmbH')).toBe('nordlicht');
+		expect(companyKey('Nordlicht Software GmbH')).toBe('nordlicht software');
+		expect(companyKey('GmbH')).toBe('gmbh');
+		expect(companyKey('AG')).toBe('ag');
+	});
+
+	it('skips missing or unstated names and prefers applied over analysed, then the newer one', () => {
+		const emptyCompany = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0011',
+			'Frontend Developer',
+			''
+		);
+		const unstatedCompany = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0012',
+			'Frontend Developer',
+			'Not stated'
+		);
+		const unstatedTitle = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0013',
+			'Not stated',
+			'Nordlicht GmbH'
+		);
+		const dotsCompany = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0014',
+			'Frontend Developer',
+			'...'
+		);
+		expect(knownByName([emptyCompany, unstatedCompany, unstatedTitle, dotsCompany]).size).toBe(0);
+
+		const older = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0021',
+			'Frontend Developer',
+			'Nordlicht GmbH',
+			{ createdAt: '2026-12-01T10:00:00.000Z' }
+		);
+		const newer = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0022',
+			'Frontend  developer (m/w/d)',
+			'Nordlicht SE',
+			{ createdAt: '2026-12-05T10:00:00.000Z' }
+		);
+		const appliedOlder = { ...older, status: 'applied' as const, appliedAt: '2026-12-02' };
+		const key = 'frontend developer\nnordlicht';
+		expect(nameKey({ title: 'Frontend Developer (m/w/d)', company: 'Nordlicht GmbH' })).toBe(key);
+		expect(knownByName([older, newer]).get(key)?.id).toBe(newer.id);
+		expect(knownByName([newer, older]).get(key)?.id).toBe(newer.id);
+		expect(knownByName([appliedOlder, newer]).get(key)?.id).toBe(appliedOlder.id);
+		expect(knownByName([newer, appliedOlder]).get(key)?.id).toBe(appliedOlder.id);
+	});
+
+	it('marks a known link as certain, another link with the same name as possible, and otherwise neither', () => {
+		const byLinkRecord = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0031',
+			'Other Role',
+			'Other GmbH',
+			{ url: `${first.url}?utm_source=api` }
+		);
+		const byNameRecord = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0032',
+			'Frontend  developer',
+			'Nordlicht Software SE',
+			{ url: 'https://company.example/careers/frontend' }
+		);
+		const both = knownJobs([byLinkRecord, byNameRecord]);
+		expect(knownAs(first, both)).toEqual({ certain: byLinkRecord });
+
+		const onlyName = knownJobs([byNameRecord]);
+		expect(knownAs(first, onlyName)).toEqual({ possible: byNameRecord });
+		expect(knownAs(second, onlyName)).toBeUndefined();
+		expect(knownAs({ ...first, company: '' }, onlyName)).toBeUndefined();
+	});
+
+	it('finds the best other application with the same title and company, never the record itself', () => {
+		const one = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0041',
+			'Frontend Developer',
+			'Nordlicht GmbH',
+			{ createdAt: '2026-12-01T10:00:00.000Z' }
+		);
+		const two = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0042',
+			'Frontend Developer (m/w/d)',
+			'Nordlicht SE',
+			{ createdAt: '2026-12-05T10:00:00.000Z', status: 'applied', appliedAt: '2026-12-06' }
+		);
+		const three = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0043',
+			'Frontend Developer',
+			'Nordlicht',
+			{ createdAt: '2026-12-10T10:00:00.000Z' }
+		);
+		const unstated = withNames(
+			'0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f0044',
+			'Frontend Developer',
+			'Not stated'
+		);
+
+		expect(sameJobElsewhere(one, [one])).toBeUndefined();
+		expect(sameJobElsewhere(unstated, [one, unstated])).toBeUndefined();
+		expect(sameJobElsewhere(one, [one, two, three])?.id).toBe(two.id);
+		expect(sameJobElsewhere(two, [one, two, three])?.id).toBe(three.id);
+	});
+});
+
 describe('the comparison', () => {
 	const batch = withTexts(list(), [{ id: first.id, text: 'x'.repeat(MATCH_TEXT_MAX + 1) }]);
 
@@ -199,6 +378,21 @@ describe('the comparison', () => {
 			'jobicy-26'
 		]);
 		expect(withoutKnown.map(({ id }) => id)).not.toContain('jobicy-1');
+
+		const possibleOnly = knownJobs([
+			{
+				...record,
+				url: 'https://company.example/careers/frontend',
+				analysis: {
+					...record.analysis,
+					role: { ...record.analysis.role, title: first.title },
+					company: { ...record.analysis.company, name: first.company }
+				}
+			}
+		]);
+		expect(nextToCompare(list(), new Set(), possibleOnly.byLink).map(({ id }) => id)).toContain(
+			first.id
+		);
 	});
 	it('gets a shortened text and no board id, and skips a job without a text', () => {
 		const [match] = toMatch(batch);
