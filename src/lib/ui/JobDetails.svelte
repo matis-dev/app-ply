@@ -4,7 +4,7 @@
 	import { formatDate, formatDay } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ApplicationRecord, ListedJob } from '../schemas';
-	import { boardNames, fitNames, hoursNames, placeOf, remoteNames } from './job-names';
+	import { fitNames, hoursNames, placeOf, remoteNames, sourceOf } from './job-names';
 	import SameJobNotice from './SameJobNotice.svelte';
 
 	type Props = {
@@ -22,7 +22,7 @@
 	};
 	let { job, earlier, possible, loading, otherLanguage, onanalyse, ondismiss, onretry }: Props =
 		$props();
-	const board = $derived(boardNames[job.source]);
+	const board = $derived(sourceOf(job));
 	let textTitle = $state<HTMLElement>();
 
 	/** The button goes away while the text loads, so the focus moves to where the text will be. */

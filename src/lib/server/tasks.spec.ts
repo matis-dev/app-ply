@@ -168,6 +168,33 @@ describe('comparing jobs with the profile', () => {
 		expect(await call('jobTexts', { ids: [jobs[0].id], profile: 'React' })).toEqual(refused);
 		expect(request).not.toHaveBeenCalled();
 	});
+	it('refuses invalid company preview and oversized company search requests without fetching', async () => {
+		const request = vi.spyOn(globalThis, 'fetch');
+		for (const body of [
+			{ system: 'ashby', slug: 'a%2Fb' },
+			{ system: 'ashby', slug: '..' },
+			{ system: 'ashby', slug: '-n8n' },
+			{ system: 'other', slug: 'n8n' },
+			{ system: 'ashby', slug: 'n8n', extra: 1 }
+		])
+			expect(await call('company', body), JSON.stringify(body)).toEqual(refused);
+		const twentyOne = Array.from({ length: 21 }, (_, index) => ({
+			system: 'ashby',
+			slug: `co-${index}`,
+			name: `Co ${index}`
+		}));
+		expect(
+			await call('jobs', {
+				titles: ['Developer'],
+				remoteGermany: true,
+				remoteEurope: false,
+				hours: 'any',
+				noAgencies: false,
+				companies: twentyOne
+			})
+		).toEqual(refused);
+		expect(request).not.toHaveBeenCalled();
+	});
 });
 
 describe('document tasks', () => {

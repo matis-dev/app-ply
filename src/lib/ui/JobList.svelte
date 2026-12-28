@@ -4,7 +4,7 @@
 	import { DAYS_MAX, knownAs, type KnownJobs } from '../jobs';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fits, JOBS_MAX, type JobList, type ListedJob } from '../schemas';
-	import { boardNames, fitNames, placeOf, remoteNames } from './job-names';
+	import { boardNames, fitNames, placeOf, remoteNames, sourceOf } from './job-names';
 
 	type Props = {
 		list: JobList;
@@ -32,7 +32,7 @@
 			remoteNames[job.remote](),
 			job.distance !== undefined && m.jobs_distance({ km: Math.round(job.distance) }),
 			formatDay(job.published),
-			boardNames[job.source]
+			sourceOf(job)
 		]
 			.filter(Boolean)
 			.join(' · ');
@@ -43,6 +43,9 @@
 		{m.jobs_found({ count: jobs.length })}
 		{#if list.place}{m.jobs_around({ place: list.place })}{/if}
 		{m.jobs_searched({ date: formatDate(list.searchedAt) })}
+		{#if list.followed?.leftOut}
+			{m.jobs_followed_left_out({ count: list.followed.leftOut })}
+		{/if}
 		{#if otherLanguage}{m.jobs_other_language({ count: otherLanguage })}{/if}
 	</p>
 </div>
@@ -50,6 +53,11 @@
 {#if list.missing.length}
 	<p class="notice careful">
 		{m.jobs_missing({ boards: list.missing.map((source) => boardNames[source]).join(', ') })}
+	</p>
+{/if}
+{#if list.followed?.missing.length}
+	<p class="notice careful">
+		{m.jobs_companies_missing({ companies: list.followed.missing.join(', ') })}
 	</p>
 {/if}
 {#if list.days < DAYS_MAX}<p class="notice careful">{m.jobs_days({ days: list.days })}</p>{/if}

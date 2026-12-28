@@ -1,6 +1,7 @@
 import type {
 	Analysis,
 	ApplicationRecord,
+	Company,
 	Criteria,
 	CvFacts,
 	CvReply,
@@ -130,6 +131,20 @@ export const jobs: Job[] = [
 		text: 'You will advise our clients and work with the team. We offer training for you, and you are free to work from the place of your choice. This is the role for you.'
 	}
 ];
+
+export const company: Company = { system: 'ashby', slug: 'n8n', name: 'n8n' };
+export const companyJob: Job = {
+	id: 'ashby-1',
+	source: 'ashby',
+	url: 'https://jobs.ashbyhq.com/n8n/1',
+	title: 'Software Engineer',
+	company: 'n8n',
+	place: 'Berlin, Germany',
+	remote: 'partial',
+	hours: 'full',
+	published: '2026-09-15',
+	text: 'Build workflow automation with TypeScript and Node.js. You will work with the product team to ship reliable features.'
+};
 
 export const facts: CvFacts = {
 	name: 'Alex Müller',

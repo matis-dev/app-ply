@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { criteria, jobs, record } from '../../tests/samples.ts';
+import { company, companyJob, criteria, jobs, record } from '../../tests/samples.ts';
 import {
 	arrange,
+	companyFrom,
 	companyKey,
 	inOtherLanguage,
+	isFollowed,
+	isWantedTitle,
 	knownAs,
 	knownByLink,
 	knownByName,
@@ -18,6 +21,7 @@ import {
 	titleKey,
 	toMatch,
 	toSearch,
+	withoutCopies,
 	withoutRatings,
 	withRatings,
 	withTexts
@@ -44,6 +48,97 @@ describe('what the job boards get', () => {
 	});
 	it('leaves out a place that is not wanted', () => {
 		expect(toSearch({ ...criteria, near: false })).not.toHaveProperty('place');
+	});
+	it('includes followed companies only when there are any', () => {
+		expect(toSearch(criteria, [])).not.toHaveProperty('companies');
+		expect(jobsRequest.parse(toSearch(criteria, [company]))).toMatchObject({
+			companies: [company]
+		});
+	});
+});
+
+describe('followed companies', () => {
+	it.each([
+		['https://jobs.ashbyhq.com/n8n', { system: 'ashby', slug: 'n8n' }],
+		['  https://jobs.ashbyhq.com/n8n/  ', { system: 'ashby', slug: 'n8n' }],
+		['https://jobs.ashbyhq.com/n8n/1234-5678', { system: 'ashby', slug: 'n8n' }],
+		['https://jobs.ashbyhq.com/n8n?utm_source=x', { system: 'ashby', slug: 'n8n' }],
+		['https://jobs.ashbyhq.com/DeepL', { system: 'ashby', slug: 'DeepL' }],
+		['https://JOBS.ASHBYHQ.COM/N8N', { system: 'ashby', slug: 'N8N' }]
+	])('reads %s as a company', (url, expected) => {
+		expect(companyFrom(url)).toEqual(expected);
+	});
+
+	it.each([
+		'http://jobs.ashbyhq.com/n8n',
+		'https://n8n.io/careers',
+		'https://jobs.ashbyhq.com.evil.example/n8n',
+		'https://jobs.ashbyhq.com@evil.example/n8n',
+		'https://user@jobs.ashbyhq.com/n8n',
+		'https://jobs.ashbyhq.com/',
+		'https://jobs.ashbyhq.com',
+		'https://jobs.ashbyhq.com/..',
+		'https://jobs.ashbyhq.com/a%2Fb',
+		'https://jobs.ashbyhq.com/The Browser Company',
+		'https://jobs.ashbyhq.com/The%20Browser%20Company',
+		'https://jobs.ashbyhq.com/foo.bar',
+		'not a url'
+	])('refuses %s', (url) => {
+		expect(companyFrom(url)).toBeUndefined();
+	});
+
+	it.each([
+		['Fullstack Developer', 'Senior Full-Stack Engineer - Platform', true],
+		['Fullstack Developer', 'Software Engineer, Compiler', false],
+		['Softwareentwickler', 'Staff Software Engineer, Product Engineering - EU', true],
+		['Softwareentwickler', 'Product Designer', false],
+		['Senior Web Engineer', 'Staff / Principal Design Engineer, Web', true],
+		['Senior Web Engineer', 'Senior Web Analytics Manager (w/m/d)', false],
+		['Senior', 'Senior Product Engineer - Canada', true],
+		['Senior', 'Product Designer', false],
+		['Developer', 'Entwickler:in (m/w/d)', true],
+		['Frontend Developer', 'Front-End Entwicklerin (m/w/d)', true],
+		['C++ Developer', 'Senior C++ Engineer', true],
+		['C++ Developer', 'C Developer', false]
+	])('wanted "%s" matches "%s": %s', (wanted, title, expected) => {
+		expect(isWantedTitle(title, [wanted])).toBe(expected);
+	});
+
+	it.each([
+		['Berlin', ['Berlin, Germany'], true],
+		['Berlin', ['Berlin HQ'], true],
+		['Frankfurt am Main', ['Frankfurt'], true],
+		['Berlin, München', ['London', 'Munich'], true],
+		['Germany', ['Germany', 'Bosnia', 'Norway', 'Romania'], true],
+		['', [''], true],
+		['Hamburg', ['Berlin, Germany', 'Munich'], false],
+		['Essen', ['Hessen'], false],
+		['', ['Berlin'], false]
+	])('a board job in "%s" is a copy of one in %j: %s', (place, places, copy) => {
+		const board = { ...companyJob, id: 'jobicy-1', company: 'n8n GmbH', place };
+		expect(withoutCopies([board], [{ job: companyJob, places }])).toEqual(copy ? [] : [board]);
+	});
+	it('leaves out a board job only for the same title and company, and only when there is a text', () => {
+		const board = { ...companyJob, id: 'jobicy-1', place: 'Berlin' };
+		const own = { job: companyJob, places: ['Berlin'] };
+		const munich = { job: { ...companyJob, id: 'ashby-2' }, places: ['Munich'] };
+		expect(withoutCopies([board], [own, munich])).toEqual([]);
+		expect(withoutCopies([board], [munich, own])).toEqual([]);
+		for (const other of [
+			{ ...board, title: 'Product Designer' },
+			{ ...board, company: 'DeepL' }
+		])
+			expect(withoutCopies([other], [own])).toEqual([other]);
+		expect(withoutCopies([board], [{ ...own, job: { ...companyJob, text: '' } }])).toEqual([board]);
+		const unnamed = { ...board, company: 'Not stated' };
+		expect(withoutCopies([unnamed], [{ ...own, job: { ...companyJob, company: '' } }])).toEqual([
+			unnamed
+		]);
+	});
+
+	it('tells followed jobs from job board jobs', () => {
+		expect(isFollowed(companyJob)).toBe(true);
+		expect(isFollowed(first)).toBe(false);
 	});
 });
 
@@ -92,9 +187,17 @@ describe('the list', () => {
 		expect(ids(list(found))).not.toContain('jobicy-0');
 		expect(ids(list(found, ['Job 7']))).toContain('jobicy-0');
 	});
-	it('drops postings older than four weeks', () => {
+	it('drops postings older than four weeks, except from followed companies', () => {
 		expect(list([{ ...first, published: '2026-11-20' }])).toEqual([]);
 		expect(list([{ ...first, published: '2026-11-23' }])).toHaveLength(1);
+		expect(list([{ ...companyJob, published: '2026-09-15' }])).toHaveLength(1);
+	});
+	it('keeps followed jobs even when more than 300 newer board jobs arrive, sorted by date', () => {
+		const found = merge([...many(JOBS_MAX + 5), companyJob]);
+		const arranged = list(found);
+		expect(arranged).toHaveLength(JOBS_MAX);
+		expect(ids(arranged)).toContain(companyJob.id);
+		expect(arranged.at(-1)?.id).toBe(companyJob.id);
 	});
 	it.each([
 		['Java', 'JavaScript Developer', true],
@@ -393,6 +496,19 @@ describe('the comparison', () => {
 		expect(nextToCompare(list(), new Set(), possibleOnly.byLink).map(({ id }) => id)).toContain(
 			first.id
 		);
+	});
+	it('compares followed jobs before newer job board jobs', () => {
+		const manyBoard = Array.from({ length: 30 }, (_, index) => ({
+			...batch[0],
+			id: `jobicy-${index}`,
+			url: `https://jobs.example/job-${index}`,
+			published: '2026-12-20'
+		}));
+		const followedOld = { ...companyJob, isNew: false };
+		const next = nextToCompare([...manyBoard, followedOld]);
+		expect(next).toHaveLength(25);
+		expect(next[0].id).toBe(companyJob.id);
+		expect(next[1].id).toBe('jobicy-0');
 	});
 	it('gets a shortened text and no board id, and skips a job without a text', () => {
 		const [match] = toMatch(batch);

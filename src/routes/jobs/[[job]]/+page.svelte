@@ -26,11 +26,13 @@
 		matchReply,
 		POSTING_MAX,
 		TITLES_MAX,
+		type Company,
 		type Criteria,
 		type JobList as List,
 		type ListedJob
 	} from '#lib/schemas.ts';
 	import {
+		getCompanies,
 		getDraft,
 		getKnownJobs,
 		saveCompareJobs,
@@ -39,6 +41,7 @@
 		saveJobCriteria,
 		saveJobList
 	} from '#lib/storage/db.ts';
+	import Companies from '#lib/ui/Companies.svelte';
 	import { boardNames } from '#lib/ui/job-names.ts';
 	import JobCriteria from '#lib/ui/JobCriteria.svelte';
 	import JobDetails from '#lib/ui/JobDetails.svelte';
@@ -76,6 +79,8 @@
 	let dismissed = $state.raw<string[]>(data.dismissed);
 	// svelte-ignore state_referenced_locally
 	let known = $state.raw(data.known);
+	// svelte-ignore state_referenced_locally
+	let companies = $state.raw<Company[]>(data.companies);
 	let lastDismissed = $state.raw<ListedJob>();
 	let controller = $state<AbortController>();
 	let phase = $state('');
@@ -118,8 +123,12 @@
 	const next = $derived(nextToCompare(suitable, tried, known.byLink));
 
 	async function refreshKnown() {
-		const latest = await getKnownJobs().catch(() => undefined);
-		if (latest) known = latest;
+		const [latestKnown, latestCompanies] = await Promise.all([
+			getKnownJobs().catch(() => undefined),
+			getCompanies().catch(() => undefined)
+		]);
+		if (latestKnown) known = latestKnown;
+		if (latestCompanies) companies = latestCompanies;
 	}
 
 	/** Shows a change to the newest list at once, also when it cannot be saved. */
@@ -154,13 +163,17 @@
 		const run = start();
 		const wanted = cleaned;
 		announce(m.jobs_searching());
+		let latestCompanies: Company[];
 		try {
 			await saveJobCriteria(wanted);
+			latestCompanies = await getCompanies();
 		} catch {
 			await finish('storage');
 			return;
 		}
-		const reply = await post('jobs', toSearch(wanted), foundSchema, run.signal);
+		if (controller !== run) return;
+		companies = latestCompanies;
+		const reply = await post('jobs', toSearch(wanted, latestCompanies), foundSchema, run.signal);
 		if (controller !== run) return;
 		if (!reply.ok) {
 			await finish(reply.code);
@@ -178,11 +191,13 @@
 			...(jobs.some(({ rating }) => rating) && { comparedWith: profile?.updatedAt })
 		});
 		if (controller !== run) return;
-		const { missing: silent } = reply.data;
+		const { missing: silent, followed } = reply.data;
 		const boards = silent.map((source) => boardNames[source]).join(', ');
+		const missingCompanies = followed?.missing.join(', ') ?? '';
 		const summary = [
 			m.jobs_found({ count: visible.length }),
-			...(silent.length ? [m.jobs_missing({ boards })] : [])
+			...(silent.length ? [m.jobs_missing({ boards })] : []),
+			...(missingCompanies ? [m.jobs_companies_missing({ companies: missingCompanies })] : [])
 		].join(' ');
 		if (compare && profile && next.length) await compareNext(run, summary);
 		else {
@@ -336,17 +351,20 @@
 <svelte:head><title>{open?.title ?? m.nav_jobs()} · {m.app_name()}</title></svelte:head>
 
 <div class="panes three jobs">
-	<JobCriteria
-		bind:criteria
-		bind:compare
-		hasProfile={!!profile}
-		running={!!controller}
-		{missing}
-		heading={params.job ? 'h2' : 'h1'}
-		onsearch={search}
-		oncancel={() => controller?.abort()}
-		oncompare={keepCompare}
-	/>
+	<div class="pane tinted stack">
+		<JobCriteria
+			bind:criteria
+			bind:compare
+			hasProfile={!!profile}
+			running={!!controller}
+			{missing}
+			heading={params.job ? 'h2' : 'h1'}
+			onsearch={search}
+			oncancel={() => controller?.abort()}
+			oncompare={keepCompare}
+		/>
+		<Companies bind:companies />
+	</div>
 
 	<section
 		class={['pane list stack', { wide: !params.job }]}

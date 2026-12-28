@@ -1,6 +1,7 @@
 import type { PageLoad } from './$types';
 import { knownJobs } from '#lib/jobs.ts';
 import {
+	getCompanies,
 	getCompareJobs,
 	getCvDetails,
 	getDismissedJobs,
@@ -20,16 +21,19 @@ export const load: PageLoad = async ({ parent }) => {
 			compare: false,
 			list: undefined,
 			dismissed: [],
-			known: knownJobs([])
+			known: knownJobs([]),
+			companies: []
 		};
-	const [profile, details, criteria, compare, list, dismissed, known] = await Promise.all([
-		getProfile(),
-		getCvDetails(),
-		getJobCriteria(),
-		getCompareJobs(),
-		getJobList(),
-		getDismissedJobs(),
-		getKnownJobs()
-	]);
-	return { profile, details, criteria, compare, list, dismissed, known };
+	const [profile, details, criteria, compare, list, dismissed, known, companies] =
+		await Promise.all([
+			getProfile(),
+			getCvDetails(),
+			getJobCriteria(),
+			getCompareJobs(),
+			getJobList(),
+			getDismissedJobs(),
+			getKnownJobs(),
+			getCompanies()
+		]);
+	return { profile, details, criteria, compare, list, dismissed, known, companies };
 };

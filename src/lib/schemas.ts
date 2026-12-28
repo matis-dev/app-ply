@@ -348,7 +348,10 @@ export const cvRequest = z.strictObject({
 });
 export type CvRequest = z.infer<typeof cvRequest>;
 
-/** More than the boards can give for one search. The list then keeps the newest `JOBS_MAX`. */
+/**
+ * More than the boards can give for one search. Many followed companies can still go over it, and the
+ * oldest jobs are then dropped. The list keeps `JOBS_MAX`, those of followed companies first.
+ */
 export const FOUND_MAX = 4000;
 export const JOBS_MAX = 300;
 /** How many jobs one AI run compares. */
@@ -377,25 +380,63 @@ export const criteriaSchema = z.strictObject({
 });
 export type Criteria = z.infer<typeof criteriaSchema>;
 
-/** All that a job board can ever get. Has no field for the profile or the excluded words. */
-export const jobsRequest = z
-	.strictObject({
-		titles: jobTitles,
-		place: z.strictObject({ name: placeName.min(1), radius }).optional(),
-		remoteGermany: z.boolean(),
-		remoteEurope: z.boolean(),
-		hours: hoursWanted,
-		noAgencies: z.boolean()
-	})
-	.refine(({ place, remoteGermany, remoteEurope }) => !!place || remoteGermany || remoteEurope);
-export type JobSearch = z.infer<typeof jobsRequest>;
-
-export const jobSources = ['arbeitsagentur', 'himalayas', 'jobicy'] as const;
+export const jobBoards = ['arbeitsagentur', 'himalayas', 'jobicy'] as const;
+export type JobBoard = (typeof jobBoards)[number];
+/** Hiring systems whose companies can be followed. */
+export const companySystems = ['ashby'] as const;
+export type CompanySystem = (typeof companySystems)[number];
+export const jobSources = [...jobBoards, ...companySystems] as const;
 export type JobSource = (typeof jobSources)[number];
+
+export const COMPANIES_MAX = 20;
+const companySlug = z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,98}[A-Za-z0-9])?$/);
+export const companySchema = z.strictObject({
+	system: z.enum(companySystems),
+	/** Part of an address, so it holds letters, digits, and inner dashes only. */
+	slug: companySlug,
+	name: z.string().trim().min(1).max(100)
+});
+export type Company = z.infer<typeof companySchema>;
+export const companyRequest = z.strictObject({
+	system: z.enum(companySystems),
+	slug: companySlug
+});
+export type CompanyRequest = z.infer<typeof companyRequest>;
+/** The same for every way to write one company's link. Capitals do not count. */
+export const followKey = ({ system, slug }: CompanyRequest) => `${system}:${slug.toLowerCase()}`;
+export const companiesSchema = z
+	.array(companySchema)
+	.max(COMPANIES_MAX)
+	.refine((list) => new Set(list.map(followKey)).size === list.length);
+export const companyPreviewSchema = z.strictObject({
+	open: z.number().int().min(0),
+	titles: z.array(short.min(1)).max(5)
+});
+export type CompanyPreview = z.infer<typeof companyPreviewSchema>;
+
+const boardSearch = z.strictObject({
+	titles: jobTitles,
+	place: z.strictObject({ name: placeName.min(1), radius }).optional(),
+	remoteGermany: z.boolean(),
+	remoteEurope: z.boolean(),
+	hours: hoursWanted,
+	noAgencies: z.boolean()
+});
+const hasWhere = ({ place, remoteGermany, remoteEurope }: z.infer<typeof boardSearch>) =>
+	!!place || remoteGermany || remoteEurope;
+
+/** All that a job board can ever get. Has no field for the profile, excluded words, or companies. */
+export const jobSearchSchema = boardSearch.refine(hasWhere);
+export type JobSearch = z.infer<typeof jobSearchSchema>;
+export const jobsRequest = boardSearch
+	.extend({ companies: companiesSchema.optional() })
+	.refine(hasWhere);
+export type JobsRequest = z.infer<typeof jobsRequest>;
+
 /** Part of an address and of a storage key, so it holds nothing that means something in either. */
 const jobId = z.string().regex(new RegExp(`^(${jobSources.join('|')})-\\w[\\w.-]{0,200}$`));
 
-/** A job as a board lists it. Without `text`, the board gives the text only for a single job. */
+/** A job as a board or company lists it. Without `text`, the board gives the text only for a single job. */
 export const foundJobSchema = z.strictObject({
 	id: jobId,
 	source: z.enum(jobSources),
@@ -416,7 +457,14 @@ export type Job = z.infer<typeof foundJobSchema>;
 export const foundSchema = z.strictObject({
 	jobs: z.array(foundJobSchema).max(FOUND_MAX),
 	/** Boards that were asked and gave no answer, or only a part of it. */
-	missing: z.array(z.enum(jobSources)),
+	missing: z.array(z.enum(jobBoards)),
+	/** Absent when no company is followed, so stored lists from before still load. */
+	followed: z
+		.strictObject({
+			missing: z.array(short.min(1)).max(COMPANIES_MAX),
+			leftOut: z.number().int().min(0)
+		})
+		.optional(),
 	/** The place as the board understood it. Null when it does not know the place. */
 	place: short.nullable().optional(),
 	/** How far back Germany's job board was searched, in days. */
@@ -472,6 +520,7 @@ export const backupSchema = z.strictObject({
 	jobCriteria: criteriaSchema.optional(),
 	compareJobs: z.boolean().optional(),
 	dismissedJobs: dismissedSchema.optional(),
+	companies: companiesSchema.optional(),
 	profile: profileSchema.optional(),
 	cvDetails: cvDetailsSchema.optional(),
 	photo: photoSchema.optional(),

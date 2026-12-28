@@ -8,9 +8,14 @@ import {
 	CERTIFICATES_MAX,
 	CERTIFICATES_MAX_BYTES,
 	certificatesSchema,
+	COMPANIES_MAX,
+	companiesSchema,
+	companyRequest,
+	companySchema,
 	criteriaSchema,
 	cvDetailsSchema,
 	DISMISSED_MAX,
+	followKey,
 	dismissedSchema,
 	draftSchema,
 	jobListSchema,
@@ -24,6 +29,8 @@ import {
 	type ApplicationRecord,
 	type Backup,
 	type Certificate,
+	type Company,
+	type CompanyRequest,
 	type Criteria,
 	type CvDetails,
 	type CvLength,
@@ -49,6 +56,7 @@ const LOOK_UP = 'lookUpCompany';
 const CRITERIA = 'jobCriteria';
 const COMPARE = 'compareJobs';
 const DISMISSED = 'dismissedJobs';
+const COMPANIES = 'companies';
 const JOBS = 'jobs';
 /** When the owner's data last changed, and when it was last saved to a file. */
 const CHANGED = 'changed';
@@ -100,6 +108,8 @@ const getChosenCompare = () => read('settings', COMPARE, z.boolean());
 export const getCompareJobs = async () => (await getChosenCompare()) ?? true;
 const getStoredDismissed = () => read('settings', DISMISSED, dismissedSchema);
 export const getDismissedJobs = async () => (await getStoredDismissed()) ?? [];
+const getStoredCompanies = () => read('settings', COMPANIES, companiesSchema);
+export const getCompanies = async () => (await getStoredCompanies()) ?? [];
 /** The last search. Not part of a backup, because the next search replaces it. */
 export const getJobList = () => read('drafts', JOBS, jobListSchema);
 export const getDraft = () => read('drafts', CURRENT, draftSchema);
@@ -247,6 +257,40 @@ export const removeCertificate = async (id: string): Promise<Certificate[]> =>
 		file: { id }
 	})))!;
 
+const changeCompanies = (
+	change: (list: Company[]) => Company[] | undefined
+): Promise<Company[] | undefined> =>
+	writeIn([], async (transaction) => {
+		const store = transaction.objectStore('settings');
+		const stored = companiesSchema.safeParse(await store.get(COMPANIES)).data ?? [];
+		const next = change(stored);
+		if (!next) return undefined;
+		await store.put(companiesSchema.parse(next), COMPANIES);
+		return next;
+	});
+
+export async function followCompany(company: Company): Promise<Company[]> {
+	const valid = companySchema.parse(company);
+	const saved = await changeCompanies((stored) => {
+		if (
+			stored.length >= COMPANIES_MAX ||
+			stored.some((known) => followKey(known) === followKey(valid))
+		)
+			return undefined;
+		return [...stored, valid];
+	});
+	return saved ?? getCompanies();
+}
+
+export async function unfollowCompany(target: CompanyRequest): Promise<Company[]> {
+	const valid = companyRequest.parse(target);
+	const saved = await changeCompanies((stored) => {
+		const next = stored.filter((known) => followKey(known) !== followKey(valid));
+		return next.length === stored.length ? undefined : next;
+	});
+	return saved ?? getCompanies();
+}
+
 /** In the order of the list. Nothing if one of them is missing, so that none is left out unseen. */
 export async function getCertificateFiles(ids: string[]): Promise<Uint8Array[] | undefined> {
 	const wanted = (await getCertificates()).filter(({ id }) => ids.includes(id));
@@ -348,6 +392,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		jobCriteria,
 		compareJobs,
 		dismissedJobs,
+		companies,
 		profile,
 		cvDetails,
 		photo,
@@ -362,6 +407,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 		getJobCriteria(),
 		getChosenCompare(),
 		getStoredDismissed(),
+		getStoredCompanies(),
 		getProfile(),
 		getCvDetails(),
 		getPhoto(),
@@ -415,6 +461,7 @@ export async function exportAll(): Promise<{ backup: Backup; unreadable: number 
 			jobCriteria,
 			compareJobs,
 			dismissedJobs,
+			companies: companies?.length ? companies : undefined,
 			profile,
 			cvDetails,
 			photo,
@@ -476,6 +523,7 @@ export async function importAll(backup: Backup) {
 		put('settings', backup.jobCriteria, CRITERIA);
 		put('settings', backup.compareJobs, COMPARE);
 		put('settings', backup.dismissedJobs, DISMISSED);
+		put('settings', backup.companies, COMPANIES);
 		put('settings', backup.exportedAt, BACKED_UP);
 		put('profile', backup.profile, CURRENT);
 		put('profile', backup.cvDetails, CV);

@@ -1,36 +1,44 @@
 import { fail, type Result } from '../../errors';
-import { DAYS_MAX, merge } from '../../jobs';
-import type { Found, JobSearch, JobSource } from '../../schemas';
+import { DAYS_MAX, merge, withoutCopies } from '../../jobs';
+import type { Found, JobBoard, JobSearch, JobsRequest } from '../../schemas';
 import * as arbeitsagentur from './arbeitsagentur';
+import * as ashby from './ashby';
 import type { Reply } from './get-json';
 import * as himalayas from './himalayas';
 import * as jobicy from './jobicy';
 
 const TIMEOUT_MS = 40_000;
-const boards: Record<JobSource, (wanted: JobSearch, signal: AbortSignal) => Promise<Reply>> = {
+const boards: Record<JobBoard, (wanted: JobSearch, signal: AbortSignal) => Promise<Reply>> = {
 	arbeitsagentur: arbeitsagentur.search,
 	himalayas: himalayas.search,
 	jobicy: jobicy.search
 };
 
-/** Asks the boards that the search needs. One that fails, also in part, is named. The rest counts. */
-export async function findJobs(search: JobSearch, signal: AbortSignal): Promise<Result<Found>> {
-	const asked: JobSource[] = [];
+/** Asks the boards and followed companies side by side. Anything that fails is named; the rest counts. */
+export async function findJobs(request: JobsRequest, signal: AbortSignal): Promise<Result<Found>> {
+	const { companies = [], ...search } = request;
+	const asked: JobBoard[] = [];
 	if (search.place || search.remoteGermany) asked.push('arbeitsagentur');
 	if (search.remoteGermany || search.remoteEurope) asked.push('himalayas', 'jobicy');
 	const limit = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
-	const replies = await Promise.allSettled(asked.map((source) => boards[source](search, limit)));
+	const [replies, followed] = await Promise.all([
+		Promise.allSettled(asked.map((source) => boards[source](search, limit))),
+		companies.length ? ashby.search(companies, search, limit) : undefined
+	]);
 	if (signal.aborted) return fail('cancelled');
 	const good = replies.flatMap((reply) => (reply.status === 'fulfilled' ? [reply.value] : []));
-	if (!good.length) return fail('jobs-unreachable');
+	if (!good.length && !followed?.answered) return fail('jobs-unreachable');
+	const own = followed?.jobs ?? [];
+	const listed = good.flatMap(({ jobs }) => jobs);
 	return {
 		ok: true,
 		data: {
-			jobs: merge(good.flatMap(({ jobs }) => jobs)),
+			jobs: merge([...own.map(({ job }) => job), ...withoutCopies(listed, own)]),
 			missing: asked.filter((_, index) => {
 				const reply = replies[index];
 				return reply.status === 'rejected' || !reply.value.complete;
 			}),
+			...(followed && { followed: { missing: followed.missing, leftOut: followed.leftOut } }),
 			place: good.find(({ place }) => place !== undefined)?.place,
 			days: Math.min(DAYS_MAX, ...good.map(({ days = DAYS_MAX }) => days))
 		}

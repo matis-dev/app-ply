@@ -18,9 +18,9 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 | Your request stays separate | When you ask for a change to a letter or CV, only the block with your request counts. A posting cannot pass off its own text as yours. | `src/lib/server/prompts.ts` |
 | Leave it out | The analysis is told to leave out text aimed at AI tools. | `src/lib/server/prompts.ts` |
 | Isolated runs | Each run starts in an empty temporary folder, without your personal AI settings, plugins, or saved sessions. The folder is deleted afterwards. The Antigravity CLI keeps a copy of every conversation, so this folder is also its home folder, and the copy goes with it. | `src/lib/server/cli/run-cli.ts`, `claude.ts`, `agy.ts` |
-| Job boards get criteria only | A job search sends job titles, place, radius, and filters, to fixed addresses and without following redirects. A request that also holds a profile is refused. The AI run that compares jobs with your profile has no tools, and asks no job board. | `src/lib/schemas.ts`, `src/lib/server/jobs/` |
+| Job boards get criteria only | A job search sends job titles, place, radius, and filters to the job boards, and only the strict company name from the link to Ashby (`api.ashbyhq.com`), all to fixed addresses without following redirects. Job boards never learn which companies you follow, Ashby never gets your titles, place, or filters, and a request that holds a profile is refused. The AI run that compares jobs with your profile has no tools, and asks no job board or company. | `src/lib/schemas.ts`, `src/lib/server/jobs/` |
 | One block per job | When several postings are compared in one run, each has its own block with a random name. The AI is told that a posting has no say about itself or about others. An answer about a job that was not sent is ignored. | `src/lib/server/prompts.ts`, `src/lib/jobs.ts` |
-| Safe job links | A found job must link to the job board it came from, or it is left out. Its text is shown as plain text. | `src/lib/server/jobs/` |
+| Safe job links | A found job must link to the job board or hiring system (`jobs.ashbyhq.com`) it came from, or it is left out. Company links are checked against `https://jobs.ashbyhq.com/` and a strict name pattern before any request is made. All titles and posting texts are shown as plain text. | `src/lib/jobs.ts`, `src/lib/server/jobs/` |
 | No text in the command | Postings are sent through standard input, never as part of a command. | `src/lib/server/cli/run-cli.ts` |
 | Fixed answer format | An answer that does not match the expected fields is rejected. | `src/lib/schemas.ts` |
 | Fixed facts | The AI cannot change employers, job titles, or dates in a CV. | `src/lib/documents/build-cv.ts` |
@@ -44,6 +44,7 @@ One run can do more. Before each analysis, unless you turn it off, app-ply looks
 - **There is no warning.** app-ply does not tell you that a posting contained hidden instructions.
 - **For Gemini, web search has only one lock in the runs that get your profile.** Commands, files, and links are blocked twice: the AI has no tools, and rules deny them. The Antigravity CLI has no working rule against web searches, so those are blocked only by the missing tool. If an update brought the tool back, hidden instructions could put parts of your profile into a search. That is why the check below includes a web search.
 - **The AI provider receives the text.** Your profile and the posting go to the provider you chose. So do the searches for the company.
+- **Ashby learns which companies you follow.** When you preview or search followed companies, Ashby (`api.ashbyhq.com`) receives each company's name from its link and your internet address, as with any website. It receives no job titles, place, filters, or profile.
 
 ## How it is checked
 

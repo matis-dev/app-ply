@@ -2,8 +2,7 @@ import type { Page } from '@playwright/test';
 import { criteria, jobs } from '../tests/samples';
 import type { Found, Job, JobList, JobTexts } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
-import type { TaskName } from '../src/lib/server/tasks';
-import { APP, answer as answerOn, expect, record, test } from './fixtures';
+import { APP, answer as answerOn, expect, openJobs, record, sent, test } from './fixtures';
 
 const [agencyJob, webJob, sapJob] = jobs;
 const text = 'Wir suchen dich für unser Team in Berlin. Du baust mit uns die Oberfläche.';
@@ -21,46 +20,6 @@ const list = (change: Partial<JobList> = {}): JobList => ({
 	language: 'any',
 	...change
 });
-type Answer = (
-	task: TaskName,
-	result: Result<unknown>,
-	options?: { hold?: boolean }
-) => Promise<() => Promise<void>>;
-
-/** Opens the page with both job board tasks answered, so that no test ever asks a real board. */
-async function openJobs(
-	page: Page,
-	answer: Answer,
-	{
-		reply = found(),
-		loaded = { ok: true, data: texts },
-		path = '#/jobs'
-	}: { reply?: Result<unknown>; loaded?: Result<unknown>; path?: string } = {}
-) {
-	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
-	await page.goto(path);
-	await page.getByRole('heading', { level: 1 }).waitFor();
-	await answer('jobs', reply);
-	await answer('jobTexts', loaded);
-	await page.evaluate(() => {
-		const tasks: { task: string; body: unknown }[] = [];
-		Object.assign(globalThis, { tasks });
-		const connect = chrome.runtime.connectNative.bind(chrome.runtime);
-		chrome.runtime.connectNative = (name) => {
-			const port = connect(name);
-			const send = port.postMessage.bind(port);
-			port.postMessage = (message: { task: string; body: unknown }) => {
-				tasks.push(message);
-				send(message);
-			};
-			return port;
-		};
-	});
-}
-const sent = (page: Page) =>
-	page.evaluate(
-		() => (globalThis as unknown as { tasks: { task: string; body: unknown }[] }).tasks
-	);
 const tasks = async (page: Page) => (await sent(page)).map(({ task }) => task);
 const search = (page: Page) => page.getByRole('button', { name: 'Search', exact: true });
 const link = (page: Page, job: Job) => page.getByRole('link', { name: job.title });
@@ -281,7 +240,7 @@ test('says when the list is full', async ({ page, seed, answer }) => {
 	await openJobs(page, answer, { reply: found({ jobs: many }) });
 	await search(page).click();
 	await expect(status(page)).toHaveText('Jobs found: 300.');
-	await expect(page.getByText('The list holds the newest 300 jobs at most.')).toBeVisible();
+	await expect(page.getByText('The list holds 300 jobs at most:')).toBeVisible();
 });
 
 test('names a board that is missing, and keeps the last list when all are', async ({
@@ -779,6 +738,8 @@ test('works with the keyboard alone', async ({ page, seed, answer }) => {
 	await page.keyboard.press('Enter');
 	await expect(status(page)).toHaveText('Comparison done.');
 	await search(page).focus();
+	await page.keyboard.press('Tab');
+	await expect(page.getByText('Companies you follow (0)')).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(link(page, agencyJob)).toBeFocused();
 	await page.keyboard.press('Enter');

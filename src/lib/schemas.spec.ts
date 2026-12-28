@@ -1,15 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analysis, gemini, photo, record, research, settings } from '../../tests/samples.ts';
+import {
+	analysis,
+	company,
+	companyJob,
+	gemini,
+	jobs,
+	photo,
+	record,
+	research,
+	settings
+} from '../../tests/samples.ts';
 import { toBase64 } from './base64';
 import { newDocuments } from './documents/edit';
 import {
 	analysisReply,
 	analysisSchema,
 	backupSchema,
+	COMPANIES_MAX,
+	companiesSchema,
+	companyPreviewSchema,
+	companyRequest,
+	companySchema,
 	cvLengths,
 	defaultSettings,
+	foundSchema,
 	httpUrl,
+	jobListSchema,
 	lengthSchema,
 	NOTES_MAX,
 	OUTCOMES_MAX,
@@ -330,5 +347,85 @@ describe('schemas', () => {
 		])
 			expect(backupSchema.safeParse({ ...base, ...hostile }).success).toBe(false);
 		expect(performance.now() - start).toBeLessThan(500);
+	});
+	it('validates followed companies, duplicates regardless of case, limits, and previews', () => {
+		expect(companySchema.safeParse(company).success).toBe(true);
+		expect(companySchema.safeParse({ system: 'ashby', slug: 'a', name: 'A' }).success).toBe(true);
+		expect(companySchema.safeParse({ system: 'ashby', slug: 'a-b', name: 'A B' }).success).toBe(
+			true
+		);
+		expect(
+			companySchema.safeParse({ system: 'ashby', slug: 'a'.repeat(100), name: 'x'.repeat(100) })
+				.success
+		).toBe(true);
+		for (const bad of [
+			{ ...company, system: 'other' },
+			{ ...company, slug: '' },
+			{ ...company, slug: '-n8n' },
+			{ ...company, slug: 'n8n-' },
+			{ ...company, slug: 'a'.repeat(101) },
+			{ ...company, slug: 'a%2Fb' },
+			{ ...company, slug: 'a.b' },
+			{ ...company, slug: 'a b' },
+			{ ...company, name: '   ' },
+			{ ...company, name: 'x'.repeat(101) },
+			{ ...company, extra: 1 }
+		])
+			expect(companySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+
+		expect(
+			companiesSchema.safeParse([company, { ...company, slug: 'N8N', name: 'N8N' }]).success
+		).toBe(false);
+		const atLimit = Array.from({ length: COMPANIES_MAX }, (_, index) => ({
+			system: 'ashby' as const,
+			slug: `co-${index}`,
+			name: `Co ${index}`
+		}));
+		expect(companiesSchema.safeParse(atLimit).success).toBe(true);
+		expect(
+			companiesSchema.safeParse([...atLimit, { system: 'ashby', slug: 'extra', name: 'Extra' }])
+				.success
+		).toBe(false);
+
+		expect(companyRequest.safeParse({ system: 'ashby', slug: 'n8n' }).success).toBe(true);
+		expect(companyRequest.safeParse({ system: 'ashby', slug: 'n8n', name: 'n8n' }).success).toBe(
+			false
+		);
+		expect(companyPreviewSchema.safeParse({ open: 0, titles: [] }).success).toBe(true);
+		expect(
+			companyPreviewSchema.safeParse({ open: 6, titles: ['a', 'b', 'c', 'd', 'e'] }).success
+		).toBe(true);
+		for (const bad of [
+			{ open: -1, titles: [] },
+			{ open: 1, titles: [''] },
+			{ open: 6, titles: ['a', 'b', 'c', 'd', 'e', 'f'] }
+		])
+			expect(companyPreviewSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+	});
+	it('still accepts a stored job list without followed, and restricts missing to boards', () => {
+		const oldList = {
+			jobs: jobs.map((job) => ({ ...job, isNew: false })),
+			missing: ['jobicy'],
+			days: 28,
+			searchedAt: '2026-12-20T09:00:00.000Z',
+			language: 'any'
+		};
+		expect(jobListSchema.safeParse(oldList).success).toBe(true);
+		expect(
+			jobListSchema.safeParse({
+				...oldList,
+				jobs: [...oldList.jobs, { ...companyJob, isNew: true }],
+				followed: { missing: ['n8n'], leftOut: 4 }
+			}).success
+		).toBe(true);
+		expect(foundSchema.safeParse({ jobs: [], missing: ['ashby'], days: 28 }).success).toBe(false);
+		expect(
+			foundSchema.safeParse({
+				jobs: [],
+				missing: [],
+				followed: { missing: ['n8n'], leftOut: -1 },
+				days: 28
+			}).success
+		).toBe(false);
 	});
 });

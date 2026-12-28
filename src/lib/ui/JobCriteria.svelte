@@ -36,7 +36,7 @@
 	}
 </script>
 
-<form class="pane tinted stack" onsubmit={submit}>
+<form class="stack" onsubmit={submit}>
 	<div class="group">
 		<svelte:element this={heading} tabindex="-1">{m.nav_jobs()}</svelte:element>
 		<p class="hint">{m.jobs_intro()}</p>

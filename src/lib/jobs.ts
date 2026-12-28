@@ -1,13 +1,17 @@
 import { stated } from './posting-facts';
 import {
+	companyRequest,
+	companySystems,
 	FOUND_MAX,
 	JOBS_MAX,
 	MATCH_MAX,
 	MATCH_TEXT_MAX,
 	type ApplicationRecord,
+	type Company,
+	type CompanyRequest,
 	type Criteria,
 	type Job,
-	type JobSearch,
+	type JobsRequest,
 	type JobTexts,
 	type Language,
 	type ListedJob,
@@ -131,23 +135,47 @@ export function sameJobElsewhere(
 export const DAYS_MAX = 28;
 const DAY_MS = 24 * 60 * 60_000;
 
-/** What the job boards get to know. The excluded words and the language stay here. */
-export const toSearch = ({
-	titles,
-	near,
-	place,
-	radius,
-	remoteGermany,
-	remoteEurope,
-	hours,
-	noAgencies
-}: Criteria): JobSearch => ({
+const SYSTEMS: ReadonlySet<string> = new Set(companySystems);
+export const isFollowed = ({ source }: Pick<Job, 'source'>) => SYSTEMS.has(source);
+
+/** Reads a supported company job page link before any request leaves the browser. */
+export function companyFrom(input: string): CompanyRequest | undefined {
+	const url = URL.parse(input.trim());
+	if (!url?.href.startsWith('https://jobs.ashbyhq.com/')) return undefined;
+	return companyRequest.safeParse({ system: 'ashby', slug: url.pathname.split('/')[1] }).data;
+}
+
+const LEVELS = new Set('senior sr junior jr mid lead principal staff'.split(' '));
+/** "Softwareentwicklerin", "Software Developer", and "Software Engineer" have the same words. */
+const titleWords = (title: string) =>
+	titleKey(title)
+		.replace(/\b(front|back|full) (end|stack)\b/g, '$1$2')
+		.replace(/(engineer|developer|entwickler)(?: ?in(?:nen)?)?(?![\p{L}\p{N}])/gu, ' developer')
+		.trim()
+		.split(/\s+/);
+/** The level is part of what counts only when nothing else was asked for. */
+function needed(title: string) {
+	const all = titleWords(title);
+	const rest = all.filter((word) => !LEVELS.has(word));
+	return rest.length ? rest : all;
+}
+export function isWantedTitle(title: string, wanted: string[]) {
+	const has = new Set(titleWords(title));
+	return wanted.some((one) => needed(one).every((word) => has.has(word)));
+}
+
+/** What the search task gets. The excluded words and the language stay here. */
+export const toSearch = (
+	{ titles, near, place, radius, remoteGermany, remoteEurope, hours, noAgencies }: Criteria,
+	companies: Company[] = []
+): JobsRequest => ({
 	titles,
 	...(near && { place: { name: place, radius } }),
 	remoteGermany,
 	remoteEurope,
 	hours,
-	noAgencies
+	noAgencies,
+	...(companies.length && { companies })
 });
 
 const sameJob = ({ title, company, place }: Job) =>
@@ -165,6 +193,45 @@ export function merge(jobs: Job[]): Job[] {
 		.filter(({ id }) => !ids.has(id) && ids.add(id))
 		.sort((a, b) => b.published.localeCompare(a.published))
 		.slice(0, FOUND_MAX);
+}
+
+/** The job boards write these in German, and Ashby in English. */
+const ENGLISH = new Map([
+	['deutschland', 'germany'],
+	['hannover', 'hanover'],
+	['köln', 'cologne'],
+	['münchen', 'munich'],
+	['nürnberg', 'nuremberg']
+]);
+/** With a space on both sides, so that only whole words are found in it. */
+const placeKey = (place: string) =>
+	` ${words(place)
+		.split(' ')
+		.map((word) => ENGLISH.get(word) ?? word)
+		.join(' ')} `;
+/** "Berlin" is also "Berlin, Germany" and "Berlin HQ". */
+const samePlace = (a: string, b: string) => a.includes(b) || b.includes(a);
+
+/** A job with every place that the company names. The job itself only shows the first few. */
+export type FollowedJob = { job: Job; places: string[] };
+
+/**
+ * Leaves out what a followed company lists itself. Everyone writes places differently, so one in
+ * common is enough. A posting without a text takes the place of none.
+ */
+export function withoutCopies(board: Job[], followed: FollowedJob[]): Job[] {
+	const own = new Map<string, string[]>();
+	for (const { job, places } of followed) {
+		const key = nameKey(job);
+		if (key && job.text) own.set(key, [...(own.get(key) ?? []), ...places.map(placeKey)]);
+	}
+	return board.filter((job) => {
+		const theirs = own.get(nameKey(job)) ?? [];
+		return !job.place
+			.split(',')
+			.map(placeKey)
+			.some((place) => theirs.some((other) => samePlace(place, other)));
+	});
 }
 
 /** Whole words only: "Java" is neither "JavaScript" nor part of it, and "C" is not "C++". */
@@ -209,12 +276,16 @@ export function arrange(
 	now = Date.now()
 ): ListedJob[] {
 	const known = new Map(previous?.map((job) => [job.id, job]));
-	return found
-		.filter(({ published }) => now - Date.parse(published) <= (DAYS_MAX + 1) * DAY_MS)
+	const kept = found
+		.filter((job) => isFollowed(job) || now - Date.parse(job.published) <= (DAYS_MAX + 1) * DAY_MS)
 		.filter(
 			({ title, company }) => !excluded.some((word) => mentions(`${title}\n${company}`, word))
-		)
+		);
+	const followed = kept.filter(isFollowed);
+	const board = kept.filter((job) => !isFollowed(job));
+	return [...followed, ...board]
 		.slice(0, JOBS_MAX)
+		.sort((a, b) => b.published.localeCompare(a.published))
 		.map((job) => {
 			const { text, rating } = known.get(job.id) ?? {};
 			return {
@@ -231,10 +302,15 @@ export const nextToCompare = (
 	jobs: ListedJob[],
 	tried: ReadonlySet<string> = new Set(),
 	known: ReadonlyMap<string, unknown> = new Map()
-) =>
-	jobs
-		.filter(({ id, url, rating }) => !rating && !tried.has(id) && !known.has(linkKey(url)))
-		.slice(0, MATCH_MAX);
+) => {
+	const open = jobs.filter(
+		({ id, url, rating }) => !rating && !tried.has(id) && !known.has(linkKey(url))
+	);
+	return [...open.filter(isFollowed), ...open.filter((job) => !isFollowed(job))].slice(
+		0,
+		MATCH_MAX
+	);
+};
 
 /** The ratings no longer fit once the profile has changed. */
 export const withoutRatings = (jobs: ListedJob[]): ListedJob[] =>

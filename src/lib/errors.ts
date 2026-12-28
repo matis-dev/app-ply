@@ -23,6 +23,8 @@ export const errorMessages = {
 	'pdf-unreadable': m.error_pdf_unreadable,
 	'pdf-no-text': m.error_pdf_no_text,
 	'jobs-unreachable': m.error_jobs_unreachable,
+	'company-link': m.error_company_link,
+	'company-unreachable': m.error_company_unreachable,
 	storage: m.error_storage,
 	'chrome-missing': m.error_chrome_missing,
 	'render-failed': m.error_render_failed,

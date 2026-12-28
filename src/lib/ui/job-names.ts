@@ -1,12 +1,15 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { Fit, Job, JobSource } from '../schemas';
+import type { Fit, Job, JobBoard, JobSource } from '../schemas';
 
 /** Proper names, so they are not translated. */
-export const boardNames: Record<JobSource, string> = {
+export const boardNames: Record<JobBoard, string> = {
 	arbeitsagentur: 'Bundesagentur für Arbeit',
 	himalayas: 'Himalayas',
 	jobicy: 'Jobicy'
 };
+const isBoard = (source: JobSource): source is JobBoard => Object.hasOwn(boardNames, source);
+export const sourceOf = ({ source, company }: Pick<Job, 'source' | 'company'>) =>
+	isBoard(source) ? boardNames[source] : m.jobs_company_page({ company });
 /** `tone` is a class from app.css. The label always stands with it, so colour never says it alone. */
 export const fitNames: Record<Fit, { label: () => string; tone: string }> = {
 	good: { label: m.jobs_good, tone: 'good' },

@@ -3,11 +3,26 @@ import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { criteria, facts, jobs, photo, record, settings } from '../../../tests/samples.ts';
+import {
+	company,
+	companyJob,
+	criteria,
+	facts,
+	jobs,
+	photo,
+	record,
+	settings
+} from '../../../tests/samples.ts';
 import { replaceAnalysis } from '../analyse';
 import { newDocuments } from '../documents/edit';
 import { addOutcome } from '../outcomes';
-import { CERTIFICATES_MAX, CERTIFICATES_MAX_BYTES, NOTES_MAX, PDF_MAX_BYTES } from '../schemas';
+import {
+	CERTIFICATES_MAX,
+	CERTIFICATES_MAX_BYTES,
+	COMPANIES_MAX,
+	NOTES_MAX,
+	PDF_MAX_BYTES
+} from '../schemas';
 
 let db: typeof import('./db');
 
@@ -192,6 +207,48 @@ describe('the job search', () => {
 		expect(await db.getCompareJobs()).toBe(false);
 		expect(await db.getDismissedJobs()).toEqual([jobs[0].id]);
 		expect(await db.getJobList()).toBeUndefined();
+	});
+});
+
+describe('followed companies', () => {
+	const deepl = { system: 'ashby' as const, slug: 'DeepL', name: 'DeepL' };
+
+	it('follows, ignores a duplicate in other capitals, and stops following', async () => {
+		expect(await db.getCompanies()).toEqual([]);
+		expect(await db.followCompany(company)).toEqual([company]);
+		expect(await db.followCompany({ ...company, slug: 'N8N', name: 'N8N' })).toEqual([company]);
+		expect(await db.followCompany(deepl)).toEqual([company, deepl]);
+		expect(await db.unfollowCompany({ system: 'ashby', slug: 'N8N' })).toEqual([deepl]);
+		expect(await db.unfollowCompany({ system: 'ashby', slug: 'gone' })).toEqual([deepl]);
+		expect(await db.getCompanies()).toEqual([deepl]);
+	});
+	it('keeps both when two companies are followed at the same time', async () => {
+		await Promise.all([db.followCompany(company), db.followCompany(deepl)]);
+		expect((await db.getCompanies()).map(({ slug }) => slug).sort()).toEqual(['DeepL', 'n8n']);
+	});
+	it('stops at the limit, and treats a damaged list as empty', async () => {
+		for (let index = 0; index < COMPANIES_MAX; index++)
+			await db.followCompany({ system: 'ashby', slug: `co-${index}`, name: `Co ${index}` });
+		expect(await db.getCompanies()).toHaveLength(COMPANIES_MAX);
+		expect(await db.followCompany({ system: 'ashby', slug: 'extra', name: 'Extra' })).toHaveLength(
+			COMPANIES_MAX
+		);
+
+		await putRaw('settings', 'damaged', 'companies');
+		expect(await db.getCompanies()).toEqual([]);
+		expect(await db.followCompany(company)).toEqual([company]);
+	});
+	it('keeps a followed job in the stored list with followed metadata', async () => {
+		const stored = {
+			jobs: [{ ...companyJob, isNew: true }],
+			missing: [],
+			followed: { missing: ['DeepL'], leftOut: 3 },
+			days: 28,
+			searchedAt: '2026-12-21T09:00:00.000Z',
+			language: 'any' as const
+		};
+		await db.saveJobList(stored);
+		expect(await db.getJobList()).toEqual(stored);
 	});
 });
 
@@ -609,6 +666,7 @@ describe('backup', () => {
 	async function fill() {
 		await db.saveSettings(settings);
 		await db.saveLookUpCompany(false);
+		await db.followCompany(company);
 		await db.saveProfile(profile);
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
@@ -638,6 +696,7 @@ describe('backup', () => {
 			exportedAt: expect.any(String) as string
 		});
 		expect(await db.getLookUpCompany()).toBe(false);
+		expect(await db.getCompanies()).toEqual([company]);
 		expect(await db.getCvDetails()).toEqual(cvDetails);
 		expect(await db.getTemplate()).toBe('brief');
 		expect(await db.getLength()).toBe('more');
@@ -694,6 +753,7 @@ describe('backup', () => {
 		if (!old.ok) throw new Error(old.code);
 		await db.importAll(old.data);
 		expect((await db.listRecords()).records).toHaveLength(2);
+		expect(await db.getCompanies()).toEqual([]);
 	});
 	it('replaces what was there, and copes with an empty backup and legacy app name', async () => {
 		await fill();

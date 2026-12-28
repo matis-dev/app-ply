@@ -327,3 +327,23 @@ By: user (planning-architect) · revisit if: it matters which certificates a com
 Why: Chrome unpacks a WebP photo inside a PDF. In a test, a letter with a photo had 1.5 MB with WebP and 0.2 MB with JPEG, which matters for downloads and for the kept files.
 Rejected: keeping WebP, which would fill a backup after roughly 50 to 75 applications.
 By: user (planning-architect) · revisit if: Chrome keeps WebP photos packed in a PDF
+
+### 2026-12-28 — A followed company's job matches a wanted title by all its words, loosely compared
+Why: in 689 open jobs at 13 companies, any one word gave 205 jobs for "Senior Web Engineer", most of them unrelated. Levels such as Senior do not count, and Developer, Engineer, and Entwickler are the same.
+Rejected: every word as typed, which misses "Frontend Engineer" for "Frontend Developer"; any one word.
+By: user (planning-architect) · revisit if: suitable jobs are often among those left out
+
+### 2026-12-28 — Jobs of followed companies are kept when they are open in Germany, in the EU as a whole, or name no country
+Why: their lists give a place in words but no distance. The rest is counted as left out.
+Rejected: following the choices under Where, which misses suburbs and other spellings of a city; every place, which lists jobs only open in the US.
+By: user (planning-architect) · revisit if: on-site jobs far away crowd the list
+
+### 2026-12-28 — Jobs of followed companies have no age limit and are compared first
+Why: the lists hold open jobs only, and most of them are older than the 28 days that apply to job boards.
+Rejected: comparing the newest jobs first, where they would wait behind the job boards; the 28 days for all jobs.
+By: user (planning-architect) · revisit if: followed companies regularly fill the first 25
+
+### 2026-12-28 — Recruitee is built although its open access ends on 10 February 2027
+Why: the owner wants all three systems of the story. Until that day the lists can be read without a key; after it, a request needs a token that only the hiring company can create.
+Rejected: Personio and Greenhouse only; Recruitee's XML feed, which may be meant for partner job boards and may close too; Personio only.
+By: user (planning-architect) · revisit if: Recruitee answers with 401, or moves the date

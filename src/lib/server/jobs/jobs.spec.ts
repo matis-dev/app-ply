@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobSearch } from '../../schemas';
+import { company } from '../../../../tests/samples.ts';
+import type { Company, JobSearch } from '../../schemas';
 import { runTask } from '../tasks';
 
 const { signal } = new AbortController();
@@ -56,22 +57,41 @@ const jobicyRow = (change: object = {}) => ({
 	...change
 });
 
-type Answer = object | (() => Response | Promise<Response>);
-type Boards = { agency?: Answer; himalayas?: Answer; jobicy?: Answer };
-/** Lets each board answer in its own way. Without an answer, it finds nothing. */
+const ashbyRow = (change: object = {}) => ({
+	id: 'ashby-job-1',
+	title: 'Senior Frontend Engineer',
+	location: 'Berlin, Germany',
+	secondaryLocations: [],
+	address: { postalAddress: { addressCountry: 'Germany' } },
+	isRemote: true,
+	workplaceType: 'Hybrid',
+	employmentType: 'FullTime',
+	publishedAt: '2026-09-15T10:00:00.000+00:00',
+	isListed: true,
+	jobUrl: 'https://jobs.ashbyhq.com/n8n/ashby-job-1',
+	descriptionPlain: 'Build workflow automation with TypeScript.',
+	...change
+});
+
+type Answer = Record<string, unknown> | ((url: URL) => Response | Promise<Response>);
+type Boards = { agency?: Answer; himalayas?: Answer; jobicy?: Answer; ashby?: Answer };
+/** Lets each board and company system answer in its own way. Without an answer, it finds nothing. */
 function boards({
 	agency: ba = agency([]),
 	himalayas = { jobs: [] },
-	jobicy = { jobs: [] }
+	jobicy = { jobs: [] },
+	ashby = { jobs: [] }
 }: Boards) {
 	const answers: Record<string, Answer> = {
 		'rest.arbeitsagentur.de': ba,
 		'himalayas.app': himalayas,
-		'jobicy.com': jobicy
+		'jobicy.com': jobicy,
+		'api.ashbyhq.com': ashby
 	};
 	request.mockImplementation((input) => {
-		const answer = answers[(input as URL).hostname];
-		return Promise.resolve(typeof answer === 'function' ? answer() : Response.json(answer));
+		const url = input as URL;
+		const answer = answers[url.hostname];
+		return Promise.resolve(typeof answer === 'function' ? answer(url) : Response.json(answer));
 	});
 }
 const asked = () => request.mock.calls.map(([url]) => url as URL);
@@ -437,5 +457,323 @@ describe('a board that fails', () => {
 			return Promise.reject(options?.signal?.reason as Error);
 		});
 		expect(await find(remote, stop.signal)).toEqual({ ok: false, code: 'cancelled' });
+	});
+});
+
+describe('followed companies on Ashby', () => {
+	const deepl: Company = { system: 'ashby', slug: 'DeepL', name: 'DeepL' };
+	const withCompanies = (companies: Company[] = [company], change: object = {}) => ({
+		...search,
+		...change,
+		companies
+	});
+
+	it('previews open listed jobs up to five titles, and copes with an empty list', async () => {
+		const rows = Array.from({ length: 7 }, (_, index) =>
+			ashbyRow({ id: `j-${index}`, title: `Role ${index}` })
+		);
+		boards({ ashby: { jobs: [...rows, ashbyRow({ id: 'hidden', isListed: false })] } });
+		expect(await runTask('company', { system: 'ashby', slug: 'n8n' }, signal)).toEqual({
+			ok: true,
+			data: { open: 7, titles: ['Role 0', 'Role 1', 'Role 2', 'Role 3', 'Role 4'] }
+		});
+		expect(asked().map((url) => url.href)).toEqual([
+			'https://api.ashbyhq.com/posting-api/job-board/n8n'
+		]);
+
+		boards({ ashby: { jobs: [] } });
+		expect(await runTask('company', { system: 'ashby', slug: 'langfuse' }, signal)).toEqual({
+			ok: true,
+			data: { open: 0, titles: [] }
+		});
+	});
+
+	it('reports a failed or cancelled preview', async () => {
+		boards({ ashby: () => new Response('missing', { status: 404 }) });
+		expect(await runTask('company', { system: 'ashby', slug: 'gone' }, signal)).toEqual({
+			ok: false,
+			code: 'company-unreachable'
+		});
+		const stop = new AbortController();
+		request.mockImplementation((_url, options) => {
+			stop.abort();
+			return Promise.reject(options?.signal?.reason as Error);
+		});
+		expect(await runTask('company', { system: 'ashby', slug: 'n8n' }, stop.signal)).toEqual({
+			ok: false,
+			code: 'cancelled'
+		});
+	});
+
+	it('asks only the company address with no criteria, and sends boards no companies', async () => {
+		boards({ ashby: { jobs: [ashbyRow()] } });
+		const reply = await found(withCompanies());
+		const ashbyUrl = asked().find(({ hostname }) => hostname === 'api.ashbyhq.com')!;
+		expect(ashbyUrl.href).toBe('https://api.ashbyhq.com/posting-api/job-board/n8n');
+		expect(ashbyUrl.search).toBe('');
+		const boardUrl = asked().find(({ hostname }) => hostname === 'rest.arbeitsagentur.de')!;
+		expect(boardUrl.href).not.toContain('n8n');
+		expect(reply).toEqual({
+			jobs: [
+				{
+					id: 'ashby-ashby-job-1',
+					source: 'ashby',
+					url: 'https://jobs.ashbyhq.com/n8n/ashby-job-1',
+					title: 'Senior Frontend Engineer',
+					company: 'n8n',
+					place: 'Berlin, Germany',
+					remote: 'partial',
+					hours: 'full',
+					published: '2026-09-15',
+					text: 'Build workflow automation with TypeScript.'
+				}
+			],
+			missing: [],
+			followed: { missing: [], leftOut: 0 },
+			place: 'Berlin',
+			days: 28
+		});
+	});
+
+	it('maps workplaceType without trusting isRemote, and maps employmentType', async () => {
+		boards({
+			ashby: {
+				jobs: [
+					ashbyRow({
+						id: 'r1',
+						title: 'Frontend Developer 1',
+						isRemote: false,
+						workplaceType: 'Remote',
+						employmentType: 'FullTime'
+					}),
+					ashbyRow({
+						id: 'r2',
+						title: 'Frontend Developer 2',
+						isRemote: true,
+						workplaceType: 'Hybrid',
+						employmentType: 'PartTime'
+					}),
+					ashbyRow({
+						id: 'r3',
+						title: 'Frontend Developer 3',
+						isRemote: true,
+						workplaceType: 'OnSite',
+						employmentType: 'Contract'
+					}),
+					ashbyRow({
+						id: 'r4',
+						title: 'Frontend Developer 4',
+						isRemote: true,
+						workplaceType: null,
+						employmentType: undefined
+					})
+				]
+			}
+		});
+		const { jobs } = await found(withCompanies());
+		expect(jobs.map(({ remote, hours }) => [remote, hours])).toEqual([
+			['full', 'full'],
+			['partial', 'part'],
+			['none', 'unknown'],
+			['unknown', 'unknown']
+		]);
+
+		const fullOnly = await found(withCompanies([company], { hours: 'full' }));
+		expect(fullOnly.jobs.map(({ id }) => id)).toEqual(['ashby-r1', 'ashby-r3', 'ashby-r4']);
+		expect(fullOnly.followed).toEqual({ missing: [], leftOut: 1 });
+	});
+
+	it('applies the place rule, orders local places first, and counts left-out jobs without unlisted ones', async () => {
+		const country = (addressCountry?: string) =>
+			addressCountry === undefined ? undefined : { postalAddress: { addressCountry } };
+		boards({
+			ashby: {
+				jobs: [
+					ashbyRow({
+						id: 'eu',
+						title: 'Frontend Engineer EU',
+						location: 'Remote - EU',
+						address: country('European Union')
+					}),
+					ashbyRow({
+						id: 'no-country',
+						title: 'Frontend Engineer Anywhere',
+						location: 'Remote',
+						address: undefined
+					}),
+					ashbyRow({
+						id: 'mixed',
+						title: 'Frontend Engineer Multi',
+						location: 'Massachusetts, United States',
+						address: country('USA'),
+						secondaryLocations: [
+							{ location: 'Berlin, Germany', address: country('Deutschland') },
+							{ location: 'Munich, Germany', address: country('DE') },
+							{ location: 'Europe', address: country('Europe') },
+							{ location: 'London, UK', address: country('United Kingdom') }
+						]
+					}),
+					ashbyRow({
+						id: 'us-only',
+						title: 'Frontend Engineer US',
+						location: 'San Francisco, United States',
+						address: country('United States')
+					}),
+					ashbyRow({
+						id: 'other-title',
+						title: 'Product Designer',
+						location: 'Berlin, Germany',
+						address: country('Germany')
+					}),
+					ashbyRow({
+						id: 'unlisted',
+						title: 'Frontend Engineer Hidden',
+						isListed: false
+					})
+				]
+			}
+		});
+		const reply = await found(withCompanies());
+		expect(reply.jobs.map(({ id, place }) => [id, place])).toEqual([
+			['ashby-eu', 'Remote - EU'],
+			['ashby-no-country', 'Remote'],
+			['ashby-mixed', 'Berlin, Germany; Munich, Germany; Europe; …']
+		]);
+		expect(reply.followed).toEqual({ missing: [], leftOut: 2 });
+	});
+
+	it('treats an empty list or one with only unlisted jobs as a valid answer', async () => {
+		boards({ ashby: { jobs: [] } });
+		expect((await found(withCompanies())).followed).toEqual({ missing: [], leftOut: 0 });
+		boards({ ashby: { jobs: [ashbyRow({ isListed: false })] } });
+		expect((await found(withCompanies())).followed).toEqual({ missing: [], leftOut: 0 });
+	});
+
+	it('drops a posting linking to another host, and flags format changed when none stays', async () => {
+		boards({
+			ashby: {
+				jobs: [
+					ashbyRow({ id: 'bad', jobUrl: 'https://evil.example/n8n/bad' }),
+					ashbyRow({ id: 'good' })
+				]
+			}
+		});
+		expect((await found(withCompanies())).jobs.map(({ id }) => id)).toEqual(['ashby-good']);
+
+		boards({
+			ashby: {
+				jobs: [ashbyRow({ id: 'bad', jobUrl: 'https://evil.example/n8n/bad' })]
+			}
+		});
+		const reply = await found(withCompanies());
+		expect(reply.jobs).toEqual([]);
+		expect(reply.followed).toEqual({ missing: ['n8n'], leftOut: 0 });
+	});
+
+	const broken: [string, Answer][] = [
+		['is busy', () => new Response('slow down', { status: 429 })],
+		['has an error', () => new Response(null, { status: 500 })],
+		['sends no JSON', () => new Response('<html>')],
+		['sends nothing', () => new Response(null)],
+		['changes its format', { jobs: [{ name: 'x' }] }],
+		['renames its list', { results: [] }],
+		['redirects or cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+		['sends too much', () => new Response(new Uint8Array(10_000_001))]
+	];
+	it.each(broken)('names only the company that %s, and keeps the other', async (_name, answer) => {
+		boards({
+			ashby: (url) => {
+				if (url.pathname.endsWith('/DeepL'))
+					return typeof answer === 'function' ? answer(url) : Response.json(answer);
+				return Response.json({ jobs: [ashbyRow()] });
+			}
+		});
+		const reply = await found(withCompanies([company, deepl]));
+		expect(reply.jobs.map(({ id }) => id)).toEqual(['ashby-ashby-job-1']);
+		expect(reply.followed).toEqual({ missing: ['DeepL'], leftOut: 0 });
+	});
+
+	it('keeps company jobs when all boards fail, and fails only when everything fails', async () => {
+		boards({
+			agency: () => Promise.reject(new TypeError('fetch failed')),
+			ashby: { jobs: [ashbyRow()] }
+		});
+		const reply = await found(withCompanies());
+		expect(reply.jobs).toHaveLength(1);
+		expect(reply.missing).toEqual(['arbeitsagentur']);
+		expect(reply.followed).toEqual({ missing: [], leftOut: 0 });
+
+		boards({
+			agency: () => Promise.reject(new TypeError('fetch failed')),
+			ashby: () => Promise.reject(new TypeError('fetch failed'))
+		});
+		expect(await find(withCompanies())).toEqual({ ok: false, code: 'jobs-unreachable' });
+	});
+
+	it('keeps only the company posting when boards list the job too, also under a place past the third', async () => {
+		const germany = { postalAddress: { addressCountry: 'Germany' } };
+		boards({
+			agency: agency([
+				agencyRow({
+					stellenangebotsTitel: 'Senior Frontend Engineer (m/w/d)',
+					firma: 'n8n GmbH',
+					stellenlokationen: [{ adresse: { ort: 'München' } }],
+					datumErsteVeroeffentlichung: '2026-12-20'
+				})
+			]),
+			himalayas: {
+				jobs: [
+					himalayasRow({
+						title: 'Senior Frontend Engineer',
+						companyName: 'n8n',
+						locationRestrictions: ['Germany']
+					})
+				]
+			},
+			ashby: {
+				jobs: [
+					ashbyRow({
+						secondaryLocations: ['Hamburg', 'Leipzig', 'Munich'].map((location) => ({
+							location,
+							address: germany
+						}))
+					})
+				]
+			}
+		});
+		const reply = await found(withCompanies([company], { remoteGermany: true }));
+		expect(reply.missing).toEqual([]);
+		expect(reply.jobs.map(({ source, place }) => [source, place])).toEqual([
+			['ashby', 'Berlin, Germany; Hamburg; Leipzig; …']
+		]);
+	});
+
+	it('reads more than four companies in turns, and cancels cleanly', async () => {
+		const five = Array.from({ length: 5 }, (_, index) => ({
+			system: 'ashby' as const,
+			slug: `co-${index}`,
+			name: `Co ${index}`
+		}));
+		boards({
+			ashby: (url) => {
+				const slug = url.pathname.split('/').at(-1)!;
+				return Response.json({
+					jobs: [ashbyRow({ id: `${slug}-1`, jobUrl: `https://jobs.ashbyhq.com/${slug}/1` })]
+				});
+			}
+		});
+		const reply = await found(withCompanies(five));
+		expect(reply.jobs).toHaveLength(5);
+		expect(reply.followed).toEqual({ missing: [], leftOut: 0 });
+
+		const stop = new AbortController();
+		request.mockImplementation((_url, options) => {
+			stop.abort();
+			return Promise.reject(options?.signal?.reason as Error);
+		});
+		expect(await find(withCompanies([company]), stop.signal)).toEqual({
+			ok: false,
+			code: 'cancelled'
+		});
 	});
 });

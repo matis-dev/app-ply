@@ -5,6 +5,7 @@ import {
 	analysisReply,
 	builtProfileSchema,
 	checkRequest,
+	companyRequest,
 	cvDetailsRequest,
 	cvFactsReply,
 	cvReply,
@@ -24,6 +25,7 @@ import {
 import { checkLogin, generate } from './cli/ai';
 import { fetchPosting } from './fetch-posting';
 import { texts } from './jobs/arbeitsagentur';
+import { preview } from './jobs/ashby';
 import { findJobs } from './jobs/find';
 import {
 	analysisPrompt,
@@ -117,7 +119,8 @@ const tasks = {
 			signal
 		})
 	),
-	/** The two that ask job boards. Neither has a field for the profile, and no AI takes part. */
+	/** Ask job boards and company job lists. None has a field for the profile, and no AI takes part. */
+	company: task(companyRequest, ({ slug }, signal) => preview(slug, signal)),
 	jobs: task(jobsRequest, findJobs),
 	jobTexts: task(jobTextsRequest, async ({ ids }, signal) => ({
 		ok: true,

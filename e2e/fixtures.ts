@@ -14,11 +14,18 @@ import {
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { EXTENSION_ID } from '../src/extension/manifest';
 import { install } from '../src/helper/install';
-import type { ApplicationRecord, Criteria, CvFacts, Documents, JobList } from '../src/lib/schemas';
+import type {
+	ApplicationRecord,
+	Company,
+	Criteria,
+	CvFacts,
+	Documents,
+	JobList
+} from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
 import { fullCv, fullLetter } from '../tests/long';
-import { facts, gemini, greyPhoto, letterText, record, settings } from '../tests/samples';
+import { facts, gemini, greyPhoto, jobs, letterText, record, settings } from '../tests/samples';
 import { DIST } from './build';
 
 /** The tool's address. A page is named by what follows, such as `#/records`. */
@@ -201,6 +208,7 @@ type Seed = {
 	draft?: { url: string; text: string; running: boolean };
 	jobCriteria?: Criteria;
 	jobList?: JobList;
+	companies?: Company[];
 };
 
 /** Fills IndexedDB the way a returning user would find it. */
@@ -216,7 +224,8 @@ async function seed(
 		records,
 		draft,
 		jobCriteria,
-		jobList
+		jobList,
+		companies
 	}: Seed
 ) {
 	await page.goto('#/setup');
@@ -255,6 +264,7 @@ async function seed(
 			if (data.draft) write.objectStore('drafts').put(data.draft, 'current');
 			if (data.jobCriteria) write.objectStore('settings').put(data.jobCriteria, 'jobCriteria');
 			if (data.jobList) write.objectStore('drafts').put(data.jobList, 'jobs');
+			if (data.companies) write.objectStore('settings').put(data.companies, 'companies');
 			for (const row of data.records) write.objectStore('records').put(row);
 			await new Promise((resolve) => (write.oncomplete = resolve));
 			db.close();
@@ -288,7 +298,8 @@ async function seed(
 			records: records ?? [],
 			draft,
 			jobCriteria,
-			jobList
+			jobList,
+			companies
 		}
 	);
 }
@@ -383,4 +394,55 @@ export const test = base.extend<Fixtures>({
 	answer: async ({ page }, use) =>
 		use((task, result, options) => answer(page, task, result, options))
 });
+type AnswerFn = (
+	task: TaskName,
+	result: Result<unknown>,
+	options?: { hold?: boolean }
+) => Promise<() => Promise<void>>;
+
+const defaultText = 'Wir suchen dich für unser Team in Berlin. Du baust mit uns die Oberfläche.';
+
+/** Opens Find jobs with job board tasks answered and outgoing helper tasks recorded. */
+export async function openJobs(
+	page: Page,
+	answerFn: AnswerFn,
+	{
+		reply = { ok: true, data: { jobs, missing: [], place: 'Berlin', days: 28 } },
+		loaded = { ok: true, data: [{ id: jobs[0].id, text: defaultText }] },
+		companyReply,
+		path = '#/jobs'
+	}: {
+		reply?: Result<unknown>;
+		loaded?: Result<unknown>;
+		companyReply?: Result<unknown>;
+		path?: string;
+	} = {}
+) {
+	await page.clock.setFixedTime('2026-12-21T09:00:00Z');
+	await page.goto(path);
+	await page.getByRole('heading', { level: 1 }).waitFor();
+	await answerFn('jobs', reply);
+	await answerFn('jobTexts', loaded);
+	if (companyReply) await answerFn('company', companyReply);
+	await page.evaluate(() => {
+		const tasks: { task: string; body: unknown }[] = [];
+		Object.assign(globalThis, { tasks });
+		const connect = chrome.runtime.connectNative.bind(chrome.runtime);
+		chrome.runtime.connectNative = (name) => {
+			const port = connect(name);
+			const send = port.postMessage.bind(port);
+			port.postMessage = (message: { task: string; body: unknown }) => {
+				tasks.push(message);
+				send(message);
+			};
+			return port;
+		};
+	});
+}
+
+export const sent = (page: Page) =>
+	page.evaluate(
+		() => (globalThis as unknown as { tasks: { task: string; body: unknown }[] }).tasks
+	);
+
 export { answer, expect, record };
