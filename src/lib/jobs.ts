@@ -9,6 +9,7 @@ import {
 	type ApplicationRecord,
 	type Company,
 	type CompanyRequest,
+	type CompanySystem,
 	type Criteria,
 	type Job,
 	type JobsRequest,
@@ -138,11 +139,24 @@ const DAY_MS = 24 * 60 * 60_000;
 const SYSTEMS: ReadonlySet<string> = new Set(companySystems);
 export const isFollowed = ({ source }: Pick<Job, 'source'>) => SYSTEMS.has(source);
 
+const COMPANY_PATTERNS: [CompanySystem, RegExp][] = [
+	['ashby', /^https:\/\/jobs\.ashbyhq\.com\/([^/?#]+)/],
+	['personio', /^https:\/\/([^/:@]+)\.jobs\.personio\.(?:de|com)\//],
+	['greenhouse', /^https:\/\/(?:job-)?boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)/],
+	['recruitee', /^https:\/\/([^/:@]+)\.recruitee\.com\//]
+];
+
 /** Reads a supported company job page link before any request leaves the browser. */
 export function companyFrom(input: string): CompanyRequest | undefined {
 	const url = URL.parse(input.trim());
-	if (!url?.href.startsWith('https://jobs.ashbyhq.com/')) return undefined;
-	return companyRequest.safeParse({ system: 'ashby', slug: url.pathname.split('/')[1] }).data;
+	if (!url) return undefined;
+	for (const [system, pattern] of COMPANY_PATTERNS) {
+		const slug = pattern.exec(url.href)?.[1];
+		if (!slug) continue;
+		if (system === 'greenhouse' && slug.toLowerCase() === 'embed') return undefined;
+		return companyRequest.safeParse({ system, slug }).data;
+	}
+	return undefined;
 }
 
 const LEVELS = new Set('senior sr junior jr mid lead principal staff'.split(' '));
@@ -195,7 +209,7 @@ export function merge(jobs: Job[]): Job[] {
 		.slice(0, FOUND_MAX);
 }
 
-/** The job boards write these in German, and Ashby in English. */
+/** Job boards write these in German, and followed companies in either language. */
 const ENGLISH = new Map([
 	['deutschland', 'germany'],
 	['hannover', 'hanover'],

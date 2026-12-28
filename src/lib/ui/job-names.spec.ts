@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { companyJob, jobs } from '../../../tests/samples.ts';
-import { placeOf, sourceOf } from './job-names';
+import { companyJob, greenhouseJob, jobs } from '../../../tests/samples.ts';
+import { placeOf, siteOf, sourceOf } from './job-names';
 
 describe('the place of a job', () => {
 	const [job] = jobs;
@@ -19,5 +19,18 @@ describe('the source of a job', () => {
 	it('names the board for board jobs and the company page for followed companies', () => {
 		expect(sourceOf(jobs[0])).toBe('Bundesagentur für Arbeit');
 		expect(sourceOf(companyJob)).toBe("n8n's job page");
+		expect(sourceOf(greenhouseJob)).toBe("N26's job page");
+	});
+});
+
+describe('the site of a job', () => {
+	it('returns the ASCII host for followed jobs, punycode for non-ASCII hosts, and empty for boards', () => {
+		expect(siteOf(greenhouseJob)).toBe('n26.com');
+		expect(siteOf(companyJob)).toBe('jobs.ashbyhq.com');
+		expect(siteOf({ ...greenhouseJob, url: 'https://münchen.example/job/1' })).toBe(
+			'xn--mnchen-3ya.example'
+		);
+		expect(siteOf({ ...greenhouseJob, url: 'not a url' })).toBe('');
+		expect(siteOf(jobs[0])).toBe('');
 	});
 });

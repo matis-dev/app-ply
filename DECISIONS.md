@@ -347,3 +347,13 @@ By: user (planning-architect) · revisit if: followed companies regularly fill t
 Why: the owner wants all three systems of the story. Until that day the lists can be read without a key; after it, a request needs a token that only the hiring company can create.
 Rejected: Personio and Greenhouse only; Recruitee's XML feed, which may be meant for partner job boards and may close too; Personio only.
 By: user (planning-architect) · revisit if: Recruitee answers with 401, or moves the date
+
+### 2026-12-28 — Suggested startups appear in the middle pane of Find jobs
+Why: each one has a sentence, a source, the number of open jobs, titles, and a checkbox, which needs width. The owner asks in the box on the left, and closing the result leaves the job list as it was.
+Rejected: in the box on the left (ten startups in the narrow column get very long); a page of its own (the owner has to leave Find jobs, and it is the largest change).
+By: user (planning-architect) · revisit if: the result pushes the job list out of reach too often
+
+### 2026-12-28 — The AI that suggests startups gets the names of the followed companies
+Why: it can then look for others, so a repeated run brings new ones. The page says so before the click. app-ply also removes followed companies itself, because the AI may ignore the rule.
+Rejected: sending only the field or region and removing followed companies afterwards, which leaves few or none on a repeated run.
+By: user (planning-architect) · revisit if: the names of followed companies should stay on the computer

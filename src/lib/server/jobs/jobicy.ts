@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { JobSearch } from '../../schemas';
-import { address, getJson, isFrom, readJobs, type Reply } from './get-json';
+import { address, getJson, isFrom, readJobs, readRows, type Reply } from './get-json';
 import { isWanted, toRemoteJob, type RemoteRow } from './remote';
 
 const API = 'https://jobicy.com/api/jobs';
@@ -34,8 +34,7 @@ export async function search(wanted: JobSearch, signal: AbortSignal): Promise<Re
 	const tag = wanted.titles.map((title) => `"${title.replace(/[",]/g, ' ')}"`).join(',');
 	const url = address(API, { count: COUNT, geo: 'germany', tag });
 	const { jobs: rows } = pageSchema.parse(await getJson(url, signal));
-	const known = rows.flatMap((row) => rowSchema.safeParse(row).data ?? []);
-	if (rows.length && !known.length) throw new Error('format changed');
+	const known = readRows(rows, rowSchema);
 	return {
 		complete: true,
 		jobs: readJobs(

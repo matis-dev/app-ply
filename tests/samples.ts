@@ -145,6 +145,18 @@ export const companyJob: Job = {
 	published: '2026-09-15',
 	text: 'Build workflow automation with TypeScript and Node.js. You will work with the product team to ship reliable features.'
 };
+export const greenhouseJob: Job = {
+	id: 'greenhouse-n26-4201',
+	source: 'greenhouse',
+	url: 'https://n26.com/en-eu/careers/positions/4201',
+	title: 'Senior Frontend Engineer',
+	company: 'N26',
+	place: 'Berlin, Germany',
+	remote: 'partial',
+	hours: 'unknown',
+	published: '2026-12-18',
+	text: 'Build banking features in TypeScript and React.'
+};
 
 export const facts: CvFacts = {
 	name: 'Alex Müller',

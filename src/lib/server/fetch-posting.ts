@@ -148,9 +148,20 @@ export function textOf(html: string, dropHidden = false) {
 
 const compact = (text: string) => text.replace(/\s+/g, '');
 
-function descriptionText(raw: string) {
+/** Far more than a real posting has. Deeply nested tags take linkedom seconds, however short they are. */
+const TAGS_MAX = 5000;
+
+function firstTags(markup: string) {
+	let count = 0;
+	for (const { index } of markup.matchAll(/<[a-z]/gi))
+		if (++count > TAGS_MAX) return markup.slice(0, index);
+	return markup;
+}
+
+/** Counts the tags only after decoding, or escaped ones would get past the limit. */
+export function descriptionText(raw: string) {
 	const markup = HAS_TAG.test(raw) ? raw : textOf(raw);
-	return textOf(markup, true);
+	return textOf(firstTags(markup), true);
 }
 
 function formatJob(job: JobData, description: string) {

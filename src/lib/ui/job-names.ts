@@ -10,6 +10,9 @@ export const boardNames: Record<JobBoard, string> = {
 const isBoard = (source: JobSource): source is JobBoard => Object.hasOwn(boardNames, source);
 export const sourceOf = ({ source, company }: Pick<Job, 'source' | 'company'>) =>
 	isBoard(source) ? boardNames[source] : m.jobs_company_page({ company });
+/** Host of a followed job's link in ASCII/punycode so the destination is clear; empty for a board. */
+export const siteOf = ({ source, url }: Pick<Job, 'source' | 'url'>) =>
+	isBoard(source) ? '' : (URL.parse(url)?.hostname ?? '');
 /** `tone` is a class from app.css. The label always stands with it, so colour never says it alone. */
 export const fitNames: Record<Fit, { label: () => string; tone: string }> = {
 	good: { label: m.jobs_good, tone: 'good' },

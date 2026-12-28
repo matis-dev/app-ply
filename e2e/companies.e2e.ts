@@ -1,10 +1,16 @@
 import type { Page } from '@playwright/test';
-import { company, companyJob, criteria, jobs } from '../tests/samples';
+import { company, companyJob, criteria, greenhouseJob, jobs } from '../tests/samples';
 import type { Result } from '../src/lib/errors';
-import type { CompanyPreview, Found } from '../src/lib/schemas';
+import type { Company, CompanyPreview, Found } from '../src/lib/schemas';
 import { APP, answer as answerOn, expect, openJobs, sent, test } from './fixtures';
 
 const [agencyJob] = jobs;
+const allSystems: Company[] = [
+	company,
+	{ system: 'personio', slug: 'personio', name: 'Personio' },
+	{ system: 'greenhouse', slug: 'n26', name: 'N26' },
+	{ system: 'recruitee', slug: 'bunq', name: 'bunq' }
+];
 const preview: Result<CompanyPreview> = {
 	ok: true,
 	data: {
@@ -32,7 +38,7 @@ const found = (change: Partial<Found> = {}): Result<Found> => ({
 
 const summary = (page: Page, count: number) =>
 	page.getByText(`Companies you follow (${count})`, { exact: true });
-const urlField = (page: Page) => page.getByLabel("Link to a company's job page on Ashby");
+const urlField = (page: Page) => page.getByLabel("Link to a company's job page");
 const showButton = (page: Page) => page.getByRole('button', { name: 'Show open jobs' });
 const nameField = (page: Page) => page.getByLabel('Company name');
 const followButton = (page: Page) => page.getByRole('button', { name: 'Follow', exact: true });
@@ -50,6 +56,9 @@ test('previews open jobs, follows under a corrected name, and Cancel follows not
 	await seed({ jobCriteria: criteria });
 	await openJobs(page, answer, { companyReply: preview });
 	await summary(page, 0).click();
+	await expect(urlField(page)).toHaveAccessibleDescription(
+		/Ashby, Personio, Greenhouse, or Recruitee/
+	);
 	await expect(page.getByText('https://jobs.ashbyhq.com/n8n')).toBeVisible();
 
 	await urlField(page).fill('https://jobs.ashbyhq.com/n8n');
@@ -80,6 +89,35 @@ test('previews open jobs, follows under a corrected name, and Cancel follows not
 	await expect(page.getByRole('button', { name: 'Stop following n8n GmbH' })).toBeVisible();
 });
 
+test('follows one company per system and sends the matching task', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ jobCriteria: criteria });
+	await openJobs(page, answer, { companyReply: preview });
+	await summary(page, 0).click();
+
+	const links: [string, { system: string; slug: string }][] = [
+		['https://jobs.ashbyhq.com/n8n', { system: 'ashby', slug: 'n8n' }],
+		['https://personio.jobs.personio.de', { system: 'personio', slug: 'personio' }],
+		['https://job-boards.greenhouse.io/n26', { system: 'greenhouse', slug: 'n26' }],
+		['https://bunq.recruitee.com', { system: 'recruitee', slug: 'bunq' }]
+	];
+	for (const [index, [link, expected]] of links.entries()) {
+		await urlField(page).fill(link);
+		await showButton(page).click();
+		await expect(page.getByRole('heading', { name: '75 jobs open now' })).toBeFocused();
+		await followButton(page).click();
+		await expect(status(page)).toHaveText(`Following ${expected.slug}.`);
+		await expect(summary(page, index + 1)).toBeVisible();
+		// The hint stays after the first follow, or only an error would name the systems.
+		await expect(page.getByText(/Ashby, Personio, Greenhouse, or Recruitee/)).toBeVisible();
+	}
+	const companyTasks = (await sent(page)).filter(({ task }) => task === 'company');
+	expect(companyTasks.map(({ body }) => body)).toEqual(links.map(([, expected]) => expected));
+});
+
 test('refuses unsupported links and unusual names without starting a task', async ({
 	page,
 	seed,
@@ -91,11 +129,17 @@ test('refuses unsupported links and unusual names without starting a task', asyn
 	for (const bad of [
 		'https://jobs.ashbyhq.com.evil.example/n8n',
 		'https://n8n.io/careers',
-		'https://jobs.ashbyhq.com/a%2Fb'
+		'https://jobs.ashbyhq.com/a%2Fb',
+		'https://a.b.jobs.personio.de',
+		'https://evil.example/.jobs.personio.de/',
+		'https://boards.greenhouse.io/embed/job_board?for=n26',
+		'https://a_b.recruitee.com',
+		'https://x@evil.example'
 	]) {
 		await urlField(page).fill(bad);
 		await showButton(page).click();
 		await expect(page.locator('.problem')).toContainText('https://jobs.ashbyhq.com/n8n');
+		await expect(page.locator('.problem')).toContainText('https://personio.jobs.personio.de');
 		await expect(page.locator('.problem')).toBeFocused();
 		await expect(urlField(page)).toHaveValue(bad);
 	}
@@ -179,7 +223,9 @@ test('sends followed companies, shows source, left out, missing company, and com
 	const jobLink = page.getByRole('link', { name: companyJob.title });
 	await expect(jobLink).toContainText("n8n's job page");
 	await jobLink.click();
-	const sourceLink = page.getByRole('link', { name: "Open on n8n's job page" });
+	const sourceLink = page.getByRole('link', {
+		name: "Open on n8n's job page (jobs.ashbyhq.com)"
+	});
 	await expect(sourceLink).toHaveAttribute('href', companyJob.url);
 	await inspect('companies-found');
 
@@ -203,6 +249,34 @@ test('sends followed companies, shows source, left out, missing company, and com
 	await expect(status(page)).toContainText('Some jobs could not be compared.');
 	const matchTask = (await sent(page)).find(({ task }) => task === 'match')!;
 	expect(JSON.stringify(matchTask.body)).toContain(olderFollowed.title);
+});
+
+test('shows a followed company site in its link, and names missing companies from two systems', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ profile: false, jobCriteria: criteria, companies: allSystems });
+	await openJobs(page, answer, {
+		reply: found({
+			jobs: [greenhouseJob, companyJob, agencyJob],
+			followed: { missing: ['Personio', 'bunq'], leftOut: 4 }
+		})
+	});
+	await searchButton(page).click();
+	await expect(
+		page.locator('.notice', {
+			hasText: 'No answer from Personio, bunq. Jobs from there may be missing.'
+		})
+	).toBeVisible();
+
+	await page.getByRole('link', { name: greenhouseJob.title }).click();
+	const n26Link = page.getByRole('link', { name: "Open on N26's job page (n26.com)" });
+	await expect(n26Link).toHaveAttribute('href', greenhouseJob.url);
+
+	await page.getByRole('link', { name: agencyJob.title }).click();
+	const boardLink = page.getByRole('link', { name: 'Open on Bundesagentur für Arbeit' });
+	await expect(boardLink).toHaveAttribute('href', agencyJob.url);
 });
 
 test('dismisses, undoes, and hands a followed job with its corrected name to New posting', async ({
@@ -274,7 +348,7 @@ test('ignores a stale preview reply after a newer request or after leaving the p
 	);
 	await urlField(page).fill('https://jobs.ashbyhq.com/first');
 	await showButton(page).click();
-	await expect(status(page)).toHaveText('Asking Ashby…');
+	await expect(status(page)).toHaveText('Reading the job page…');
 
 	// Start a newer request before the first answers.
 	await answer('company', { ok: true, data: { open: 2, titles: ['Fresh Role'] } });
@@ -315,13 +389,13 @@ test('shows markup in preview titles and followed jobs as text, never HTML', asy
 	expect(await page.title()).not.toBe('hacked');
 });
 
-test('backup brings followed companies to an empty browser', async ({
+test('backup brings followed companies from all four systems to an empty browser', async ({
 	page,
 	seed,
 	answer,
 	otherPage: other
 }) => {
-	await seed({ jobCriteria: criteria, companies: [company] });
+	await seed({ jobCriteria: criteria, companies: allSystems });
 	await openJobs(page, answer);
 	await page.goto('#/settings');
 	const waiting = page.waitForEvent('download');
@@ -347,9 +421,10 @@ test('backup brings followed companies to an empty browser', async ({
 	await expect(other.getByRole('status')).toHaveText('Backup restored.');
 
 	await openJobs(other, (task, result, options) => answerOn(other, task, result, options));
-	await expect(summary(other, 1)).toBeVisible();
-	await summary(other, 1).click();
-	await expect(other.getByRole('button', { name: 'Stop following n8n' })).toBeVisible();
+	await expect(summary(other, 4)).toBeVisible();
+	await summary(other, 4).click();
+	for (const { name } of allSystems)
+		await expect(other.getByRole('button', { name: `Stop following ${name}` })).toBeVisible();
 });
 
 test('works with the keyboard alone and returns focus after every action', async ({

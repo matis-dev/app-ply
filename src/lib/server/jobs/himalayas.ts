@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { JobSearch } from '../../schemas';
-import { address, getJson, isFrom, readJobs, whatWorks, type Reply } from './get-json';
+import { address, getJson, isFrom, readJobs, readRows, whatWorks, type Reply } from './get-json';
 import { isWanted, toRemoteJob, type RemoteRow } from './remote';
 
 const API = 'https://himalayas.app/jobs/api/search';
@@ -40,8 +40,7 @@ export async function search(wanted: JobSearch, signal: AbortSignal): Promise<Re
 		}
 	});
 	if (!replies.length && !rows.length) throw new Error('no answer');
-	const known = rows.flatMap((row) => rowSchema.safeParse(row).data ?? []);
-	if (rows.length && !known.length) throw new Error('format changed');
+	const known = readRows(rows, rowSchema);
 	return {
 		complete,
 		jobs: readJobs(

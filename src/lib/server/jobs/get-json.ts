@@ -1,20 +1,24 @@
-import { foundJobSchema, type Job } from '../../schemas';
+import type { z } from 'zod';
+import { foundJobSchema, POSTING_MAX, type Job } from '../../schemas';
+import { descriptionText } from '../fetch-posting';
 
 const TIMEOUT_MS = 20_000;
 const BYTES_MAX = 10_000_000;
+/** Caps the length before parsing. `descriptionText` limits the number of tags. */
+const MARKUP_MAX = 5 * POSTING_MAX;
 
 /**
- * One request to a job board. The address is always ours; what the owner typed is only ever an
- * encoded value in it. Throws on every problem, which the search reports as a missing board.
+ * One request to a job board or company job list. The address is always ours; what the owner typed
+ * is only ever an encoded value or strict slug in it. Throws on every problem.
  */
-export async function getJson(
+export async function getText(
 	url: URL,
 	signal: AbortSignal,
 	headers: Record<string, string> = {}
-): Promise<unknown> {
+): Promise<string> {
 	const response = await fetch(url, {
 		redirect: 'error',
-		headers: { accept: 'application/json', 'user-agent': 'app-ply', ...headers },
+		headers: { 'user-agent': 'app-ply', ...headers },
 		signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
 	});
 	if (!response.ok) throw new Error('refused');
@@ -25,7 +29,21 @@ export async function getJson(
 		if (size > BYTES_MAX) throw new Error('too large');
 		chunks.push(chunk);
 	}
-	return JSON.parse(Buffer.concat(chunks).toString());
+	return Buffer.concat(chunks).toString();
+}
+
+export async function getJson(
+	url: URL,
+	signal: AbortSignal,
+	headers: Record<string, string> = {}
+): Promise<unknown> {
+	return JSON.parse(await getText(url, signal, { accept: 'application/json', ...headers }));
+}
+
+export function readRows<Row>(rows: unknown[], schema: z.ZodType<Row>): Row[] {
+	const known = rows.flatMap((row) => schema.safeParse(row).data ?? []);
+	if (rows.length && !known.length) throw new Error('format changed');
+	return known;
 }
 
 export const address = (base: string, values: Record<string, string | number | undefined>) => {
@@ -46,6 +64,8 @@ export function readJobs<Row>(rows: Row[], read: (row: Row) => object | undefine
 }
 
 export const isFrom = (host: string, url: string) => URL.parse(url)?.origin === `https://${host}`;
+export const isHttps = (url: string) => URL.parse(url)?.protocol === 'https:';
+export const cleanMarkup = (raw: string) => descriptionText(raw.slice(0, MARKUP_MAX));
 
 export type Reply = {
 	jobs: Job[];

@@ -1,7 +1,13 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { setDefaultAutoSelectFamily, type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fetchPosting, isBlockedAddress, readableText, type FetchOptions } from './fetch-posting';
+import {
+	descriptionText,
+	fetchPosting,
+	isBlockedAddress,
+	readableText,
+	type FetchOptions
+} from './fetch-posting';
 
 const signal = new AbortController().signal;
 const posting = 'Wir suchen eine Entwicklerin mit Erfahrung in TypeScript und React. '.repeat(6);
@@ -171,6 +177,16 @@ describe('reading a page', () => {
 	it('reports a site that hangs up over https', async () => {
 		const url = (await site(page(html))).replace('http:', 'https:');
 		expect(await code(url, local)).toBe('page-unreachable');
+	});
+});
+
+describe('descriptions with too many tags', () => {
+	it.each([
+		['plain', '<b>'],
+		['escaped', '&lt;b&gt;']
+	])('stops reading %s nested markup after 5,000 tags', (_name, tag) => {
+		expect(descriptionText(`${tag.repeat(5000)}end`)).toBe('end');
+		expect(descriptionText(`start${tag.repeat(5001)}end`)).toBe('start');
 	});
 });
 

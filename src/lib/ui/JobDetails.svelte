@@ -4,7 +4,7 @@
 	import { formatDate, formatDay } from '../format';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ApplicationRecord, ListedJob } from '../schemas';
-	import { fitNames, hoursNames, placeOf, remoteNames, sourceOf } from './job-names';
+	import { fitNames, hoursNames, placeOf, remoteNames, siteOf, sourceOf } from './job-names';
 	import SameJobNotice from './SameJobNotice.svelte';
 
 	type Props = {
@@ -23,6 +23,7 @@
 	let { job, earlier, possible, loading, otherLanguage, onanalyse, ondismiss, onretry }: Props =
 		$props();
 	const board = $derived(sourceOf(job));
+	const site = $derived(siteOf(job));
 	let textTitle = $state<HTMLElement>();
 
 	/** The button goes away while the text loads, so the focus moves to where the text will be. */
@@ -86,7 +87,9 @@
 	<div>
 		<dt>{m.jobs_source()}</dt>
 		<dd>
-			<a href={job.url} target="_blank" rel="external noreferrer">{m.jobs_open({ board })}</a>
+			<a href={job.url} target="_blank" rel="external noreferrer">
+				{site ? m.jobs_open_site({ board, site }) : m.jobs_open({ board })}
+			</a>
 		</dd>
 	</div>
 </dl>

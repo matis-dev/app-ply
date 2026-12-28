@@ -2,7 +2,7 @@ import { fail, type Result } from '../../errors';
 import { DAYS_MAX, merge, withoutCopies } from '../../jobs';
 import type { Found, JobBoard, JobSearch, JobsRequest } from '../../schemas';
 import * as arbeitsagentur from './arbeitsagentur';
-import * as ashby from './ashby';
+import { search as searchCompanies } from './companies';
 import type { Reply } from './get-json';
 import * as himalayas from './himalayas';
 import * as jobicy from './jobicy';
@@ -23,7 +23,7 @@ export async function findJobs(request: JobsRequest, signal: AbortSignal): Promi
 	const limit = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
 	const [replies, followed] = await Promise.all([
 		Promise.allSettled(asked.map((source) => boards[source](search, limit))),
-		companies.length ? ashby.search(companies, search, limit) : undefined
+		companies.length ? searchCompanies(companies, search, limit) : undefined
 	]);
 	if (signal.aborted) return fail('cancelled');
 	const good = replies.flatMap((reply) => (reply.status === 'fulfilled' ? [reply.value] : []));

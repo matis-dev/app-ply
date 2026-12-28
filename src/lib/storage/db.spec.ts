@@ -662,11 +662,13 @@ describe('backup', () => {
 		name: 'Alex-Mueller_Cover-letter_Nordlicht.pdf',
 		bytes: new Uint8Array([37, 80, 68, 70, 45])
 	};
+	const personio = { system: 'personio' as const, slug: 'personio', name: 'Personio' };
 	const asFile = (value: unknown) => new Blob([JSON.stringify(value)]);
 	async function fill() {
 		await db.saveSettings(settings);
 		await db.saveLookUpCompany(false);
 		await db.followCompany(company);
+		await db.followCompany(personio);
 		await db.saveProfile(profile);
 		await db.saveCvDetails(cvDetails);
 		await db.savePhoto(photo);
@@ -696,7 +698,7 @@ describe('backup', () => {
 			exportedAt: expect.any(String) as string
 		});
 		expect(await db.getLookUpCompany()).toBe(false);
-		expect(await db.getCompanies()).toEqual([company]);
+		expect(await db.getCompanies()).toEqual([company, personio]);
 		expect(await db.getCvDetails()).toEqual(cvDetails);
 		expect(await db.getTemplate()).toBe('brief');
 		expect(await db.getLength()).toBe('more');

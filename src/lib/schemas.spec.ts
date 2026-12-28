@@ -373,6 +373,18 @@ describe('schemas', () => {
 		])
 			expect(companySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
 
+		for (const system of ['ashby', 'personio', 'greenhouse', 'recruitee'] as const) {
+			expect(companySchema.safeParse({ system, slug: 'n26', name: 'N26' }).success, system).toBe(
+				true
+			);
+			expect(companyRequest.safeParse({ system, slug: 'n26' }).success, system).toBe(true);
+		}
+		expect(
+			companiesSchema.safeParse([
+				{ system: 'ashby', slug: 'n26', name: 'N26' },
+				{ system: 'greenhouse', slug: 'n26', name: 'N26' }
+			]).success
+		).toBe(true);
 		expect(
 			companiesSchema.safeParse([company, { ...company, slug: 'N8N', name: 'N8N' }]).success
 		).toBe(false);
@@ -418,7 +430,10 @@ describe('schemas', () => {
 				followed: { missing: ['n8n'], leftOut: 4 }
 			}).success
 		).toBe(true);
-		expect(foundSchema.safeParse({ jobs: [], missing: ['ashby'], days: 28 }).success).toBe(false);
+		for (const system of ['ashby', 'personio', 'greenhouse', 'recruitee'])
+			expect(foundSchema.safeParse({ jobs: [], missing: [system], days: 28 }).success, system).toBe(
+				false
+			);
 		expect(
 			foundSchema.safeParse({
 				jobs: [],

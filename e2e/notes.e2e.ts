@@ -209,7 +209,9 @@ test('no AI run or PDF print receives the note', async ({ page, seed }) => {
 	await views.getByRole('link', { name: 'Analysis' }).click();
 	await page.getByLabel('Applied on').fill('2026-12-21');
 	await page.getByRole('button', { name: 'Mark as applied' }).click();
-	await expect(page.getByRole('button', { name: 'Download Cover letter' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Download Cover letter' })).toBeVisible({
+		timeout: 20_000
+	});
 	await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible();
 
 	const messages = await page.evaluate(

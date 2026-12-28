@@ -164,9 +164,11 @@
 					type="text"
 					inputmode="url"
 					maxlength="4000"
+					aria-describedby="company-url-hint"
 					bind:this={urlInput}
 					bind:value={url}
 				/>
+				<p class="hint" id="company-url-hint">{m.companies_url_hint()}</p>
 			</div>
 			<div class="row">
 				<button

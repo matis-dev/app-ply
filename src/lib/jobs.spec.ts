@@ -64,13 +64,34 @@ describe('followed companies', () => {
 		['https://jobs.ashbyhq.com/n8n/1234-5678', { system: 'ashby', slug: 'n8n' }],
 		['https://jobs.ashbyhq.com/n8n?utm_source=x', { system: 'ashby', slug: 'n8n' }],
 		['https://jobs.ashbyhq.com/DeepL', { system: 'ashby', slug: 'DeepL' }],
-		['https://JOBS.ASHBYHQ.COM/N8N', { system: 'ashby', slug: 'N8N' }]
+		['https://JOBS.ASHBYHQ.COM/N8N', { system: 'ashby', slug: 'N8N' }],
+		['https://personio.jobs.personio.de', { system: 'personio', slug: 'personio' }],
+		['https://personio.jobs.personio.com', { system: 'personio', slug: 'personio' }],
+		[
+			'https://personio.jobs.personio.de/job/12345?language=en',
+			{ system: 'personio', slug: 'personio' }
+		],
+		['https://PERSONIO.JOBS.PERSONIO.DE/', { system: 'personio', slug: 'personio' }],
+		['https://boards.greenhouse.io/n26', { system: 'greenhouse', slug: 'n26' }],
+		['https://job-boards.greenhouse.io/n26', { system: 'greenhouse', slug: 'n26' }],
+		['https://boards.eu.greenhouse.io/n26', { system: 'greenhouse', slug: 'n26' }],
+		[
+			'https://job-boards.eu.greenhouse.io/n26/jobs/42?gh_src=x',
+			{ system: 'greenhouse', slug: 'n26' }
+		],
+		['https://BOARDS.GREENHOUSE.IO/N26', { system: 'greenhouse', slug: 'N26' }],
+		['https://bunq.recruitee.com', { system: 'recruitee', slug: 'bunq' }],
+		['https://bunq.recruitee.com/o/software-engineer?utm=1', { system: 'recruitee', slug: 'bunq' }],
+		['https://BUNQ.RECRUITEE.COM/', { system: 'recruitee', slug: 'bunq' }]
 	])('reads %s as a company', (url, expected) => {
 		expect(companyFrom(url)).toEqual(expected);
 	});
 
 	it.each([
 		'http://jobs.ashbyhq.com/n8n',
+		'http://personio.jobs.personio.de',
+		'http://boards.greenhouse.io/n26',
+		'http://bunq.recruitee.com',
 		'https://n8n.io/careers',
 		'https://jobs.ashbyhq.com.evil.example/n8n',
 		'https://jobs.ashbyhq.com@evil.example/n8n',
@@ -82,6 +103,23 @@ describe('followed companies', () => {
 		'https://jobs.ashbyhq.com/The Browser Company',
 		'https://jobs.ashbyhq.com/The%20Browser%20Company',
 		'https://jobs.ashbyhq.com/foo.bar',
+		'https://a.b.jobs.personio.de',
+		'https://jobs.personio.de',
+		'https://x.jobs.personio.de.evil.example',
+		'https://evil.example/.jobs.personio.de/',
+		'https://x@evil.example',
+		'https://x@personio.jobs.personio.de',
+		'https://x.recruitee.com@evil.example',
+		'https://personio.jobs.personio.de:8443/',
+		'https://boards.greenhouse.io:8443/n26',
+		'https://bunq.recruitee.com:8443/',
+		'https://a_b.recruitee.com',
+		'https://a_b.jobs.personio.de',
+		'https://boards.greenhouse.io/embed/job_board?for=n26',
+		'https://boards.greenhouse.io/EMBED/job_board?for=n26',
+		`https://${'a'.repeat(101)}.jobs.personio.de`,
+		`https://boards.greenhouse.io/${'a'.repeat(101)}`,
+		`https://${'a'.repeat(101)}.recruitee.com`,
 		'not a url'
 	])('refuses %s', (url) => {
 		expect(companyFrom(url)).toBeUndefined();
@@ -137,7 +175,8 @@ describe('followed companies', () => {
 	});
 
 	it('tells followed jobs from job board jobs', () => {
-		expect(isFollowed(companyJob)).toBe(true);
+		for (const source of ['ashby', 'personio', 'greenhouse', 'recruitee'] as const)
+			expect(isFollowed({ ...companyJob, source }), source).toBe(true);
 		expect(isFollowed(first)).toBe(false);
 	});
 });

@@ -383,7 +383,7 @@ export type Criteria = z.infer<typeof criteriaSchema>;
 export const jobBoards = ['arbeitsagentur', 'himalayas', 'jobicy'] as const;
 export type JobBoard = (typeof jobBoards)[number];
 /** Hiring systems whose companies can be followed. */
-export const companySystems = ['ashby'] as const;
+export const companySystems = ['ashby', 'personio', 'greenhouse', 'recruitee'] as const;
 export type CompanySystem = (typeof companySystems)[number];
 export const jobSources = [...jobBoards, ...companySystems] as const;
 export type JobSource = (typeof jobSources)[number];

@@ -170,10 +170,23 @@ describe('comparing jobs with the profile', () => {
 	});
 	it('refuses invalid company preview and oversized company search requests without fetching', async () => {
 		const request = vi.spyOn(globalThis, 'fetch');
+		for (const system of ['ashby', 'personio', 'greenhouse', 'recruitee'] as const) {
+			for (const slug of ['a.b', 'a/b', 'a@b', 'a%2Fb', '..', '-n8n']) {
+				expect(await call('company', { system, slug }), `${system}:${slug}`).toEqual(refused);
+				expect(
+					await call('jobs', {
+						titles: ['Developer'],
+						remoteGermany: true,
+						remoteEurope: false,
+						hours: 'any',
+						noAgencies: false,
+						companies: [{ system, slug, name: 'Bad' }]
+					}),
+					`jobs:${system}:${slug}`
+				).toEqual(refused);
+			}
+		}
 		for (const body of [
-			{ system: 'ashby', slug: 'a%2Fb' },
-			{ system: 'ashby', slug: '..' },
-			{ system: 'ashby', slug: '-n8n' },
 			{ system: 'other', slug: 'n8n' },
 			{ system: 'ashby', slug: 'n8n', extra: 1 }
 		])
