@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- 2026-12-29: `pnpm helper:install` now also works for Chrome from Flatpak. Before, it told only the usual Chrome where the helper is, so in a Chrome from Flatpak no AI model could be used, although the command reported success. **If you use Chrome from Flatpak,** run `pnpm helper:install` again and see "Chrome from Flatpak" in the README for the permission it needs. That permission weakens Chrome's sandbox, and PDFs still need a Chrome or Chromium installed outside Flatpak. `pnpm helper:remove` cleans up both places. Technically: for this Chrome, `src/helper/install.ts` writes a second start script into Chrome's own folder, which starts the helper with `flatpak-spawn --host`.
+- 2026-12-29: Running the unit tests no longer deletes the start file of the installed helper, which left app-ply without its helper until the next `pnpm helper:install`. Technically: `src/helper/cli.ts` now follows `APP_PLY_DIST`, as the build does, and the tests set it.
 - 2026-12-28: The browser test that checks that no AI run or PDF gets your notes no longer fails on a busy machine. It now waits up to 20 s for the two PDFs, like the other tests that print.
 - 2026-12-27: New posting analyses with the profile as it is saved when the run starts. Before, a profile saved in another tab after New posting was opened was not used. If the profile is gone or can't be read, no run starts.
 - 2026-12-23: Profile and CV shows your whole CV. Before, everything below the first page was cut off, so a long career could not be seen or clicked. The preview now draws as many pages as the CV needs. Small parts are at least 24 px high to click, also after the window gets smaller.

@@ -10,7 +10,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ import { EXTENSION_ID } from '../extension/manifest.ts';
 import type { Result } from '../lib/errors';
 import { HELPER, PROTOCOL, REQUEST_BYTES_MAX } from '../lib/messages';
 import { runTask } from '../lib/server/tasks';
-import { install, remove } from './install.ts';
+import { chromes, install, remove } from './install.ts';
 import { serve } from './serve';
 
 let folder: string;
@@ -173,11 +173,106 @@ describe('install', () => {
 			expect(readFileSync(file(), 'utf8')).toBe(text);
 		}
 	);
-	it('the command changes only the home folder it is given', () => {
+	describe('for a Chrome from Flatpak', () => {
+		const flatpakHosts = () =>
+			join(folder, '.var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts');
+		const sandboxed = () => ({ ...places(), hosts: flatpakHosts(), flatpak: true });
+
+		it('finds it next to the usual one, only when it is there', () => {
+			const usual = { hosts: join(folder, '.config/google-chrome/NativeMessagingHosts') };
+			expect(chromes(folder)).toEqual([usual]);
+			mkdirSync(join(folder, '.var/app/com.google.Chrome'), { recursive: true });
+			expect(chromes(folder)).toEqual([usual, { hosts: flatpakHosts(), flatpak: true }]);
+		});
+		it('starts the helper outside the sandbox, from a file that Chrome can see', () => {
+			build();
+			expect(install(sandboxed(), process.execPath, '/usr/bin')).toBe('installed');
+			const host = JSON.parse(readFileSync(join(flatpakHosts(), `${HELPER}.json`), 'utf8')) as {
+				path: string;
+			};
+			expect(host.path).toBe(join(flatpakHosts(), 'app-ply-helper'));
+
+			// Stands in for Flatpak's own tool: shows what it is asked to run, then runs it.
+			const bin = join(folder, 'bin');
+			mkdirSync(bin);
+			writeFileSync(join(bin, 'flatpak-spawn'), '#!/bin/sh\necho "$1"\nshift\nexec "$@"\n', {
+				mode: 0o755
+			});
+			const run = spawnSync(host.path, { env: { PATH: `${bin}:/usr/bin:/bin` } });
+			expect(run.stdout.toString()).toBe('--host\n/usr/bin\n');
+		});
+		it('removes both files again', () => {
+			build();
+			install(sandboxed(), process.execPath, '/usr/bin');
+			expect(remove(sandboxed())).toBe('removed');
+			expect(readdirSync(flatpakHosts())).toEqual([]);
+			expect(existsSync(join(places().helper, 'app-ply-helper'))).toBe(false);
+		});
+		it('is part of the command', () => {
+			mkdirSync(flatpakHosts(), { recursive: true });
+			const origins = [`chrome-extension://${EXTENSION_ID}/`];
+			writeFileSync(
+				join(flatpakHosts(), `${HELPER}.json`),
+				JSON.stringify({ allowed_origins: origins })
+			);
+			const run = spawnSync(process.execPath, ['src/helper/cli.ts', 'remove'], {
+				env: { HOME: folder, APP_PLY_DIST: folder }
+			});
+			expect(run.stdout.toString()).toBe('The helper is removed.\n');
+			expect(readdirSync(flatpakHosts())).toEqual([]);
+		});
+	});
+	describe('the command, installing', () => {
+		const run = () =>
+			spawnSync(process.execPath, ['src/helper/cli.ts'], {
+				env: { HOME: folder, APP_PLY_DIST: folder }
+			});
+		const inHome = (config: string) =>
+			join(folder, config, 'google-chrome/NativeMessagingHosts', `${HELPER}.json`);
+		const flatpak = () => inHome('.var/app/com.google.Chrome/config');
+		const built = () => {
+			mkdirSync(join(folder, 'helper'));
+			writeFileSync(join(folder, 'helper/main.js'), '');
+		};
+
+		it('tells every Chrome, and names the permission that Flatpak needs', () => {
+			built();
+			mkdirSync(join(folder, '.var/app/com.google.Chrome'), { recursive: true });
+			const { status, stdout } = run();
+			expect(status).toBe(0);
+			expect(existsSync(inHome('.config'))).toBe(true);
+			expect(existsSync(flatpak())).toBe(true);
+			expect(stdout.toString()).toContain('Chrome from Flatpak needs a permission');
+		});
+		it('says once that the helper is not built, and fails', () => {
+			mkdirSync(join(folder, '.var/app/com.google.Chrome'), { recursive: true });
+			const { status, stdout } = run();
+			expect(status).toBe(1);
+			expect(stdout.toString()).toBe(
+				'There is no helper to install yet. Run "pnpm build" first.\n'
+			);
+		});
+		it('fails when one Chrome has another program under the name, and still tells the other', () => {
+			built();
+			mkdirSync(dirname(flatpak()), { recursive: true });
+			writeFileSync(flatpak(), '{}');
+			const { status, stdout } = run();
+			expect(status).toBe(1);
+			expect(existsSync(inHome('.config'))).toBe(true);
+			expect(readFileSync(flatpak(), 'utf8')).toBe('{}');
+			expect(stdout.toString()).toContain('Nothing was changed there.');
+			expect(stdout.toString()).not.toContain('needs a permission');
+		});
+	});
+	it('the command changes only the folders it is given, never the installed helper', () => {
+		const start = join(folder, 'helper/app-ply-helper');
+		mkdirSync(join(folder, 'helper'));
+		writeFileSync(start, '');
 		const run = spawnSync(process.execPath, ['src/helper/cli.ts', 'remove'], {
-			env: { HOME: folder }
+			env: { HOME: folder, APP_PLY_DIST: folder }
 		});
 		expect(run.stdout.toString()).toBe('The helper is removed.\n');
 		expect(run.status).toBe(0);
+		expect(existsSync(start)).toBe(false);
 	});
 });

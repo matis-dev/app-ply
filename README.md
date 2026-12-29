@@ -30,7 +30,7 @@ app-ply runs on Linux with Google Chrome 145 or later. You need [Node.js](https:
    pnpm helper:install
    ```
 
-   The last command writes one file, `~/.config/google-chrome/NativeMessagingHosts/app.app_ply.helper.json`. It lets this extension, and no other, start the helper.
+   The last command writes one file, `~/.config/google-chrome/NativeMessagingHosts/app.app_ply.helper.json`. It lets this extension, and no other, start the helper. If you use Chrome from Flatpak, also follow [Chrome from Flatpak](#chrome-from-flatpak).
 2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", and select the folder `dist/extension`. Keep the folder where it is: Chrome loads the extension from there.
 3. Click the app-ply icon. Chrome may hide it behind the puzzle-piece button, where you can pin it.
 
@@ -62,13 +62,29 @@ Then press the reload button of app-ply on `chrome://extensions`, and reopen any
 
 Run `pnpm helper:install` again after updating Node.js or moving this folder. It stores where Node.js and the AI tools are.
 
+### Chrome from Flatpak
+
+Flatpak keeps Chrome apart from the rest of your computer, so it cannot start the helper on its own. `pnpm helper:install` notices this Chrome and writes two more files into `~/.var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts`: `app.app_ply.helper.json`, and `app-ply-helper`, which starts the helper outside the sandbox. Chrome also needs your permission once, to start programs outside its sandbox (`--talk-name`) and to read the extension's folder (`--filesystem`). Run this in the app-ply folder, then close Chrome completely and open it again:
+
+```sh
+flatpak override --user --talk-name=org.freedesktop.Flatpak --filesystem="$PWD/dist/extension:ro" com.google.Chrome
+```
+
+**This weakens the sandbox:** with this permission, Chrome can start any program on your computer, not only the helper. To keep the sandbox closed, use Chrome from Google's own package instead. To take the permissions back, see [Remove](#remove).
+
+To make PDFs, the helper also needs Google Chrome or Chromium installed outside Flatpak, such as from Google's own package. It cannot print with the Flatpak one.
+
 ### Move from the version before the extension
 
 Download a backup in the old app (Settings, Backup), then restore it in the extension's Settings.
 
 ### Remove
 
-Download a backup if you want to keep your data. Run `pnpm helper:remove`, then remove app-ply on `chrome://extensions`.
+Download a backup if you want to keep your data. Run `pnpm helper:remove`, then remove app-ply on `chrome://extensions`. With Chrome from Flatpak, also take back both permissions, in the app-ply folder:
+
+```sh
+flatpak override --user --no-talk-name=org.freedesktop.Flatpak --nofilesystem="$PWD/dist/extension" com.google.Chrome
+```
 
 ### What the extension may do
 

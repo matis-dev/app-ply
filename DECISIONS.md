@@ -357,3 +357,8 @@ By: user (planning-architect) · revisit if: the result pushes the job list out 
 Why: it can then look for others, so a repeated run brings new ones. The page says so before the click. app-ply also removes followed companies itself, because the AI may ignore the rule.
 Rejected: sending only the field or region and removing followed companies afterwards, which leaves few or none on a repeated run.
 By: user (planning-architect) · revisit if: the names of followed companies should stay on the computer
+
+### 2026-12-29 — app-ply supports Chrome from Flatpak, although that weakens Chrome's sandbox
+Why: the owner uses this Chrome, and it can start the helper only with the permission `org.freedesktop.Flatpak`, which lets it run any program on the computer. The README and `docs/security.md` say so and show how to take it back.
+Rejected: supporting only Chrome outside Flatpak, such as Google's own package, which keeps the sandbox closed.
+By: user (rolling-history) · revisit if: Chrome from Flatpak can start a native helper without this permission, or the owner moves to another Chrome
