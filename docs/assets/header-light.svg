@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 220" width="880" height="220" fill="none" role="img" aria-label="app-ply — A personal, local-first assistant for job applications">
+  <defs>
+    <clipPath id="cover-clip">
+      <rect x="0" y="0" width="880" height="220" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cover-clip)">
+    <!-- Bordeaux cloth cover background -->
+    <rect x="0" y="0" width="880" height="220" fill="#641c33"/>
+    <!-- Subtle darker cloth spine along left edge -->
+    <rect x="0" y="0" width="14" height="220" fill="#4f1427"/>
+    <line x1="14" y1="0" x2="14" y2="220" stroke="#85354c" stroke-opacity="0.5" stroke-width="1"/>
+    <!-- Crisp inner cover border -->
+    <rect x="1" y="1" width="878" height="218" rx="13" stroke="#85354c" stroke-opacity="0.45" stroke-width="1.5"/>
+
+    <!-- Subtle architectural register sheet preview on the right -->
+    <g transform="translate(576, 22)">
+      <!-- Back sheet -->
+      <rect x="16" y="4" width="268" height="196" rx="8" fill="#82344a" fill-opacity="0.6"/>
+      <!-- Front white sheet -->
+      <rect x="0" y="14" width="272" height="196" rx="8" fill="#fefcfd"/>
+      <!-- Left rose-tinted list pane -->
+      <path d="M0 22 C0 17.6 3.6 14 8 14 H76 V210 H0 Z" fill="#f8eff3"/>
+      <line x1="76" y1="14" x2="76" y2="210" stroke="#e4d6dc" stroke-width="1"/>
+      <!-- List items in left pane -->
+      <rect x="12" y="28" width="52" height="6" rx="3" fill="#641c33" fill-opacity="0.8"/>
+      <rect x="12" y="40" width="40" height="4.5" rx="2.25" fill="#9a828c"/>
+      <line x1="12" y1="54" x2="64" y2="54" stroke="#e8dbe0" stroke-width="1"/>
+      <rect x="12" y="64" width="46" height="5.5" rx="2.75" fill="#5e5158" fill-opacity="0.7"/>
+      <rect x="12" y="75" width="34" height="4.5" rx="2.25" fill="#b4a3aa"/>
+      <line x1="12" y1="89" x2="64" y2="89" stroke="#e8dbe0" stroke-width="1"/>
+      <rect x="12" y="99" width="42" height="5.5" rx="2.75" fill="#5e5158" fill-opacity="0.5"/>
+      <rect x="12" y="110" width="36" height="4.5" rx="2.25" fill="#c7b9bf"/>
+      <!-- Sub-tabs in main pane (Analysis | Letter | CV) -->
+      <rect x="90" y="26" width="40" height="16" rx="2.5" fill="#861f43"/>
+      <rect x="97" y="32" width="26" height="4" rx="2" fill="#fdf6f9"/>
+      <rect x="132" y="26" width="34" height="16" rx="2.5" stroke="#dbd1d5" stroke-width="1" fill="#fefcfd"/>
+      <rect x="139" y="32" width="20" height="4" rx="2" fill="#9a828c"/>
+      <rect x="168" y="26" width="26" height="16" rx="2.5" stroke="#dbd1d5" stroke-width="1" fill="#fefcfd"/>
+      <rect x="174" y="32" width="14" height="4" rx="2" fill="#9a828c"/>
+      <!-- Heading bar -->
+      <rect x="90" y="54" width="128" height="9" rx="4.5" fill="#24191f"/>
+      <rect x="90" y="69" width="84" height="5" rx="2.5" fill="#8c7d84"/>
+      <!-- Calm green Apply verdict strip -->
+      <rect x="90" y="84" width="164" height="28" rx="4" fill="#e6f5ec" stroke="#c3e6d1" stroke-width="1"/>
+      <rect x="100" y="92" width="32" height="5.5" rx="2.75" fill="#0e5f36"/>
+      <rect x="100" y="102" width="114" height="4" rx="2" fill="#2c6e49" fill-opacity="0.7"/>
+      <!-- Analysis detail card -->
+      <rect x="90" y="120" width="164" height="44" rx="4" fill="#fdf9fb" stroke="#e4d6dc" stroke-width="1"/>
+      <rect x="100" y="130" width="64" height="5" rx="2.5" fill="#24191f" fill-opacity="0.8"/>
+      <rect x="100" y="141" width="136" height="4" rx="2" fill="#8c7d84"/>
+      <rect x="100" y="150" width="108" height="4" rx="2" fill="#b4a3aa"/>
+    </g>
+
+    <!-- Bottom register index tabs strip (signature UI motif) -->
+    <!-- Inactive tabs -->
+    <path d="M52 220 V192 C52 187.5 55.5 184 60 184 H158 C162.5 184 166 187.5 166 192 V220 Z" fill="#fefcfd"/>
+    <text x="109" y="206" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#24191f">Find jobs</text>
+
+    <path d="M174 220 V193 C174 188.5 177.5 185 182 185 H286 C290.5 185 294 188.5 294 193 V220 Z" fill="#7c2b43"/>
+    <text x="234" y="206" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#f7e8ee">Analyse</text>
+
+    <path d="M302 220 V193 C302 188.5 305.5 185 310 185 H422 C426.5 185 430 188.5 430 193 V220 Z" fill="#7c2b43"/>
+    <text x="366" y="206" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#f7e8ee">Applications</text>
+
+    <path d="M438 220 V193 C438 188.5 441.5 185 446 185 H556 C560.5 185 564 188.5 564 193 V220 Z" fill="#7c2b43"/>
+    <text x="501" y="206" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#f7e8ee">Letter &amp; CV</text>
+
+    <!-- Brand mark (Option 2: Layered Plies) -->
+    <g transform="translate(52, 42) scale(0.5625)">
+      <rect x="0" y="0" width="128" height="128" rx="28" fill="#4f1427"/>
+      <rect x="1.5" y="1.5" width="125" height="125" rx="26.5" stroke="#9e4d66" stroke-opacity="0.5" stroke-width="3"/>
+      <rect x="44" y="20" width="60" height="72" rx="9" fill="#9c556b"/>
+      <rect x="34" y="28" width="60" height="72" rx="9" fill="#e5cfd7"/>
+      <path d="M24 45 C24 40 28 36 33 36 H66 L84 54 V99 C84 104 80 108 75 108 H33 C28 108 24 104 24 99 Z" fill="#fefcfd"/>
+      <path d="M66 36 L84 54 H71 C68.2 54 66 51.8 66 49 Z" fill="#861f43"/>
+      <rect x="34" y="64" width="38" height="7" rx="3.5" fill="#24191f"/>
+      <rect x="34" y="79" width="28" height="6" rx="3" fill="#b49aa4"/>
+      <rect x="34" y="92" width="20" height="6" rx="3" fill="#d3c2c9"/>
+    </g>
+
+    <!-- Editorial serif wordmark & subtitle -->
+    <text x="142" y="88" font-family="Georgia, 'Times New Roman', serif" font-size="44" font-weight="700" letter-spacing="-0.6" fill="#fdf6f9">app-ply</text>
+    <text x="144" y="118" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="16" font-weight="400" fill="#f3dce4">A personal, local-first assistant for job applications</text>
+
+    <!-- Quiet capability metadata -->
+    <text x="54" y="156" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" letter-spacing="0.2" fill="#e2bdc9">Chrome extension  ·  Local helper  ·  IndexedDB  ·  Claude Code &amp; Gemini CLI</text>
+  </g>
+</svg>
