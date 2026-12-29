@@ -29,6 +29,7 @@
 		type Company,
 		type Criteria,
 		type JobList as List,
+		type JobsRequest,
 		type ListedJob
 	} from '#lib/schemas.ts';
 	import {
@@ -42,12 +43,13 @@
 		saveJobList
 	} from '#lib/storage/db.ts';
 	import Companies from '#lib/ui/Companies.svelte';
-	import { boardNames } from '#lib/ui/job-names.ts';
+	import { gapsIn } from '#lib/ui/job-names.ts';
 	import JobCriteria from '#lib/ui/JobCriteria.svelte';
 	import JobDetails from '#lib/ui/JobDetails.svelte';
 	import JobList from '#lib/ui/JobList.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
+	import SearchSources from '#lib/ui/SearchSources.svelte';
 	import Suggestions from '#lib/ui/Suggestions.svelte';
 
 	let { data, params }: PageProps = $props();
@@ -85,6 +87,8 @@
 	let lastDismissed = $state.raw<ListedJob>();
 	let controller = $state<AbortController>();
 	let phase = $state('');
+	/** What the running search sent, until its answer is here. */
+	let asking = $state.raw<JobsRequest>();
 	let problem = $state<ErrorCode>();
 	/** Jobs that could not be compared since the page was opened. */
 	let tried = $state.raw<ReadonlySet<string>>(new Set());
@@ -159,6 +163,7 @@
 	function start() {
 		controller?.abort();
 		problem = undefined;
+		asking = undefined;
 		return (controller = new AbortController());
 	}
 	function announce(text: string) {
@@ -188,8 +193,11 @@
 		}
 		if (controller !== run) return;
 		companies = latestCompanies;
-		const reply = await post('jobs', toSearch(wanted, latestCompanies), foundSchema, run.signal);
+		const request = toSearch(wanted, latestCompanies);
+		asking = request;
+		const reply = await post('jobs', request, foundSchema, run.signal);
 		if (controller !== run) return;
+		asking = undefined;
 		if (!reply.ok) {
 			await finish(reply.code);
 			return;
@@ -202,18 +210,12 @@
 			...reply.data,
 			jobs,
 			searchedAt: new Date().toISOString(),
+			sent: request,
 			language: wanted.language,
 			...(jobs.some(({ rating }) => rating) && { comparedWith: profile?.updatedAt })
 		});
 		if (controller !== run) return;
-		const { missing: silent, followed } = reply.data;
-		const boards = silent.map((source) => boardNames[source]).join(', ');
-		const missingCompanies = followed?.missing.join(', ') ?? '';
-		const summary = [
-			m.jobs_found({ count: visible.length }),
-			...(silent.length ? [m.jobs_missing({ boards })] : []),
-			...(missingCompanies ? [m.jobs_companies_missing({ companies: missingCompanies })] : [])
-		].join(' ');
+		const summary = [m.jobs_found({ count: visible.length }), ...gapsIn(reply.data)].join(' ');
 		if (compare && profile && next.length) await compareNext(run, summary);
 		else {
 			notify(summary);
@@ -371,6 +373,7 @@
 			bind:criteria
 			bind:compare
 			hasProfile={!!profile}
+			companies={companies.length}
 			running={!!controller}
 			{missing}
 			heading={params.job ? 'h2' : 'h1'}
@@ -407,6 +410,7 @@
 			<div class="group">
 				<div class="progress"></div>
 				<p>{phase}</p>
+				{#if asking}<SearchSources sent={asking} />{/if}
 			</div>
 		{/if}
 		{#if lastDismissed}

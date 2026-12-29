@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatDate, formatDay } from '../format';
-	import { DAYS_MAX, knownAs, type KnownJobs } from '../jobs';
+	import { boardsFor, DAYS_MAX, knownAs, type KnownJobs } from '../jobs';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fits, JOBS_MAX, type JobList, type ListedJob } from '../schemas';
-	import { boardNames, fitNames, placeOf, remoteNames, sourceOf } from './job-names';
+	import { fitNames, gapsIn, placeOf, remoteNames, sourceOf } from './job-names';
+	import SearchSources from './SearchSources.svelte';
 
 	type Props = {
 		list: JobList;
@@ -16,6 +17,14 @@
 	};
 	let { list, jobs, known, otherLanguage, openId }: Props = $props();
 
+	const gaps = $derived(gapsIn(list));
+	/** Every followed company counts as a source, although they share one row. */
+	const sources = $derived.by(() => {
+		if (!list.sent) return undefined;
+		const total = boardsFor(list.sent).length + (list.sent.companies?.length ?? 0);
+		const silent = list.missing.length + (list.followed?.missing.length ?? 0);
+		return m.jobs_sources({ count: total - silent, total, jobs: jobs.length });
+	});
 	const compared = $derived(jobs.some(({ rating }) => rating));
 	const groups = $derived(
 		[
@@ -38,28 +47,26 @@
 			.join(' · ');
 </script>
 
+{#if list.sent}
+	<!-- Closed again after every search. -->
+	{#key list.searchedAt}
+		<details>
+			<summary class={{ 'notice careful': gaps.length }}>{[...gaps, sources].join(' ')}</summary>
+			<SearchSources sent={list.sent} {list} {jobs} />
+		</details>
+	{/key}
+{:else if gaps.length}
+	<p class="notice careful">{gaps.join(' ')}</p>
+{/if}
 <div class="group">
 	<p class="hint">
-		{m.jobs_found({ count: jobs.length })}
+		{#if !list.sent}{m.jobs_found({ count: jobs.length })}{/if}
 		{#if list.place}{m.jobs_around({ place: list.place })}{/if}
 		{m.jobs_searched({ date: formatDate(list.searchedAt) })}
-		{#if list.followed?.leftOut}
-			{m.jobs_followed_left_out({ count: list.followed.leftOut })}
-		{/if}
 		{#if otherLanguage}{m.jobs_other_language({ count: otherLanguage })}{/if}
 	</p>
 </div>
 {#if list.place === null}<p class="notice careful">{m.jobs_place_unknown()}</p>{/if}
-{#if list.missing.length}
-	<p class="notice careful">
-		{m.jobs_missing({ boards: list.missing.map((source) => boardNames[source]).join(', ') })}
-	</p>
-{/if}
-{#if list.followed?.missing.length}
-	<p class="notice careful">
-		{m.jobs_companies_missing({ companies: list.followed.missing.join(', ') })}
-	</p>
-{/if}
 {#if list.days < DAYS_MAX}<p class="notice careful">{m.jobs_days({ days: list.days })}</p>{/if}
 {#if list.jobs.length === JOBS_MAX}
 	<p class="notice careful">{m.jobs_limit({ count: JOBS_MAX })}</p>
@@ -96,6 +103,11 @@
 {/each}
 
 <style>
+	/* As light as the other notices around it. */
+	summary.notice {
+		font-weight: 400;
+		overflow-wrap: anywhere;
+	}
 	strong {
 		font: 600 1.0625rem / 1.3 var(--font-display);
 	}

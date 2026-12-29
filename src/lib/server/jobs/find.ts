@@ -1,5 +1,5 @@
 import { fail, type Result } from '../../errors';
-import { DAYS_MAX, merge, withoutCopies } from '../../jobs';
+import { boardsFor, DAYS_MAX, merge, withoutCopies } from '../../jobs';
 import type { Found, JobBoard, JobSearch, JobsRequest } from '../../schemas';
 import * as arbeitsagentur from './arbeitsagentur';
 import { search as searchCompanies } from './companies';
@@ -17,9 +17,7 @@ const boards: Record<JobBoard, (wanted: JobSearch, signal: AbortSignal) => Promi
 /** Asks the boards and followed companies side by side. Anything that fails is named; the rest counts. */
 export async function findJobs(request: JobsRequest, signal: AbortSignal): Promise<Result<Found>> {
 	const { companies = [], ...search } = request;
-	const asked: JobBoard[] = [];
-	if (search.place || search.remoteGermany) asked.push('arbeitsagentur');
-	if (search.remoteGermany || search.remoteEurope) asked.push('himalayas', 'jobicy');
+	const asked = boardsFor(search);
 	const limit = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
 	const [replies, followed] = await Promise.all([
 		Promise.allSettled(asked.map((source) => boards[source](search, limit))),
@@ -38,7 +36,14 @@ export async function findJobs(request: JobsRequest, signal: AbortSignal): Promi
 				const reply = replies[index];
 				return reply.status === 'rejected' || !reply.value.complete;
 			}),
-			...(followed && { followed: { missing: followed.missing, leftOut: followed.leftOut } }),
+			received: Object.fromEntries(
+				asked.flatMap((source, index) => {
+					const reply = replies[index];
+					if (reply.status === 'rejected') return [];
+					return [[source, { count: reply.value.received, more: reply.value.more }]];
+				})
+			),
+			...(followed && { followed: { missing: followed.missing, received: followed.received } }),
 			place: good.find(({ place }) => place !== undefined)?.place,
 			days: Math.min(DAYS_MAX, ...good.map(({ days = DAYS_MAX }) => days))
 		}

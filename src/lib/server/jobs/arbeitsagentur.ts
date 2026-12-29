@@ -120,6 +120,8 @@ export async function search(wanted: JobSearch, signal: AbortSignal): Promise<Re
 		return {
 			days,
 			complete: rest.complete,
+			ids: jobs.map(({ id }) => id),
+			more: first.maxErgebnisse > PAGES_MAX * PAGE_SIZE,
 			// Without a place, the search is for home office only, which the board cannot filter by.
 			jobs: near ? jobs : jobs.filter(({ remote }) => remote === 'full' || remote === 'partial'),
 			place: near && placeOf(first)
@@ -134,6 +136,8 @@ export async function search(wanted: JobSearch, signal: AbortSignal): Promise<Re
 	return {
 		jobs: found.flatMap(({ jobs }) => jobs),
 		complete: complete && found.every((search) => search.complete),
+		received: new Set(found.flatMap(({ ids }) => ids)).size,
+		more: found.some(({ more }) => more),
 		days: Math.min(...found.map(({ days }) => days)),
 		place: found.find((search) => search.place !== undefined)?.place
 	};

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { companyJob, greenhouseJob, jobs } from '../../../tests/samples.ts';
-import { openCount, placeOf, siteOf, sourceOf } from './job-names';
+import type { JobSearch } from '../schemas';
+import { followedCount, gapsIn, openCount, placeOf, sentTo, siteOf, sourceOf } from './job-names';
 
 describe('the place of a job', () => {
 	const [job] = jobs;
@@ -21,6 +22,57 @@ it.each([
 	[12, '12 jobs open now']
 ])('says how many jobs are open: %i', (count, text) => {
 	expect(openCount(count)).toBe(text);
+});
+
+describe('what a source got', () => {
+	const search: JobSearch = {
+		titles: ['Frontend Developer', 'Web Engineer'],
+		place: { name: 'Berlin', radius: 25 },
+		remoteGermany: false,
+		remoteEurope: false,
+		hours: 'any',
+		noAgencies: false
+	};
+	const titles = 'Frontend Developer, Web Engineer';
+
+	it('names only the filters that are set for the German board', () => {
+		expect(sentTo('arbeitsagentur', search, 28)).toEqual([titles, 'Berlin, 25 km', 'Last 28 days']);
+		const all = { ...search, remoteGermany: true, hours: 'part', noAgencies: true } as const;
+		expect(sentTo('arbeitsagentur', all, 14)).toEqual([
+			titles,
+			'Berlin, 25 km',
+			'All of Germany',
+			'Part-time',
+			'No temp or recruitment agencies',
+			'Last 14 days'
+		]);
+		expect(sentTo('arbeitsagentur', { ...all, place: undefined }, 28)).not.toContain(
+			'Berlin, 25 km'
+		);
+	});
+	it.each(['himalayas', 'jobicy'] as const)(
+		'never says that %s got the place, the hours, or the choice about agencies',
+		(board) => {
+			const all = { ...search, remoteEurope: true, hours: 'full', noAgencies: true } as const;
+			expect(sentTo(board, all, 28)).toEqual([titles, 'Open to Germany']);
+		}
+	);
+	it('says how many followed companies are asked', () => {
+		expect([followedCount(1), followedCount(12)]).toEqual([
+			'1 company you follow',
+			'12 companies you follow'
+		]);
+	});
+	it('names boards and companies without a full answer, and says nothing when there is no gap', () => {
+		expect(gapsIn({ missing: [] })).toEqual([]);
+		expect(gapsIn({ missing: [], followed: { missing: [], received: 3 } })).toEqual([]);
+		expect(
+			gapsIn({ missing: ['himalayas', 'jobicy'], followed: { missing: ['n8n'], received: 0 } })
+		).toEqual([
+			'No complete answer from Himalayas, Jobicy. Jobs from there may be missing.',
+			'No answer from n8n. Jobs from there may be missing.'
+		]);
+	});
 });
 
 describe('the source of a job', () => {

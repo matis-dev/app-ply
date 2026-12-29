@@ -37,6 +37,8 @@ export async function search(wanted: JobSearch, signal: AbortSignal): Promise<Re
 	const known = readRows(rows, rowSchema);
 	return {
 		complete: true,
+		received: new Set(known.map(({ id }) => String(id))).size,
+		more: rows.length >= COUNT,
 		jobs: readJobs(
 			known.filter((row) => isWanted(toRow(row), wanted)),
 			(row) =>

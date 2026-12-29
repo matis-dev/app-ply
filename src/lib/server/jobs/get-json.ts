@@ -79,6 +79,10 @@ export type Reply = {
 	jobs: Job[];
 	/** False when some requests failed. What the others brought still counts. */
 	complete: boolean;
+	/** Different jobs that the board sent, before any filter of ours. */
+	received: number;
+	/** A limit of ours was reached, so the board may hold more. */
+	more: boolean;
 	days?: number;
 	place?: string | null;
 };

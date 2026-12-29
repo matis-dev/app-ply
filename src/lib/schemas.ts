@@ -486,15 +486,22 @@ export const foundJobSchema = z.strictObject({
 });
 export type Job = z.infer<typeof foundJobSchema>;
 
+/** `more` when a limit of ours was reached, so the board may hold more. */
+const receivedSchema = z.strictObject({ count: z.number().int().min(0), more: z.boolean() });
+
 export const foundSchema = z.strictObject({
 	jobs: z.array(foundJobSchema).max(FOUND_MAX),
 	/** Boards that were asked and gave no answer, or only a part of it. */
 	missing: z.array(z.enum(jobBoards)),
+	/** Jobs before any filter. Leaves out a board that gave no answer. Absent in lists from before. */
+	received: z.partialRecord(z.enum(jobBoards), receivedSchema).optional(),
 	/** Absent when no company is followed, so stored lists from before still load. */
 	followed: z
 		.strictObject({
 			missing: z.array(short.min(1)).max(COMPANIES_MAX),
-			leftOut: z.number().int().min(0)
+			received: z.number().int().min(0).optional(),
+			/** Only in lists stored before `received`. */
+			leftOut: z.number().int().min(0).optional()
 		})
 		.optional(),
 	/** The place as the board understood it. Null when it does not know the place. */
@@ -535,6 +542,8 @@ export const jobListSchema = z.strictObject({
 	...foundSchema.shape,
 	jobs: z.array(listedJob).max(JOBS_MAX),
 	searchedAt: z.iso.datetime(),
+	/** What the search sent. The form may have changed since. Absent in lists from before. */
+	sent: jobsRequest.optional(),
 	/** The language that was wanted. Many texts, and so their language, are only known later. */
 	language: criteriaSchema.shape.language,
 	/** When the profile was saved that the ratings are based on. */

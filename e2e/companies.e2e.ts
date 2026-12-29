@@ -29,7 +29,7 @@ const found = (change: Partial<Found> = {}): Result<Found> => ({
 	data: {
 		jobs: [companyJob, agencyJob],
 		missing: [],
-		followed: { missing: [], leftOut: 4 },
+		followed: { missing: [], received: 5 },
 		place: 'Berlin',
 		days: 28,
 		...change
@@ -118,6 +118,35 @@ test('follows one company per system and sends the matching task', async ({
 	expect(companyTasks.map(({ body }) => body)).toEqual(links.map(([, expected]) => expected));
 });
 
+test('the form counts a company as asked right after following it, and not after stopping', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ jobCriteria: criteria });
+	await openJobs(page, answer, { companyReply: preview });
+	const plan = page.getByRole('list', { name: 'This search asks' }).getByRole('listitem');
+	const followed = plan.filter({ hasText: 'you follow' });
+	const follow = async (link: string) => {
+		await urlField(page).fill(link);
+		await showButton(page).click();
+		await followButton(page).click();
+	};
+	await expect(plan.first()).toBeVisible();
+	await expect(followed).toHaveCount(0);
+
+	await summary(page, 0).click();
+	await follow('https://jobs.ashbyhq.com/n8n');
+	await expect(followed).toHaveText(['1 company you follow']);
+	await follow('https://bunq.recruitee.com');
+	await expect(followed).toHaveText(['2 companies you follow']);
+
+	await page.getByRole('button', { name: 'Stop following n8n' }).click();
+	await expect(followed).toHaveText(['1 company you follow']);
+	await page.getByRole('button', { name: 'Stop following bunq' }).click();
+	await expect(followed).toHaveCount(0);
+});
+
 test('refuses unsupported links and unusual names without starting a task', async ({
 	page,
 	seed,
@@ -202,7 +231,7 @@ test('sends followed companies, shows source, left out, missing company, and com
 	await openJobs(page, answer, {
 		reply: found({
 			jobs: [agencyJob, webJob, companyJob],
-			followed: { missing: ['DeepL'], leftOut: 4 }
+			followed: { missing: ['DeepL'], received: 5 }
 		})
 	});
 	await searchButton(page).click();
@@ -213,7 +242,11 @@ test('sends followed companies, shows source, left out, missing company, and com
 	expect(jobsTask.body).toMatchObject({ companies: [company, deepl] });
 	expect(JSON.stringify(jobsTask.body)).not.toMatch(/TypeScript|excluded|language/);
 
-	await expect(page.getByText('Left out from followed companies: 4.')).toBeVisible();
+	const sources = page.locator('details', { hasText: 'Sources that answered in full: 4 of 5.' });
+	await sources.locator('summary').click();
+	const row = sources.getByRole('listitem').filter({ hasText: '2 companies you follow' });
+	await expect(row).toContainText('5 received, 1 in your list. Only part of the answer arrived.');
+	await sources.locator('summary').click();
 	await expect(
 		page.locator('.notice', {
 			hasText: 'No answer from DeepL. Jobs from there may be missing.'
@@ -242,7 +275,7 @@ test('sends followed companies, shows source, left out, missing company, and com
 	await openJobs(page, answer, {
 		reply: found({
 			jobs: [...manyBoard, olderFollowed],
-			followed: { missing: [], leftOut: 0 }
+			followed: { missing: [], received: 1 }
 		})
 	});
 	await searchButton(page).click();
@@ -260,7 +293,7 @@ test('shows a followed company site in its link, and names missing companies fro
 	await openJobs(page, answer, {
 		reply: found({
 			jobs: [greenhouseJob, companyJob, agencyJob],
-			followed: { missing: ['Personio', 'bunq'], leftOut: 4 }
+			followed: { missing: ['Personio', 'bunq'], received: 6 }
 		})
 	});
 	await searchButton(page).click();
@@ -387,6 +420,15 @@ test('shows markup in preview titles and followed jobs as text, never HTML', asy
 	await expect(page.getByText(hostile)).toBeVisible();
 	await expect(page.locator('main img, main script')).toHaveCount(0);
 	expect(await page.title()).not.toBe('hacked');
+
+	await seed({ profile: false, jobCriteria: criteria, companies: [{ ...company, name: hostile }] });
+	await openJobs(page, answer, {
+		reply: found({ followed: { missing: [hostile], received: 0 } })
+	});
+	await searchButton(page).click();
+	await expect(page.locator('summary', { hasText: `No answer from ${hostile}.` })).toBeVisible();
+	await expect(page.locator('main img, main script')).toHaveCount(0);
+	expect(await page.title()).not.toBe('hacked');
 });
 
 test('backup brings followed companies from all four systems to an empty browser', async ({
@@ -403,6 +445,8 @@ test('backup brings followed companies from all four systems to an empty browser
 	const file = await (await waiting).path();
 
 	await other.goto('#/setup');
+	// By then the app has created its stores. Opened earlier, the database would stay without them.
+	await other.getByRole('heading', { level: 1 }).waitFor();
 	await other.evaluate(async () => {
 		const db = await new Promise<IDBDatabase>((resolve) => {
 			const request = indexedDB.open('apply', 1);

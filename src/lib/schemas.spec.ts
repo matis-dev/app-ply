@@ -4,6 +4,7 @@ import {
 	analysis,
 	company,
 	companyJob,
+	criteria,
 	gemini,
 	jobs,
 	photo,
@@ -14,6 +15,7 @@ import {
 } from '../../tests/samples.ts';
 import { toBase64 } from './base64';
 import { newDocuments } from './documents/edit';
+import { toSearch } from './jobs';
 import {
 	analysisReply,
 	analysisSchema,
@@ -447,6 +449,22 @@ describe('schemas', () => {
 				days: 28
 			}).success
 		).toBe(false);
+	});
+	it('takes only whole counts of known boards, and a sent search without a profile', () => {
+		const found = { jobs: [], missing: [], days: 28 };
+		const accepts = (change: object) => foundSchema.safeParse({ ...found, ...change }).success;
+		expect(accepts({ received: { jobicy: { count: 0, more: false } } })).toBe(true);
+		expect(accepts({ followed: { missing: [], received: 3 } })).toBe(true);
+		for (const count of [-1, 1.5, '3'])
+			expect(accepts({ received: { jobicy: { count, more: false } } }), String(count)).toBe(false);
+		expect(accepts({ received: { ashby: { count: 1, more: false } } })).toBe(false);
+		expect(accepts({ followed: { missing: [], received: -1 } })).toBe(false);
+
+		const sent = toSearch(criteria, [company]);
+		const stored = { ...found, searchedAt: '2026-12-20T09:00:00.000Z', language: 'any' };
+		expect(jobListSchema.safeParse({ ...stored, sent }).success).toBe(true);
+		const harmful = { ...stored, sent: { ...sent, profile: 'React since 2022' } };
+		expect(jobListSchema.safeParse(harmful).success).toBe(false);
 	});
 	it('validates suggestion requests, AI replies, and results, and refuses profiles or oversize input', () => {
 		const valid = { settings, field: 'climate tech, Berlin', followed: ['n8n'] };

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { criteria, jobs } from '../tests/samples';
+import { company, companyJob, criteria, jobs } from '../tests/samples';
 import type { Found, Job, JobList, JobTexts } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import { APP, answer as answerOn, expect, openJobs, record, sent, test } from './fixtures';
@@ -25,6 +25,14 @@ const search = (page: Page) => page.getByRole('button', { name: 'Search', exact:
 const link = (page: Page, job: Job) => page.getByRole('link', { name: job.title });
 const status = (page: Page) => page.getByRole('status');
 const compare = (page: Page) => page.getByRole('checkbox', { name: 'Compare with my profile' });
+/** The line above the list, which opens into one row for each source. */
+const line = (page: Page) => page.locator('main details summary', { hasText: 'Sources that' });
+const row = (page: Page, name: string) =>
+	page
+		.getByRole('region', { name: 'Jobs found' })
+		.getByRole('listitem')
+		.filter({ has: page.getByText(name, { exact: true }) });
+const plan = (page: Page) => page.getByRole('list', { name: 'This search asks' });
 const storedSetting = (page: Page, key: string) =>
 	page.evaluate(async (name) => {
 		const db = await new Promise<IDBDatabase>((resolve) => {
@@ -114,6 +122,206 @@ test('says why it cannot search yet', async ({ page, seed, answer }) => {
 	await titles.fill('Developer\n\n');
 	await expect(search(page)).toBeEnabled();
 	await reason('');
+});
+
+test('the form names who the next search asks, and why others are left out', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ profile: false, jobCriteria: { ...criteria, remoteGermany: false } });
+	await openJobs(page, answer);
+	const [ba, ...remote] = ['Bundesagentur für Arbeit', 'Himalayas', 'Jobicy'];
+	const asked = plan(page).getByRole('listitem');
+	const box = (name: string) => page.getByRole('checkbox', { name });
+	await expect(asked).toHaveText([ba]);
+	await expect(page.getByText('Not asked: Himalayas, Jobicy. They only list')).toBeVisible();
+
+	await box('Remote in Germany').check();
+	await expect(asked).toHaveText([ba, ...remote]);
+	await expect(page.getByText('Not asked:')).toHaveCount(0);
+
+	await box('Remote in Germany').uncheck();
+	await box('Remote in Europe').check();
+	await box('Around a place in Germany').uncheck();
+	await expect(asked).toHaveText(remote);
+	await expect(page.getByText(`Not asked: ${ba}. It lists jobs in Germany`)).toBeVisible();
+
+	// What the form names is what the search then asks.
+	await search(page).click();
+	await expect(line(page)).toContainText('2 of 2');
+	await line(page).click();
+	for (const name of remote) await expect(row(page, name)).toBeVisible();
+	await expect(row(page, ba)).toHaveCount(0);
+
+	await box('Remote in Europe').uncheck();
+	await expect(plan(page)).toHaveCount(0);
+	await expect(search(page)).toHaveAccessibleDescription('Choose where to look.');
+});
+
+test('shows what each source gets during a search, and what it brought afterwards', async ({
+	page,
+	seed,
+	answer,
+	inspect
+}) => {
+	await seed({
+		profile: false,
+		jobCriteria: { ...criteria, hours: 'full' },
+		companies: [company]
+	});
+	await openJobs(page, answer);
+	const release = await answer(
+		'jobs',
+		found({
+			jobs: [agencyJob, webJob, companyJob],
+			missing: ['jobicy'],
+			received: {
+				arbeitsagentur: { count: 118, more: false },
+				himalayas: { count: 60, more: true }
+			},
+			followed: { missing: [], received: 31 },
+			days: 14
+		}),
+		{ hold: true }
+	);
+	await search(page).click();
+	const ba = row(page, 'Bundesagentur für Arbeit');
+	const companies = row(page, '1 company you follow');
+	await expect(ba).toContainText('Asking…');
+	await expect(ba).toContainText(
+		'Frontend Developer · 10115 Berlin, 25 km · All of Germany · Full-time · Last 28 days'
+	);
+	await expect(row(page, 'Jobicy')).toContainText('Frontend Developer · Open to Germany');
+	await expect(row(page, 'Jobicy')).not.toContainText('Full-time');
+	await expect(companies).toContainText('Only asked for their open jobs');
+	await inspect('jobs-searching');
+
+	await release();
+	await expect(line(page)).toHaveText(
+		'No complete answer from Jobicy. Jobs from there may be missing. Sources that answered in full: 3 of 4. Jobs found: 3.'
+	);
+	await expect(line(page)).toHaveClass(/careful/);
+	await expect(ba).toBeHidden();
+	await line(page).focus();
+	await page.keyboard.press('Enter');
+	await expect(ba).toContainText('118 received, 1 in your list.');
+	await expect(ba).toContainText('Last 14 days');
+	await expect(ba).not.toContainText('Limit reached');
+	await expect(row(page, 'Himalayas')).toContainText(
+		'60 received, 1 in your list. Limit reached, there may be more.'
+	);
+	await expect(row(page, 'Jobicy')).toContainText('No answer.');
+	await expect(companies).toContainText('31 received, 1 in your list.');
+	await expect(line(page)).toBeFocused();
+	await inspect('jobs-sources');
+	await page.keyboard.press('Space');
+	await expect(ba).toBeHidden();
+	await expect(line(page)).toBeFocused();
+});
+
+test('the line describes the search that ran, and closes with the next one', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ profile: false, jobCriteria: criteria });
+	const received = { arbeitsagentur: { count: 9, more: false } };
+	await openJobs(page, answer, { reply: found({ received }) });
+	await search(page).click();
+	await expect(line(page)).toHaveText('Sources that answered in full: 3 of 3. Jobs found: 3.');
+	await expect(line(page)).not.toHaveClass(/careful/);
+
+	await page.getByLabel('Job titles, one per line').fill('Gardener');
+	await page.getByRole('checkbox', { name: 'Remote in Germany' }).uncheck();
+	await line(page).click();
+	const ba = row(page, 'Bundesagentur für Arbeit');
+	await expect(ba).toContainText('Frontend Developer · 10115 Berlin, 25 km · All of Germany');
+	await expect(row(page, 'Himalayas')).toContainText('1 in your list.');
+
+	await link(page, agencyJob).click();
+	await page.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(line(page)).toContainText('Jobs found: 2.');
+	await expect(ba).toContainText('9 received, 0 in your list.');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(line(page)).toContainText('Jobs found: 3.');
+	await expect(ba).toContainText('9 received, 1 in your list.');
+
+	await openJobs(page, answer);
+	await line(page).click();
+	await expect(ba).toContainText('Frontend Developer · 10115 Berlin, 25 km · All of Germany');
+
+	await page.clock.setFixedTime('2026-12-21T10:00:00Z');
+	await search(page).click();
+	await expect(status(page)).toContainText('Jobs found: 3.');
+	await expect(ba).toBeHidden();
+	await expect(line(page)).toBeVisible();
+});
+
+test('a search that is cancelled or fails leaves the line of the last one', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ profile: false, jobCriteria: criteria });
+	await openJobs(page, answer);
+	await search(page).click();
+	const last = 'Sources that answered in full: 3 of 3. Jobs found: 3.';
+	await expect(line(page)).toHaveText(last);
+
+	await page.getByRole('checkbox', { name: 'Remote in Germany' }).uncheck();
+	const release = await answer('jobs', found({ jobs: [] }), { hold: true });
+	await search(page).click();
+	await expect(page.getByText('Asking…', { exact: true })).toHaveCount(1);
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('.problem')).toContainText('Cancelled.');
+	await expect(page.getByText('Asking…', { exact: true })).toHaveCount(0);
+	await expect(line(page)).toHaveText(last);
+	await release();
+	await expect(line(page)).toHaveText(last);
+
+	await answer('jobs', { ok: false, code: 'jobs-unreachable' });
+	await search(page).click();
+	await expect(page.locator('.problem')).toContainText('None of the job boards answered.');
+	await expect(page.getByText('Asking…', { exact: true })).toHaveCount(0);
+	await expect(line(page)).toHaveText(last);
+});
+
+test('a second search during the first shows only what the second one asks', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed({ profile: false, jobCriteria: criteria });
+	await openJobs(page, answer);
+	const first = await answer('jobs', found({ jobs: [] }), { hold: true });
+	await search(page).click();
+	await expect(row(page, 'Himalayas')).toContainText('Asking…');
+	await page.getByRole('checkbox', { name: 'Remote in Germany' }).uncheck();
+	const second = await answer('jobs', found(), { hold: true });
+	await search(page).click();
+	await expect(row(page, 'Himalayas')).toHaveCount(0);
+	await expect(row(page, 'Bundesagentur für Arbeit')).toContainText('Asking…');
+	await second();
+	await expect(line(page)).toHaveText('Sources that answered in full: 1 of 1. Jobs found: 3.');
+	await first();
+	await expect(line(page)).toHaveText('Sources that answered in full: 1 of 1. Jobs found: 3.');
+});
+
+test('a list from before still opens and names its gaps, without a line', async ({
+	page,
+	seed,
+	answer
+}) => {
+	const followed = { missing: ['DeepL'], leftOut: 4 };
+	await seed({ profile: false, jobList: list({ missing: ['jobicy'], followed }) });
+	await openJobs(page, answer);
+	await expect(link(page, agencyJob)).toBeVisible();
+	await expect(line(page)).toHaveCount(0);
+	await expect(page.getByText('Jobs found: 3.')).toBeVisible();
+	const notice = page.locator('.notice');
+	await expect(notice).toContainText('No complete answer from Jobicy.');
+	await expect(notice).toContainText('No answer from DeepL.');
 });
 
 test('works without a profile, sorted by date', async ({ page, seed, answer }) => {
@@ -741,6 +949,8 @@ test('works with the keyboard alone', async ({ page, seed, answer }) => {
 	await page.keyboard.press('Tab');
 	await expect(page.getByText('Companies you follow (0)')).toBeFocused();
 	await page.keyboard.press('Tab');
+	await expect(line(page)).toBeFocused();
+	await page.keyboard.press('Tab');
 	await expect(link(page, agencyJob)).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
@@ -749,6 +959,29 @@ test('works with the keyboard alone', async ({ page, seed, answer }) => {
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('#/');
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('long names fit a phone screen, in the line and in its rows', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const name = 'Donaudampfschifffahrtsgesellschaft'.repeat(2);
+	const companies = [company, { ...company, slug: 'long', name }];
+	await seed({ profile: false, jobCriteria: { ...criteria, place: name }, companies });
+	await openJobs(page, answer, { reply: found({ followed: { missing: [name], received: 1 } }) });
+	await search(page).click();
+	await line(page).click();
+	await expect(row(page, '2 companies you follow')).toContainText('Only part of the answer');
+	const [overflow, scrolls] = await page.evaluate(() => [
+		document.documentElement.scrollWidth - document.documentElement.clientWidth,
+		[...document.querySelectorAll('main details ul')].some(
+			(list) => list.scrollHeight > list.clientHeight + 1
+		)
+	]);
+	expect(overflow).toBeLessThanOrEqual(0);
+	expect(scrolls).toBe(false);
 });
 
 test('fits a phone screen', async ({ page, seed, answer, inspect }) => {

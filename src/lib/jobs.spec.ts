@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { company, companyJob, criteria, jobs, record } from '../../tests/samples.ts';
 import {
 	arrange,
+	boardsFor,
 	companyFrom,
 	companyKey,
 	companyPage,
@@ -56,6 +57,26 @@ describe('what the job boards get', () => {
 		expect(jobsRequest.parse(toSearch(criteria, [company]))).toMatchObject({
 			companies: [company]
 		});
+	});
+});
+
+describe('which job boards are asked', () => {
+	const place = { name: 'Berlin', radius: 25 };
+	const none = { remoteGermany: false, remoteEurope: false };
+	const remoteBoards = ['himalayas', 'jobicy'];
+
+	it.each([
+		['a place', { ...none, place }, ['arbeitsagentur']],
+		['remote in Germany', { ...none, remoteGermany: true }, ['arbeitsagentur', ...remoteBoards]],
+		['remote in Europe', { ...none, remoteEurope: true }, remoteBoards],
+		[
+			'a place and remote in Europe',
+			{ ...none, place, remoteEurope: true },
+			['arbeitsagentur', ...remoteBoards]
+		],
+		['nothing', none, []]
+	])('for %s', (_name, where, boards) => {
+		expect(boardsFor(where)).toEqual(boards);
 	});
 });
 

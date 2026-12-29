@@ -13,6 +13,8 @@ import {
 	type CompanySystem,
 	type Criteria,
 	type Job,
+	type JobBoard,
+	type JobSearch,
 	type JobsRequest,
 	type JobTexts,
 	type Language,
@@ -215,6 +217,16 @@ export const toSearch = (
 	noAgencies,
 	...(companies.length && { companies })
 });
+
+/** The boards that a search asks. The form names them before, and the helper asks them. */
+export const boardsFor = ({
+	place,
+	remoteGermany,
+	remoteEurope
+}: Pick<JobSearch, 'place' | 'remoteGermany' | 'remoteEurope'>): JobBoard[] => [
+	...(place || remoteGermany ? (['arbeitsagentur'] as const) : []),
+	...(remoteGermany || remoteEurope ? (['himalayas', 'jobicy'] as const) : [])
+];
 
 const sameJob = ({ title, company, place }: Job) =>
 	[titleKey(title), companyKey(company), plain(place)].join('\n');

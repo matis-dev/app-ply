@@ -81,13 +81,14 @@ async function searchOne(
 			job: { ...job, text: posting.text().trim().slice(0, POSTING_MAX) },
 			places: posting.places.map(({ name }) => name)
 		}));
-	return { jobs, leftOut: all.length - jobs.length };
+	return { jobs, received: all.length };
 }
 
 export type FollowedReply = {
 	jobs: FollowedJob[];
 	missing: string[];
-	leftOut: number;
+	/** Jobs that the companies sent, before any filter of ours. */
+	received: number;
 	answered: number;
 };
 
@@ -116,14 +117,14 @@ export async function search(
 	);
 	const jobs: FollowedJob[] = [];
 	const missing: string[] = [];
-	let leftOut = 0;
+	let received = 0;
 	let answered = 0;
 	for (const result of groups.flat()) {
 		if (result.ok) {
 			jobs.push(...result.jobs);
-			leftOut += result.leftOut;
+			received += result.received;
 			answered++;
 		} else missing.push(result.name);
 	}
-	return { jobs, missing, leftOut, answered };
+	return { jobs, missing, received, answered };
 }

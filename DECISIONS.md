@@ -362,3 +362,53 @@ By: user (planning-architect) · revisit if: the names of followed companies sho
 Why: the owner uses this Chrome, and it can start the helper only with the permission `org.freedesktop.Flatpak`, which lets it run any program on the computer. The README and `docs/security.md` say so and show how to take it back.
 Rejected: supporting only Chrome outside Flatpak, such as Google's own package, which keeps the sandbox closed.
 By: user (rolling-history) · revisit if: Chrome from Flatpak can start a native helper without this permission, or the owner moves to another Chrome
+
+### 2026-12-29 — Find jobs shows which sources a search asked, what each got, and what it brought
+Why: it answers whether everything was asked, so the list can be trusted and gaps are seen.
+Rejected: a focus on why jobs were removed; a focus on watching the search run.
+By: user (brainstorming-planner) · revisit if: the question is more often why a job is missing
+
+### 2026-12-29 — The results of all sources appear together when the search ends
+Why: the helper sends one reply per task, and every task shares that way of answering. The rows say what is being asked from the start.
+Rejected: each source updating when it answers, which changes the messages between the helper and the pages.
+By: user (brainstorming-planner) · revisit if: one slow source often holds up the others
+
+### 2026-12-29 — After a search, the view folds to one line above the job list and is saved with it
+Why: the jobs stay within reach, and the details are still there on return.
+Rejected: staying open, which pushes the list down; disappearing after the search.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-29 — Each source shows how many jobs it sent and how many are in the list
+Why: this shows whether a source is worth asking. A source that reached its limit says that there may be more.
+Rejected: only the jobs in the list; every step of the filtering, which is the most work in every source.
+By: user (brainstorming-planner) · revisit if: the two numbers are often far apart and nobody can tell why
+
+### 2026-12-29 — Followed companies share one row in the view of a search
+Why: it stays short with up to 20 companies. Those without an answer are named.
+Rejected: one row for each company, which would show the ones that never bring a job.
+By: user (brainstorming-planner) · revisit if: it is unclear which companies are worth following
+
+### 2026-12-29 — What a source got is described in the words of the form
+Why: it is readable, and it leaves out the filters that a source does not get.
+Rejected: the exact addresses that were called.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-29 — The folded line names sources without a complete answer and replaces the notices about them
+Why: nothing is said twice, and a gap is seen without opening anything.
+Rejected: opening the view by itself; keeping the notices as well.
+By: user (brainstorming-planner) · revisit if: a missing source is overlooked
+
+### 2026-12-29 — The form always shows who the next search asks, beside the Search button
+Why: the effect of each choice under Where is visible before anything is sent. In the form it cannot be taken for the result of the last search.
+Rejected: showing it only from the search on; only on a first visit; above the job list, where one place would have two meanings.
+By: user (brainstorming-planner) · revisit if: the form gets too long
+
+### 2026-12-29 — Before a search, the form names who is asked and who is not, without what each gets
+Why: the form above already shows the titles, place, and filters. For a source that is left out, it says what would include it.
+Rejected: also listing what each source gets, which is long in the narrow pane.
+By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-29 — The text for a first visit to Find jobs no longer lists the sources
+Why: the form lists them now. What is sent, that the profile never goes to a job board, and how the comparison works stay.
+Rejected: leaving the text as it is.
+By: user (brainstorming-planner) · revisit if: never

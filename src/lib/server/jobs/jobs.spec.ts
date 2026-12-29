@@ -175,6 +175,7 @@ describe('the German board', () => {
 				}
 			],
 			missing: [],
+			received: { arbeitsagentur: { count: 1, more: false } },
 			place: 'Berlin',
 			days: 28
 		});
@@ -365,6 +366,71 @@ describe('the remote boards', () => {
 	});
 });
 
+describe('what each board sent', () => {
+	const received = async (body: unknown) => (await found(body)).received;
+	const many = <Row>(count: number, row: (index: number) => Row) =>
+		Array.from({ length: count }, (_, index) => row(index));
+
+	it('counts a job once, however many titles and places find it', async () => {
+		boards({
+			agency: agency([agencyRow(), agencyRow({ referenznummer: 'other' })]),
+			himalayas: { jobs: [himalayasRow(), himalayasRow({ guid: 'x/other' })] },
+			jobicy: { jobs: [jobicyRow(), jobicyRow(), jobicyRow({ id: 34 })] }
+		});
+		const body = { ...search, titles: ['One', 'Two'], remoteGermany: true };
+		expect(await received(body)).toEqual({
+			arbeitsagentur: { count: 2, more: false },
+			himalayas: { count: 2, more: false },
+			jobicy: { count: 2, more: false }
+		});
+	});
+	it('counts the jobs that are then left out for their hours, country, or lack of home office', async () => {
+		boards({
+			agency: agency([agencyRow({ homeofficemoeglich: false })]),
+			himalayas: { jobs: [himalayasRow({ employmentType: 'Part Time' })] },
+			jobicy: { jobs: [jobicyRow()] }
+		});
+		const reply = await found({ ...remote, remoteEurope: false, hours: 'full' });
+		expect(reply.jobs).toEqual([]);
+		expect(reply.received).toEqual({
+			arbeitsagentur: { count: 1, more: false },
+			himalayas: { count: 1, more: false },
+			jobicy: { count: 1, more: false }
+		});
+	});
+	it.each([
+		[500, false],
+		[501, true]
+	])('says whether the German board has more: %i found', async (maxErgebnisse, more) => {
+		boards({ agency: agency([agencyRow()], { maxErgebnisse }) });
+		expect(await received(search)).toEqual({ arbeitsagentur: { count: 1, more } });
+	});
+	it.each([
+		[19, false],
+		[20, true]
+	])('says whether Himalayas has more: %i on the last page', async (last, more) => {
+		boards({
+			himalayas: ({ searchParams }) => {
+				const page = searchParams.get('page');
+				const size = page === '3' ? last : 20;
+				return Response.json({
+					jobs: many(size, (index) => himalayasRow({ guid: `x/job-${page}-${index}` }))
+				});
+			}
+		});
+		expect(await received({ ...remote, remoteGermany: false })).toMatchObject({
+			himalayas: { count: 40 + last, more }
+		});
+	});
+	it.each([
+		[99, false],
+		[100, true]
+	])('says whether Jobicy has more: %i sent', async (count, more) => {
+		boards({ jobicy: { jobs: many(count, (id) => jobicyRow({ id })) } });
+		expect(await received(remote)).toMatchObject({ jobicy: { count, more } });
+	});
+});
+
 describe('a board that fails', () => {
 	const broken: [string, Answer][] = [
 		['is busy', () => new Response('slow down', { status: 429 })],
@@ -385,8 +451,10 @@ describe('a board that fails', () => {
 		const names = { agency: 'arbeitsagentur', himalayas: 'himalayas', jobicy: 'jobicy' };
 		for (const board of ['agency', 'himalayas', 'jobicy'] as const) {
 			boards({ ...good, [board]: answer });
-			const { jobs, missing } = await found(remote);
+			const { jobs, missing, received } = await found(remote);
 			expect(missing, board).toEqual([names[board]]);
+			expect(received, board).not.toHaveProperty(names[board]);
+			expect(Object.keys(received as object), board).toHaveLength(2);
 			expect(jobs, board).toHaveLength(2);
 		}
 	});
@@ -402,8 +470,9 @@ describe('a board that fails', () => {
 		request.mockImplementation((input) =>
 			Promise.resolve(isPage(input, '3') ? new Response(null, { status: 500 }) : threePages(input))
 		);
-		const { jobs, missing, place } = await found(search);
+		const { jobs, missing, place, received } = await found(search);
 		expect(jobs.map(({ title }) => title)).toEqual(['Page 1', 'Page 2']);
+		expect(received).toEqual({ arbeitsagentur: { count: 2, more: false } });
 		expect([missing, place]).toEqual([['arbeitsagentur'], 'Berlin']);
 	});
 	it('is named, and keeps the searches that worked', async () => {
@@ -529,7 +598,8 @@ describe('followed companies on Ashby', () => {
 				}
 			],
 			missing: [],
-			followed: { missing: [], leftOut: 0 },
+			received: { arbeitsagentur: { count: 0, more: false } },
+			followed: { missing: [], received: 1 },
 			place: 'Berlin',
 			days: 28
 		});
@@ -580,7 +650,7 @@ describe('followed companies on Ashby', () => {
 
 		const fullOnly = await found(withCompanies([company], { hours: 'full' }));
 		expect(fullOnly.jobs.map(({ id }) => id)).toEqual(['ashby-r1', 'ashby-r3', 'ashby-r4']);
-		expect(fullOnly.followed).toEqual({ missing: [], leftOut: 1 });
+		expect(fullOnly.followed).toEqual({ missing: [], received: 4 });
 	});
 
 	it('applies the place rule, orders local places first, and counts left-out jobs without unlisted ones', async () => {
@@ -639,14 +709,14 @@ describe('followed companies on Ashby', () => {
 			['ashby-no-country', 'Remote'],
 			['ashby-mixed', 'Berlin, Germany; Munich, Germany; Europe; …']
 		]);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 2 });
+		expect(reply.followed).toEqual({ missing: [], received: 5 });
 	});
 
 	it('treats an empty list or one with only unlisted jobs as a valid answer', async () => {
 		boards({ ashby: { jobs: [] } });
-		expect((await found(withCompanies())).followed).toEqual({ missing: [], leftOut: 0 });
+		expect((await found(withCompanies())).followed).toEqual({ missing: [], received: 0 });
 		boards({ ashby: { jobs: [ashbyRow({ isListed: false })] } });
-		expect((await found(withCompanies())).followed).toEqual({ missing: [], leftOut: 0 });
+		expect((await found(withCompanies())).followed).toEqual({ missing: [], received: 0 });
 	});
 
 	it('drops a posting linking to another host, and flags format changed when none stays', async () => {
@@ -667,7 +737,7 @@ describe('followed companies on Ashby', () => {
 		});
 		const reply = await found(withCompanies());
 		expect(reply.jobs).toEqual([]);
-		expect(reply.followed).toEqual({ missing: ['n8n'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['n8n'], received: 0 });
 	});
 
 	const broken: [string, Answer][] = [
@@ -690,7 +760,7 @@ describe('followed companies on Ashby', () => {
 		});
 		const reply = await found(withCompanies([company, deepl]));
 		expect(reply.jobs.map(({ id }) => id)).toEqual(['ashby-ashby-job-1']);
-		expect(reply.followed).toEqual({ missing: ['DeepL'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['DeepL'], received: 1 });
 	});
 
 	it('keeps company jobs when all boards fail, and fails only when everything fails', async () => {
@@ -701,7 +771,7 @@ describe('followed companies on Ashby', () => {
 		const reply = await found(withCompanies());
 		expect(reply.jobs).toHaveLength(1);
 		expect(reply.missing).toEqual(['arbeitsagentur']);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: [], received: 1 });
 
 		boards({
 			agency: () => Promise.reject(new TypeError('fetch failed')),
@@ -764,7 +834,7 @@ describe('followed companies on Ashby', () => {
 		});
 		const reply = await found(withCompanies(five));
 		expect(reply.jobs).toHaveLength(5);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: [], received: 5 });
 
 		const stop = new AbortController();
 		request.mockImplementation((_url, options) => {

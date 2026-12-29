@@ -1,13 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Criteria } from '../schemas';
+	import { boardsFor, toSearch } from '../jobs';
+	import { jobBoards, type Criteria } from '../schemas';
+	import { boardNames, followedCount } from './job-names';
 	import LinesField from './LinesField.svelte';
 
 	type Props = {
 		criteria: Criteria;
 		compare: boolean;
 		hasProfile: boolean;
+		/** How many companies are followed. */
+		companies: number;
 		running: boolean;
 		/** Why a search cannot start yet. */
 		missing?: string;
@@ -21,6 +25,7 @@
 		criteria = $bindable(),
 		compare = $bindable(),
 		hasProfile,
+		companies,
 		running,
 		missing,
 		heading,
@@ -28,6 +33,13 @@
 		oncancel,
 		oncompare
 	}: Props = $props();
+	const asked = $derived(boardsFor(toSearch(criteria)));
+	const notAsked = $derived(
+		jobBoards
+			.filter((board) => !asked.includes(board))
+			.map((board) => boardNames[board])
+			.join(', ')
+	);
 	const RADII = [10, 25, 50, 100, 200];
 
 	function submit(event: SubmitEvent) {
@@ -131,6 +143,22 @@
 			</a>
 		{/if}
 	</div>
+	{#if asked.length}
+		<div class="group">
+			<p class="plan" id="search-plan">{m.jobs_plan()}</p>
+			<ul aria-labelledby="search-plan">
+				{#each asked as board (board)}<li>{boardNames[board]}</li>{/each}
+				{#if companies}<li>{followedCount(companies)}</li>{/if}
+			</ul>
+			{#if notAsked}
+				<p class="hint">
+					{asked.includes('arbeitsagentur')
+						? m.jobs_plan_no_remote({ boards: notAsked })
+						: m.jobs_plan_no_germany({ boards: notAsked })}
+				</p>
+			{/if}
+		</div>
+	{/if}
 	<div class="row">
 		<!-- Stays enabled during a run, so the keyboard keeps its place. Pressed again, it starts over. -->
 		<button class="primary" disabled={!!missing} aria-describedby={missing && 'search-hint'}>
@@ -147,8 +175,12 @@
 		gap: var(--space-3);
 		padding-left: var(--space-5);
 	}
-	legend {
+	legend,
+	.plan {
 		font-weight: 600;
+	}
+	ul {
+		list-style: none;
 	}
 	/* The pane is narrow; these are labels of one line in a wide one. */
 	.check {

@@ -23,7 +23,7 @@ async function found(companies: Company[], change: object = {}) {
 	return reply.data as {
 		jobs: Record<string, unknown>[];
 		missing: string[];
-		followed: { missing: string[]; leftOut: number };
+		followed: { missing: string[]; received: number };
 	};
 }
 
@@ -267,14 +267,14 @@ describe('Personio', () => {
 				text: ''
 			}
 		]);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 2 });
+		expect(reply.followed).toEqual({ missing: [], received: 5 });
 
 		const fullOnly = await found([personioCo], { hours: 'full' });
 		expect(fullOnly.jobs.map(({ id }) => id)).toEqual([
 			'personio-personio-1',
 			'personio-personio-3'
 		]);
-		expect(fullOnly.followed).toEqual({ missing: [], leftOut: 3 });
+		expect(fullOnly.followed).toEqual({ missing: [], received: 5 });
 	});
 
 	it('keeps nested jobDescription names apart from the job title, and never expands XML entities', async () => {
@@ -315,7 +315,7 @@ describe('Personio', () => {
 		);
 		const reply = await found([personioCo]);
 		expect(reply.jobs).toEqual([]);
-		expect(reply.followed).toEqual({ missing: ['Personio'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['Personio'], received: 0 });
 	});
 
 	it.each([
@@ -340,7 +340,7 @@ describe('Personio', () => {
 		);
 		const reply = await found([personioCo, otherPersonio]);
 		expect(reply.jobs.map(({ id }) => id)).toEqual(['personio-personio-101']);
-		expect(reply.followed).toEqual({ missing: ['Celonis'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['Celonis'], received: 1 });
 	});
 });
 
@@ -484,7 +484,7 @@ describe('Greenhouse', () => {
 			}
 		]);
 		expect(reply.jobs[1].text).not.toMatch(/<p>|&lt;|&nbsp;|steal/);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 2 });
+		expect(reply.followed).toEqual({ missing: [], received: 6 });
 	});
 
 	it.each([
@@ -498,7 +498,7 @@ describe('Greenhouse', () => {
 		);
 		const reply = await found([greenhouseCo, otherGreenhouse]);
 		expect(reply.jobs.map(({ id }) => id)).toEqual(['greenhouse-n26-4201']);
-		expect(reply.followed).toEqual({ missing: ['SumUp'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['SumUp'], received: 1 });
 	});
 });
 
@@ -672,7 +672,7 @@ describe('Recruitee', () => {
 				text: 'Build mobile banking.\n\nTypeScript experience.'
 			}
 		]);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 2 });
+		expect(reply.followed).toEqual({ missing: [], received: 7 });
 
 		const partOnly = await found([recruiteeCo], { hours: 'part' });
 		expect(partOnly.jobs.map(({ id }) => id)).toEqual([
@@ -680,7 +680,7 @@ describe('Recruitee', () => {
 			'recruitee-bunq-3',
 			'recruitee-bunq-4'
 		]);
-		expect(partOnly.followed).toEqual({ missing: [], leftOut: 4 });
+		expect(partOnly.followed).toEqual({ missing: [], received: 7 });
 	});
 
 	it.each([
@@ -695,7 +695,7 @@ describe('Recruitee', () => {
 		);
 		const reply = await found([recruiteeCo, otherRecruitee]);
 		expect(reply.jobs.map(({ id }) => id)).toEqual(['recruitee-bunq-9001']);
-		expect(reply.followed).toEqual({ missing: ['Mollie'], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: ['Mollie'], received: 1 });
 	});
 });
 
@@ -721,7 +721,7 @@ describe('mixed search across all four systems', () => {
 			'personio',
 			'recruitee'
 		]);
-		expect(reply.followed).toEqual({ missing: [], leftOut: 0 });
+		expect(reply.followed).toEqual({ missing: [], received: 4 });
 
 		respond((url) =>
 			url.hostname.endsWith('.recruitee.com')
@@ -734,7 +734,7 @@ describe('mixed search across all four systems', () => {
 			'greenhouse',
 			'personio'
 		]);
-		expect(partial.followed).toEqual({ missing: ['bunq'], leftOut: 0 });
+		expect(partial.followed).toEqual({ missing: ['bunq'], received: 3 });
 	});
 
 	it('cancels a search or preview cleanly', async () => {
