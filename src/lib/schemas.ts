@@ -313,7 +313,7 @@ export const profileRequest = z.strictObject({
 	sourceText: z.string().trim().min(1).max(SOURCE_MAX)
 });
 
-/** Has no field for the profile on purpose: this is the one run that may search the web. */
+/** Has no field for the profile on purpose: this run may search the web, like `suggestRequest`. */
 export const researchRequest = z.strictObject({
 	settings: settingsSchema,
 	posting: z.string().trim().min(1).max(POSTING_MAX)
@@ -413,6 +413,38 @@ export const companyPreviewSchema = z.strictObject({
 	titles: z.array(short.min(1)).max(5)
 });
 export type CompanyPreview = z.infer<typeof companyPreviewSchema>;
+
+export const SUGGESTED_MAX = 10;
+/** Has no field for the profile: this run may search the web, like `researchRequest`. */
+export const suggestRequest = z.strictObject({
+	settings: settingsSchema,
+	field: z.string().trim().max(200),
+	followed: z.array(companySchema.shape.name).max(COMPANIES_MAX)
+});
+const startup = z.strictObject({
+	name: companySchema.shape.name,
+	about: short.min(1),
+	url: httpUrl
+});
+/** `website` is plain text here, so that one bad address does not cost the whole run. */
+export const startupsReply = z.strictObject({
+	startups: z.array(startup.extend({ website: z.string().max(4000) })).max(SUGGESTED_MAX)
+});
+export type StartupsReply = z.infer<typeof startupsReply>;
+export const suggestionsSchema = z.strictObject({
+	startups: z
+		.array(
+			startup.extend({
+				website: httpUrl.optional(),
+				list: companyPreviewSchema.extend(companyRequest.shape).optional()
+			})
+		)
+		.max(SUGGESTED_MAX),
+	/** False when a system did not answer, so that a list may be missing. */
+	complete: z.boolean()
+});
+export type Suggestions = z.infer<typeof suggestionsSchema>;
+export type SuggestedStartup = Suggestions['startups'][number];
 
 const boardSearch = z.strictObject({
 	titles: jobTitles,

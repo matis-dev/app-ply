@@ -11,7 +11,7 @@ const CHECK_TIMEOUT_MS = 20_000;
 const AGENT_FILE = '.agents/agents/apply.md';
 
 /**
- * An agent without tools is what makes postings safe; only the company research may search the web.
+ * An agent without tools is what makes postings safe; only web-search tasks may search the web.
  * `finish` delivers the answer; without it there is none. The system prompt is always our own text.
  */
 const agentFile = (system: string, search = false) => `---

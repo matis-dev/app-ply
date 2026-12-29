@@ -30,6 +30,11 @@ export const hoursNames: Record<Job['hours'], () => string> = {
 	part: m.jobs_part,
 	unknown: m.jobs_hours_unknown
 };
+/** How many jobs a company has open, as a sentence. */
+export const openCount = (count: number) => {
+	if (!count) return m.companies_open_none();
+	return count === 1 ? m.companies_open_one() : m.companies_open({ count });
+};
 /** Only a remote job can be without a place, when it names no country. */
 export const placeOf = ({ place, remote }: Job) =>
 	place || (remote === 'full' ? m.jobs_place_open() : '');

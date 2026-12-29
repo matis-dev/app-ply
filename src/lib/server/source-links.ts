@@ -1,15 +1,17 @@
-import { httpUrl, type Research } from '../schemas';
+import { httpUrl } from '../schemas';
 
 /** Gemini's search names its sources only through this redirect. */
 const REDIRECTS = 'https://vertexaisearch.cloud.google.com';
 const TIMEOUT_MS = 5000;
+
+export const isRedirect = (url: string) => new URL(url).origin === REDIRECTS;
 
 /**
  * Reads where the redirect leads without going there. Nothing comes back when it leads nowhere: the
  * AI sometimes miscopies one, and a source that cannot be opened proves nothing.
  */
 async function realLink(url: string, signal: AbortSignal) {
-	if (new URL(url).origin !== REDIRECTS) return url;
+	if (!isRedirect(url)) return url;
 	try {
 		const { status, headers } = await fetch(url, {
 			method: 'HEAD',
@@ -26,12 +28,13 @@ async function realLink(url: string, signal: AbortSignal) {
 }
 
 /** The AI chooses these addresses, so the helper opens none but Google's own redirects. */
-export async function withRealLinks({ findings }: Research, signal: AbortSignal) {
-	const links = await Promise.all(findings.map(({ url }) => realLink(url, signal)));
-	return {
-		findings: findings.flatMap(({ text }, index) => {
-			const url = links[index];
-			return url ? [{ text, url }] : [];
-		})
-	};
+export async function withRealLinks<Item extends { url: string }>(
+	items: Item[],
+	signal: AbortSignal
+): Promise<Item[]> {
+	const links = await Promise.all(items.map(({ url }) => realLink(url, signal)));
+	return items.flatMap((item, index) => {
+		const url = links[index];
+		return url ? [{ ...item, url }] : [];
+	});
 }

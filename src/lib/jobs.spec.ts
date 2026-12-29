@@ -4,6 +4,7 @@ import {
 	arrange,
 	companyFrom,
 	companyKey,
+	companyPage,
 	inOtherLanguage,
 	isFollowed,
 	isWantedTitle,
@@ -16,6 +17,7 @@ import {
 	merge,
 	nameKey,
 	nextToCompare,
+	notFollowed,
 	postingText,
 	sameJobElsewhere,
 	titleKey,
@@ -178,6 +180,34 @@ describe('followed companies', () => {
 		for (const source of ['ashby', 'personio', 'greenhouse', 'recruitee'] as const)
 			expect(isFollowed({ ...companyJob, source }), source).toBe(true);
 		expect(isFollowed(first)).toBe(false);
+	});
+
+	it('builds a public job page link that companyFrom reads back for every system', () => {
+		const entries = [
+			{ system: 'ashby', slug: 'n8n' },
+			{ system: 'personio', slug: 'personio' },
+			{ system: 'greenhouse', slug: 'n26' },
+			{ system: 'recruitee', slug: 'bunq' }
+		] as const;
+		for (const entry of entries) {
+			expect(companyFrom(companyPage(entry)), entry.system).toEqual(entry);
+		}
+	});
+
+	it('filters out startups that are already followed by list or by name', () => {
+		const items = [
+			{ name: 'n8n', list: { system: 'ashby' as const, slug: 'N8N' } },
+			{ name: 'Nordlicht SE', list: { system: 'greenhouse' as const, slug: 'nordlicht-se' } },
+			{ name: 'VARM' },
+			{ name: 'Peec AI', list: { system: 'ashby' as const, slug: 'peec' } }
+		];
+		expect(notFollowed(items, [])).toBe(items);
+		const followed = [
+			company,
+			{ system: 'personio' as const, slug: 'nordlicht', name: 'Nordlicht GmbH' },
+			{ system: 'ashby' as const, slug: 'dots', name: '...' }
+		];
+		expect(notFollowed(items, followed).map(({ name }) => name)).toEqual(['VARM', 'Peec AI']);
 	});
 });
 

@@ -7,7 +7,8 @@ import type {
 	CvReply,
 	Job,
 	LetterText,
-	Research
+	Research,
+	Suggestions
 } from '../src/lib/schemas.ts';
 
 export const settings = { provider: 'claude', model: 'sonnet', effort: 'medium' } as const;
@@ -156,6 +157,42 @@ export const greenhouseJob: Job = {
 	hours: 'unknown',
 	published: '2026-12-18',
 	text: 'Build banking features in TypeScript and React.'
+};
+
+export const suggestions: Suggestions = {
+	startups: [
+		{
+			name: 'Peec AI',
+			about: 'Tracks how brands appear in AI search answers.',
+			url: 'https://ranking.example/startups-2026',
+			website: 'https://peec.ai',
+			list: {
+				system: 'ashby',
+				slug: 'peec',
+				open: 12,
+				titles: ['Frontend Engineer', 'Backend Engineer', 'Product Designer']
+			}
+		},
+		{
+			name: 'Nordlicht Energy GmbH',
+			about: 'Builds grid storage controls for wind farms.',
+			url: 'https://ranking.example/climate-berlin',
+			website: 'https://nordlicht-energy.example',
+			list: {
+				system: 'greenhouse',
+				slug: 'nordlicht-energy',
+				open: 4,
+				titles: ['Software Engineer', 'Data Engineer']
+			}
+		},
+		{
+			name: 'VARM',
+			about: 'Trains and equips installers for building insulation.',
+			url: 'https://ranking.example/climate-berlin',
+			website: 'https://varm.earth'
+		}
+	],
+	complete: true
 };
 
 export const facts: CvFacts = {

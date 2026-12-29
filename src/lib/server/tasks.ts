@@ -20,13 +20,16 @@ import {
 	printSchema,
 	profileRequest,
 	researchRequest,
-	researchSchema
+	researchSchema,
+	startupsReply,
+	suggestRequest
 } from '../schemas';
 import { checkLogin, generate } from './cli/ai';
 import { fetchPosting } from './fetch-posting';
 import { texts } from './jobs/arbeitsagentur';
 import { preview } from './jobs/companies';
 import { findJobs } from './jobs/find';
+import { findLists } from './jobs/lists';
 import {
 	analysisPrompt,
 	analysisSystem,
@@ -41,7 +44,9 @@ import {
 	profilePrompt,
 	profileSystem,
 	researchPrompt,
-	researchSystem
+	researchSystem,
+	suggestPrompt,
+	suggestSystem
 } from './prompts';
 import { renderPdf } from './render-pdf';
 import { withRealLinks } from './source-links';
@@ -70,7 +75,7 @@ const tasks = {
 			signal
 		})
 	),
-	/** The only run that may search the web, so it never gets the profile. */
+	/** May search the web, so it never gets the profile. */
 	research: task(researchRequest, async ({ settings, posting }, signal) => {
 		const reply = await generate({
 			// It collects facts and weighs nothing, so more effort would only take longer.
@@ -81,7 +86,23 @@ const tasks = {
 			search: true,
 			signal
 		});
-		return reply.ok ? { ok: true, data: await withRealLinks(reply.data, signal) } : reply;
+		return reply.ok
+			? { ok: true, data: { findings: await withRealLinks(reply.data.findings, signal) } }
+			: reply;
+	}),
+	/** May search the web, so it never gets the profile. */
+	suggest: task(suggestRequest, async ({ settings, field, followed }, signal) => {
+		const reply = await generate({
+			// It collects names and weighs nothing, so more effort would only take longer.
+			settings: { ...settings, effort: 'medium' },
+			system: suggestSystem,
+			prompt: suggestPrompt(field, followed),
+			schema: startupsReply,
+			search: true,
+			signal
+		});
+		if (!reply.ok) return reply;
+		return findLists(await withRealLinks(reply.data.startups, signal), signal);
 	}),
 	analyse: task(analyseRequest, ({ settings, profile, posting, research }, signal) =>
 		generate({

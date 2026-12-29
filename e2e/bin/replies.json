@@ -160,5 +160,21 @@
 				"reason": "It needs five years of SAP consulting, and your profile shows none."
 			}
 		]
+	},
+	"startups": {
+		"startups": [
+			{
+				"name": "Peec AI",
+				"about": "Tracks how brands appear in AI search answers.",
+				"url": "https://ranking.example/startups-2026",
+				"website": "https://peec.ai"
+			},
+			{
+				"name": "VARM",
+				"about": "Trains and equips installers for building insulation.",
+				"url": "https://ranking.example/climate-berlin",
+				"website": "https://varm.earth"
+			}
+		]
 	}
 }

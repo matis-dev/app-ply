@@ -28,14 +28,21 @@ export type Reader = (slug: string, signal: AbortSignal, withTexts: boolean) => 
 
 const readers: Record<CompanySystem, Reader> = { ashby, personio, greenhouse, recruitee };
 
-export async function preview(
+export async function openJobs(
 	{ system, slug }: CompanyRequest,
+	signal: AbortSignal
+): Promise<CompanyPreview> {
+	const postings = await readers[system](slug, signal, false);
+	const titles = postings.slice(0, PREVIEW_TITLES_MAX).map(({ title }) => title.slice(0, 300));
+	return { open: postings.length, titles };
+}
+
+export async function preview(
+	company: CompanyRequest,
 	signal: AbortSignal
 ): Promise<Result<CompanyPreview>> {
 	try {
-		const postings = await readers[system](slug, signal, false);
-		const titles = postings.slice(0, PREVIEW_TITLES_MAX).map(({ title }) => title.slice(0, 300));
-		return { ok: true, data: { open: postings.length, titles } };
+		return { ok: true, data: await openJobs(company, signal) };
 	} catch {
 		return fail(signal.aborted ? 'cancelled' : 'company-unreachable');
 	}

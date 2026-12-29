@@ -66,6 +66,64 @@ describe('tasks', () => {
 		const reply = await call('research', { settings, posting: '[[fake:rate-limited]]' });
 		expect(reply).toEqual({ ok: false, code: 'rate-limited' });
 	});
+	it.each([settings, gemini])('suggests startups with $provider', async (chosen) => {
+		const generate = vi.spyOn(ai, 'generate');
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }));
+		const reply = await call('suggest', {
+			settings: { ...chosen, effort: 'high' },
+			field: 'climate tech, Berlin',
+			followed: ['n8n']
+		});
+		expect(reply).toEqual({
+			ok: true,
+			data: {
+				startups: [
+					{
+						name: 'Peec AI',
+						about: 'Tracks how brands appear in AI search answers.',
+						url: 'https://ranking.example/startups-2026',
+						website: 'https://peec.ai'
+					},
+					{
+						name: 'VARM',
+						about: 'Trains and equips installers for building insulation.',
+						url: 'https://ranking.example/climate-berlin',
+						website: 'https://varm.earth'
+					}
+				],
+				complete: true
+			}
+		});
+		expect(generate.mock.calls[0][0]).toMatchObject({
+			search: true,
+			settings: { model: chosen.model, effort: 'medium' }
+		});
+	});
+	it('passes on the reason of a failed suggestion run and asks no system for an empty list', async () => {
+		const request = vi.spyOn(globalThis, 'fetch');
+		expect(
+			await call('suggest', { settings, field: '[[fake:rate-limited]]', followed: [] })
+		).toEqual({ ok: false, code: 'rate-limited' });
+		vi.spyOn(ai, 'generate').mockResolvedValueOnce({ ok: true, data: { startups: [] } });
+		expect(await call('suggest', { settings, field: '', followed: [] })).toEqual({
+			ok: true,
+			data: { startups: [], complete: true }
+		});
+		expect(request).not.toHaveBeenCalled();
+	});
+	it.each([
+		['a profile', { settings, field: 'climate', followed: [], profile: 'React since 2022' }],
+		['a posting', { settings, field: 'climate', followed: [], posting: 'A job' }],
+		['201 letters in field', { settings, field: 'x'.repeat(201), followed: [] }],
+		[
+			'21 followed names',
+			{ settings, field: '', followed: Array.from({ length: 21 }, (_, i) => `Co ${i}`) }
+		]
+	])('refuses a suggestion request with %s and starts no AI', async (_label, body) => {
+		const generate = vi.spyOn(ai, 'generate');
+		expect(await call('suggest', body)).toEqual(refused);
+		expect(generate).not.toHaveBeenCalled();
+	});
 	it('never lets a run with the profile search the web', async () => {
 		const generate = vi.spyOn(ai, 'generate');
 		expect(await call('research', posting('A job'))).toEqual(refused);

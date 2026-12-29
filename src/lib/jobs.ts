@@ -2,6 +2,7 @@ import { stated } from './posting-facts';
 import {
 	companyRequest,
 	companySystems,
+	followKey,
 	FOUND_MAX,
 	JOBS_MAX,
 	MATCH_MAX,
@@ -145,6 +146,29 @@ const COMPANY_PATTERNS: [CompanySystem, RegExp][] = [
 	['greenhouse', /^https:\/\/(?:job-)?boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)/],
 	['recruitee', /^https:\/\/([^/:@]+)\.recruitee\.com\//]
 ];
+
+const COMPANY_PAGES: Record<CompanySystem, (slug: string) => string> = {
+	ashby: (slug) => `https://jobs.ashbyhq.com/${slug}`,
+	personio: (slug) => `https://${slug}.jobs.personio.de/`,
+	greenhouse: (slug) => `https://job-boards.greenhouse.io/${slug}`,
+	recruitee: (slug) => `https://${slug}.recruitee.com/`
+};
+
+/** The public job page of a company on its hiring system. */
+export const companyPage = ({ system, slug }: CompanyRequest) => COMPANY_PAGES[system](slug);
+
+/** Leaves out startups whose job list or company name is already followed. */
+export function notFollowed<T extends { name: string; list?: CompanyRequest }>(
+	startups: T[],
+	followed: Company[]
+): T[] {
+	if (!followed.length) return startups;
+	const lists = new Set(followed.map(followKey));
+	const names = new Set(followed.map(({ name }) => companyKey(name)).filter(Boolean));
+	return startups.filter(
+		({ name, list }) => !(list && lists.has(followKey(list))) && !names.has(companyKey(name))
+	);
+}
 
 /** Reads a supported company job page link before any request leaves the browser. */
 export function companyFrom(input: string): CompanyRequest | undefined {

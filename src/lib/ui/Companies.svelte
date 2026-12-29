@@ -12,23 +12,43 @@
 		type CompanyRequest
 	} from '../schemas';
 	import { followCompany, getCompanies, unfollowCompany } from '../storage/db';
+	import { openCount } from './job-names';
 	import { notify } from './notifications.svelte.ts';
 	import Problem from './Problem.svelte';
 
-	type Props = { companies: Company[] };
-	let { companies = $bindable() }: Props = $props();
+	type Props = {
+		companies: Company[];
+		suggesting?: boolean;
+		onsuggest?: (field: string) => void;
+		oncancelSuggest?: () => void;
+	};
+	let { companies = $bindable(), suggesting = false, onsuggest, oncancelSuggest }: Props = $props();
 
 	let url = $state('');
+	let field = $state('');
 	let loading = $state(false);
 	let problem = $state<ErrorCode>();
 	let problemKey = $state(0);
 	let already = $state('');
 	let preview = $state<{ request: CompanyRequest; open: number; titles: string[] }>();
 	let companyName = $state('');
+	let details = $state<HTMLDetailsElement>();
 	let urlInput = $state<HTMLInputElement>();
+	let suggestInput = $state<HTMLInputElement>();
 	let previewHeading = $state<HTMLElement>();
 	let controller: AbortController | undefined;
 	let active = true;
+
+	export function focusSuggest(): boolean {
+		if (!details?.open || !suggestInput) return false;
+		suggestInput.focus();
+		return true;
+	}
+
+	function suggest(event: SubmitEvent) {
+		event.preventDefault();
+		onsuggest?.(field);
+	}
 
 	const atLimit = $derived(companies.length >= COMPANIES_MAX);
 	const same = (a: CompanyRequest, b: CompanyRequest) => followKey(a) === followKey(b);
@@ -138,11 +158,6 @@
 		}
 	}
 
-	const openHeading = (count: number) => {
-		if (!count) return m.companies_open_none();
-		return count === 1 ? m.companies_open_one() : m.companies_open({ count });
-	};
-
 	onDestroy(() => {
 		active = false;
 		controller?.abort();
@@ -150,7 +165,7 @@
 	});
 </script>
 
-<details class="companies" aria-busy={loading}>
+<details class="companies" aria-busy={loading} bind:this={details}>
 	<summary>{m.companies_summary({ count: companies.length })}</summary>
 	<div class="stack body">
 		{#if !companies.length && !preview}
@@ -201,7 +216,7 @@
 
 		{#if preview}
 			<form class="group preview" onsubmit={confirmFollow}>
-				<h2 tabindex="-1" bind:this={previewHeading}>{openHeading(preview.open)}</h2>
+				<h2 tabindex="-1" bind:this={previewHeading}>{openCount(preview.open)}</h2>
 				{#if preview.titles.length}
 					<ul class="titles">
 						{#each preview.titles as title, index (index)}
@@ -234,6 +249,29 @@
 					</li>
 				{/each}
 			</ul>
+		{/if}
+
+		{#if onsuggest}
+			<form class="group suggest" onsubmit={suggest}>
+				<div class="field">
+					<label for="suggest-field">{m.suggestions_field()}</label>
+					<input
+						id="suggest-field"
+						type="text"
+						maxlength="200"
+						aria-describedby="suggest-field-hint"
+						bind:this={suggestInput}
+						bind:value={field}
+					/>
+					<p class="hint" id="suggest-field-hint">{m.suggestions_hint()}</p>
+				</div>
+				<div class="row">
+					<button type="submit">{m.suggestions_button()}</button>
+					{#if suggesting}
+						<button type="button" onclick={oncancelSuggest}>{m.cancel()}</button>
+					{/if}
+				</div>
+			</form>
 		{/if}
 	</div>
 </details>
@@ -280,5 +318,9 @@
 	}
 	.followed button {
 		position: relative;
+	}
+	.suggest {
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--border);
 	}
 </style>

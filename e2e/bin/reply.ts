@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 type Samples = Record<
 	| 'analysis'
 	| 'research'
+	| 'startups'
 	| 'match'
 	| 'letter'
 	| 'letterRevised'
@@ -23,6 +24,7 @@ export function answerFor(schema: string, input: string) {
 	const revised = /<request-/.test(input);
 	if (schema.includes('verdict')) return samples.analysis;
 	if (schema.includes('findings')) return samples.research;
+	if (schema.includes('startups')) return samples.startups;
 	if (schema.includes('ratings')) return samples.match;
 	if (schema.includes('greeting')) return samples[revised ? 'letterRevised' : 'letter'];
 	if (schema.includes('employer')) return samples.cvDetails;

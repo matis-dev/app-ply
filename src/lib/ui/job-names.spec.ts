@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { companyJob, greenhouseJob, jobs } from '../../../tests/samples.ts';
-import { placeOf, siteOf, sourceOf } from './job-names';
+import { openCount, placeOf, siteOf, sourceOf } from './job-names';
 
 describe('the place of a job', () => {
 	const [job] = jobs;
@@ -13,6 +13,14 @@ describe('the place of a job', () => {
 		expect(placeOf({ ...job, place: '', remote: 'full' })).toBe('Open to every country');
 		expect(placeOf({ ...job, place: '', remote: 'none' })).toBe('');
 	});
+});
+
+it.each([
+	[0, 'No jobs open now.'],
+	[1, '1 job open now'],
+	[12, '12 jobs open now']
+])('says how many jobs are open: %i', (count, text) => {
+	expect(openCount(count)).toBe(text);
 });
 
 describe('the source of a job', () => {

@@ -4,8 +4,7 @@ import { withRealLinks } from './source-links';
 const redirect = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc';
 const { signal } = new AbortController();
 const request = vi.fn<typeof fetch>();
-const linkFor = async (url: string, stop = signal) =>
-	(await withRealLinks({ findings: [{ text: 'A fact.', url }] }, stop)).findings;
+const linkFor = (url: string, stop = signal) => withRealLinks([{ text: 'A fact.', url }], stop);
 const leadsTo = (location?: string) =>
 	request.mockResolvedValue(
 		new Response(null, { status: 302, headers: location ? { location } : {} })
@@ -26,6 +25,23 @@ it('replaces a redirect by the address it leads to, without going there', async 
 	expect(request.mock.calls[0]).toMatchObject([redirect, { redirect: 'manual' }]);
 });
 
+it('keeps extra fields on each item when resolving links', async () => {
+	leadsTo('https://ranking.example/startups');
+	expect(
+		await withRealLinks(
+			[{ name: 'Peec AI', about: 'AI search.', url: redirect, website: 'https://peec.ai' }],
+			signal
+		)
+	).toEqual([
+		{
+			name: 'Peec AI',
+			about: 'AI search.',
+			url: 'https://ranking.example/startups',
+			website: 'https://peec.ai'
+		}
+	]);
+});
+
 it.each([
 	'https://nordlicht.example/about',
 	'http://127.0.0.1/admin',
@@ -39,14 +55,14 @@ it.each([
 });
 
 it.each([undefined, 'file:///etc/passwd', 'javascript:alert(1)', '/relative'])(
-	'leaves out a finding whose redirect leads to %s',
+	'leaves out an item whose redirect leads to %s',
 	async (location) => {
 		leadsTo(location);
 		expect(await linkFor(redirect)).toEqual([]);
 	}
 );
 
-it('keeps the other findings, each with its own link', async () => {
+it('keeps the other items, each with its own link', async () => {
 	request.mockImplementation((url) =>
 		Promise.resolve(
 			url === `${redirect}broken`
@@ -54,12 +70,12 @@ it('keeps the other findings, each with its own link', async () => {
 				: new Response(null, { status: 302, headers: { location: 'https://b.example/' } })
 		)
 	);
-	const findings = [
+	const items = [
 		{ text: 'A', url: 'https://a.example/' },
 		{ text: 'Broken', url: `${redirect}broken` },
 		{ text: 'B', url: redirect }
 	];
-	expect((await withRealLinks({ findings }, signal)).findings).toEqual([
+	expect(await withRealLinks(items, signal)).toEqual([
 		{ text: 'A', url: 'https://a.example/' },
 		{ text: 'B', url: 'https://b.example/' }
 	]);

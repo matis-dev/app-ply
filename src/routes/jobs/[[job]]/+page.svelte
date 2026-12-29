@@ -48,6 +48,7 @@
 	import JobList from '#lib/ui/JobList.svelte';
 	import { notify } from '#lib/ui/notifications.svelte.ts';
 	import Problem from '#lib/ui/Problem.svelte';
+	import Suggestions from '#lib/ui/Suggestions.svelte';
 
 	let { data, params }: PageProps = $props();
 	const { profile, details } = $derived(data);
@@ -90,6 +91,20 @@
 	let loadingText = $state<string>();
 	let listTitle = $state<HTMLElement>();
 	let dialog = $state<HTMLDialogElement>();
+	type CompaniesHandle = { focusSuggest: () => boolean };
+	type SuggestionsHandle = {
+		start: (field: string) => Promise<void>;
+		cancel: () => void;
+		close: () => void;
+	};
+	let companiesBox = $state<CompaniesHandle>();
+	let suggestionsBox = $state<SuggestionsHandle>();
+	let suggesting = $state(false);
+
+	async function closeSuggestions() {
+		await tick();
+		if (!companiesBox?.focusSuggest()) listTitle?.focus();
+	}
 
 	const filled = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean);
 	const cleaned = $derived({
@@ -363,7 +378,13 @@
 			oncancel={() => controller?.abort()}
 			oncompare={keepCompare}
 		/>
-		<Companies bind:companies />
+		<Companies
+			bind:this={companiesBox}
+			bind:companies
+			{suggesting}
+			onsuggest={(field: string) => void suggestionsBox?.start(field)}
+			oncancelSuggest={() => suggestionsBox?.cancel()}
+		/>
 	</div>
 
 	<section
@@ -371,6 +392,13 @@
 		aria-labelledby="list-title"
 		aria-busy={!!controller}
 	>
+		<Suggestions
+			bind:this={suggestionsBox}
+			settings={data.settings}
+			bind:companies
+			bind:running={suggesting}
+			onclose={closeSuggestions}
+		/>
 		<h2 id="list-title" tabindex="-1" bind:this={listTitle}>
 			{list || controller ? m.jobs_list() : m.jobs_first_title()}
 		</h2>

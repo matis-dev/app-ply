@@ -9,7 +9,8 @@ import {
 	photo,
 	record,
 	research,
-	settings
+	settings,
+	suggestions
 } from '../../tests/samples.ts';
 import { toBase64 } from './base64';
 import { newDocuments } from './documents/edit';
@@ -39,6 +40,10 @@ import {
 	researchSchema,
 	sentSchema,
 	settingsSchema,
+	startupsReply,
+	SUGGESTED_MAX,
+	suggestionsSchema,
+	suggestRequest,
 	templateSchema
 } from './schemas';
 import { templateIds } from './templates';
@@ -440,6 +445,59 @@ describe('schemas', () => {
 				missing: [],
 				followed: { missing: ['n8n'], leftOut: -1 },
 				days: 28
+			}).success
+		).toBe(false);
+	});
+	it('validates suggestion requests, AI replies, and results, and refuses profiles or oversize input', () => {
+		const valid = { settings, field: 'climate tech, Berlin', followed: ['n8n'] };
+		expect(suggestRequest.safeParse(valid).success).toBe(true);
+		expect(suggestRequest.safeParse({ settings, field: '  ', followed: [] }).success).toBe(true);
+		expect(
+			suggestRequest.safeParse({
+				settings,
+				field: 'x'.repeat(200),
+				followed: Array.from({ length: COMPANIES_MAX }, (_, i) => `Co ${i}`)
+			}).success
+		).toBe(true);
+		for (const bad of [
+			{ ...valid, profile: 'My CV' },
+			{ ...valid, posting: 'A job' },
+			{ ...valid, field: 'x'.repeat(201) },
+			{ ...valid, followed: Array.from({ length: COMPANIES_MAX + 1 }, (_, i) => `Co ${i}`) },
+			{ ...valid, followed: ['   '] },
+			{ ...valid, extra: 1 }
+		])
+			expect(suggestRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+
+		const raw = {
+			name: 'Peec AI',
+			about: 'Tracks AI search answers.',
+			url: 'https://ranking.example/startups',
+			website: 'not a link'
+		};
+		expect(startupsReply.safeParse({ startups: Array(SUGGESTED_MAX).fill(raw) }).success).toBe(
+			true
+		);
+		expect(startupsReply.safeParse({ startups: Array(SUGGESTED_MAX + 1).fill(raw) }).success).toBe(
+			false
+		);
+		expect(
+			startupsReply.safeParse({ startups: [{ ...raw, url: 'javascript:alert(1)' }] }).success
+		).toBe(false);
+		expect(startupsReply.safeParse({ startups: [{ ...raw, about: '' }] }).success).toBe(false);
+
+		expect(suggestionsSchema.safeParse(suggestions).success).toBe(true);
+		expect(suggestionsSchema.safeParse({ startups: [], complete: false }).success).toBe(true);
+		expect(
+			suggestionsSchema.safeParse({
+				...suggestions,
+				startups: [{ ...suggestions.startups[0], website: 'javascript:alert(1)' }]
+			}).success
+		).toBe(false);
+		expect(
+			suggestionsSchema.safeParse({
+				...suggestions,
+				startups: Array(SUGGESTED_MAX + 1).fill(suggestions.startups[0])
 			}).success
 		).toBe(false);
 	});

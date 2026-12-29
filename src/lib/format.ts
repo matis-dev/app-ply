@@ -9,7 +9,14 @@ export const formatDate = (iso: string) =>
 export const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
 /** Letters that do not split into a base letter and an accent. */
-const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', ł: 'l', ø: 'o' };
+export const plainLetters: Record<string, string> = {
+	ä: 'ae',
+	ö: 'oe',
+	ü: 'ue',
+	ß: 'ss',
+	ł: 'l',
+	ø: 'o'
+};
 
 /** A calendar day without a time. Noon keeps it on the same day in every time zone. */
 export const formatDay = (day: string) => formatDate(`${day}T12:00:00`);
@@ -24,7 +31,7 @@ export const fileName = (parts: string[], extension: string) =>
 			part
 				.normalize('NFC')
 				.replace(/[äöüßłø]/gi, (letter) => {
-					const plain = letters[letter.toLowerCase()];
+					const plain = plainLetters[letter.toLowerCase()];
 					return letter === letter.toLowerCase() ? plain : plain[0].toUpperCase() + plain.slice(1);
 				})
 				.normalize('NFD')

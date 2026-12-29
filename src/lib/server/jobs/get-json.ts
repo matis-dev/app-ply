@@ -7,6 +7,13 @@ const BYTES_MAX = 10_000_000;
 /** Caps the length before parsing. `descriptionText` limits the number of tags. */
 const MARKUP_MAX = 5 * POSTING_MAX;
 
+/** Thrown when a hiring system answers 404, which means there is no list under that name. */
+export class NotFound extends Error {
+	constructor() {
+		super('not found');
+	}
+}
+
 /**
  * One request to a job board or company job list. The address is always ours; what the owner typed
  * is only ever an encoded value or strict slug in it. Throws on every problem.
@@ -21,6 +28,7 @@ export async function getText(
 		headers: { 'user-agent': 'app-ply', ...headers },
 		signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
 	});
+	if (response.status === 404) throw new NotFound();
 	if (!response.ok) throw new Error('refused');
 	const chunks: Uint8Array[] = [];
 	let size = 0;
