@@ -25,7 +25,16 @@ import type {
 import type { Result } from '../src/lib/errors';
 import type { TaskName } from '../src/lib/server/tasks';
 import { fullCv, fullLetter } from '../tests/long';
-import { facts, gemini, greyPhoto, jobs, letterText, record, settings } from '../tests/samples';
+import {
+	facts,
+	gemini,
+	greyPhoto,
+	jobs,
+	letterText,
+	received,
+	record,
+	settings
+} from '../tests/samples';
 import { DIST } from './build';
 
 /** The tool's address. A page is named by what follows, such as `#/records`. */
@@ -407,7 +416,7 @@ export async function openJobs(
 	page: Page,
 	answerFn: AnswerFn,
 	{
-		reply = { ok: true, data: { jobs, missing: [], place: 'Berlin', days: 28 } },
+		reply = { ok: true, data: { jobs, missing: [], received, place: 'Berlin', days: 28 } },
 		loaded = { ok: true, data: [{ id: jobs[0].id, text: defaultText }] },
 		companyReply,
 		path = '#/jobs'

@@ -653,7 +653,7 @@ describe('followed companies on Ashby', () => {
 		expect(fullOnly.followed).toEqual({ missing: [], received: 4 });
 	});
 
-	it('applies the place rule, orders local places first, and counts left-out jobs without unlisted ones', async () => {
+	it('applies the place rule, orders local places first, and counts received jobs without unlisted ones', async () => {
 		const country = (addressCountry?: string) =>
 			addressCountry === undefined ? undefined : { postalAddress: { addressCountry } };
 		boards({

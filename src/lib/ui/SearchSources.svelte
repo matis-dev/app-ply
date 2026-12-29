@@ -16,13 +16,11 @@
 	type Answer = { received?: { count: number; more: boolean }; gap: boolean; listed: number };
 	function outcome({ received, gap, listed }: Answer) {
 		if (!list) return m.jobs_source_asking();
-		if (gap && !received) return m.jobs_source_none();
+		if (!received) return m.jobs_source_none();
 		return [
-			received
-				? m.jobs_source_received({ received: received.count, listed })
-				: m.jobs_source_listed({ listed }),
+			m.jobs_source_received({ received: received.count, listed }),
 			gap && m.jobs_source_partial(),
-			received?.more && m.jobs_source_more()
+			received.more && m.jobs_source_more()
 		]
 			.filter(Boolean)
 			.join(' ');

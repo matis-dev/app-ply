@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { company, companyJob, criteria, jobs } from '../tests/samples';
+import { company, companyJob, criteria, jobs, received } from '../tests/samples';
 import type { Found, Job, JobList, JobTexts } from '../src/lib/schemas';
 import type { Result } from '../src/lib/errors';
 import { APP, answer as answerOn, expect, openJobs, record, sent, test } from './fixtures';
@@ -9,7 +9,7 @@ const text = 'Wir suchen dich für unser Team in Berlin. Du baust mit uns die Ob
 const texts: JobTexts = [{ id: agencyJob.id, text }];
 const found = (change: Partial<Found> = {}): Result<Found> => ({
 	ok: true,
-	data: { jobs, missing: [], place: 'Berlin', days: 28, ...change }
+	data: { jobs, missing: [], received, place: 'Berlin', days: 28, ...change }
 });
 const list = (change: Partial<JobList> = {}): JobList => ({
 	jobs: jobs.map((job) => ({ text, ...job, isNew: false })),
@@ -199,7 +199,7 @@ test('shows what each source gets during a search, and what it brought afterward
 
 	await release();
 	await expect(line(page)).toHaveText(
-		'No complete answer from Jobicy. Jobs from there may be missing. Sources that answered in full: 3 of 4. Jobs found: 3.'
+		'No complete answer from Jobicy. Jobs from there may be missing. Sources that answered in full: 3 of 4. Jobs found: 3. Limit reached at Himalayas, so there may be more.'
 	);
 	await expect(line(page)).toHaveClass(/careful/);
 	await expect(ba).toBeHidden();
@@ -226,8 +226,7 @@ test('the line describes the search that ran, and closes with the next one', asy
 	answer
 }) => {
 	await seed({ profile: false, jobCriteria: criteria });
-	const received = { arbeitsagentur: { count: 9, more: false } };
-	await openJobs(page, answer, { reply: found({ received }) });
+	await openJobs(page, answer);
 	await search(page).click();
 	await expect(line(page)).toHaveText('Sources that answered in full: 3 of 3. Jobs found: 3.');
 	await expect(line(page)).not.toHaveClass(/careful/);
@@ -237,7 +236,7 @@ test('the line describes the search that ran, and closes with the next one', asy
 	await line(page).click();
 	const ba = row(page, 'Bundesagentur für Arbeit');
 	await expect(ba).toContainText('Frontend Developer · 10115 Berlin, 25 km · All of Germany');
-	await expect(row(page, 'Himalayas')).toContainText('1 in your list.');
+	await expect(row(page, 'Himalayas')).toContainText('6 received, 1 in your list.');
 
 	await link(page, agencyJob).click();
 	await page.getByRole('button', { name: 'Dismiss' }).click();

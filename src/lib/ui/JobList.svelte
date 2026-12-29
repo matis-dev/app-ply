@@ -4,7 +4,7 @@
 	import { boardsFor, DAYS_MAX, knownAs, type KnownJobs } from '../jobs';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fits, JOBS_MAX, type JobList, type ListedJob } from '../schemas';
-	import { fitNames, gapsIn, placeOf, remoteNames, sourceOf } from './job-names';
+	import { boardNames, fitNames, gapsIn, placeOf, remoteNames, sourceOf } from './job-names';
 	import SearchSources from './SearchSources.svelte';
 
 	type Props = {
@@ -21,9 +21,16 @@
 	/** Every followed company counts as a source, although they share one row. */
 	const sources = $derived.by(() => {
 		if (!list.sent) return undefined;
-		const total = boardsFor(list.sent).length + (list.sent.companies?.length ?? 0);
+		const asked = boardsFor(list.sent);
+		const total = asked.length + (list.sent.companies?.length ?? 0);
 		const silent = list.missing.length + (list.followed?.missing.length ?? 0);
-		return m.jobs_sources({ count: total - silent, total, jobs: jobs.length });
+		const cut = asked.filter((board) => list.received?.[board]?.more);
+		return [
+			m.jobs_sources({ count: total - silent, total, jobs: jobs.length }),
+			...(cut.length
+				? [m.jobs_sources_more({ boards: cut.map((board) => boardNames[board]).join(', ') })]
+				: [])
+		].join(' ');
 	});
 	const compared = $derived(jobs.some(({ rating }) => rating));
 	const groups = $derived(

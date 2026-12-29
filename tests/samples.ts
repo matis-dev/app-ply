@@ -5,6 +5,7 @@ import type {
 	Criteria,
 	CvFacts,
 	CvReply,
+	Found,
 	Job,
 	LetterText,
 	Research,
@@ -157,6 +158,13 @@ export const greenhouseJob: Job = {
 	hours: 'unknown',
 	published: '2026-12-18',
 	text: 'Build banking features in TypeScript and React.'
+};
+
+/** What every job board sent, none of them up to its limit. */
+export const received: Found['received'] = {
+	arbeitsagentur: { count: 9, more: false },
+	himalayas: { count: 6, more: false },
+	jobicy: { count: 4, more: false }
 };
 
 export const suggestions: Suggestions = {

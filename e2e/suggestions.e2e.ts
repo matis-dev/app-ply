@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test';
-import { company, companyJob, criteria, jobs, settings, suggestions } from '../tests/samples';
+import {
+	company,
+	companyJob,
+	criteria,
+	jobs,
+	received,
+	settings,
+	suggestions
+} from '../tests/samples';
 import type { Result } from '../src/lib/errors';
 import type { Company, JobList, Suggestions } from '../src/lib/schemas';
 import { APP, expect, openJobs, sent, test } from './fixtures';
@@ -392,7 +400,10 @@ test('shows markup in startup name, sentence, and titles as plain text, and allo
 	};
 	await seed({ profile: false, jobCriteria: criteria });
 	await openJobs(page, answer, {
-		reply: { ok: true, data: { jobs: [companyJob], missing: [], place: 'Berlin', days: 28 } }
+		reply: {
+			ok: true,
+			data: { jobs: [companyJob], missing: [], received, place: 'Berlin', days: 28 }
+		}
 	});
 	const release = await answer('suggest', hostileResult, { hold: true });
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { company, companyJob, criteria, greenhouseJob, jobs } from '../tests/samples';
+import { company, companyJob, criteria, greenhouseJob, jobs, received } from '../tests/samples';
 import type { Result } from '../src/lib/errors';
 import type { Company, CompanyPreview, Found } from '../src/lib/schemas';
 import { APP, answer as answerOn, expect, openJobs, sent, test } from './fixtures';
@@ -29,6 +29,7 @@ const found = (change: Partial<Found> = {}): Result<Found> => ({
 	data: {
 		jobs: [companyJob, agencyJob],
 		missing: [],
+		received,
 		followed: { missing: [], received: 5 },
 		place: 'Berlin',
 		days: 28,
@@ -219,7 +220,7 @@ test('handles a failed preview, no open jobs, already followed, and the 20-compa
 	await expect(showButton(page)).toHaveAccessibleDescription(/up to 20 companies/);
 });
 
-test('sends followed companies, shows source, left out, missing company, and compares old jobs first', async ({
+test('sends followed companies, shows source, jobs received, missing company, and compares old jobs first', async ({
 	page,
 	seed,
 	answer,
