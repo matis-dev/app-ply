@@ -2,6 +2,7 @@ import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { runInNewContext } from 'node:vm';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { fail, type Result } from '../errors';
@@ -27,12 +28,16 @@ for (const [network, prefix] of [
 ] as const)
 	blocked.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
-	['::', 128],
-	['::1', 128],
+	// Holds `::`, `::1`, and an old way to write IPv4 addresses. The next five can lead to one as well.
+	['::', 96],
+	['::ffff:0:0:0', 96],
 	['64:ff9b::', 96],
+	['64:ff9b:1::', 48],
+	['2001::', 32],
 	['2002::', 16],
 	['fc00::', 7],
 	['fe80::', 10],
+	['fec0::', 10],
 	['ff00::', 8]
 ] as const)
 	blocked.addSubnet(network, prefix, 'ipv6');
@@ -41,6 +46,7 @@ export const isBlockedAddress = (address: string) =>
 	blocked.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4');
 
 class BlockedAddressError extends Error {}
+class PageTooLargeError extends Error {}
 
 type Resolve = (
 	host: string,
@@ -51,6 +57,7 @@ type Resolve = (
 export type FetchOptions = {
 	signal: AbortSignal;
 	timeoutMs?: number;
+	readTimeoutMs?: number;
 	maxBytes?: number;
 	/** Replaced in tests, which can only serve pages from loopback. */
 	resolve?: Resolve;
@@ -132,9 +139,38 @@ const LONG_LINE = 40;
 const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
 const HAS_TAG = /<[a-z][^<>]*>/i;
 
-/** Plain text without scripts and markup, one line per block. */
-export function textOf(html: string, dropHidden = false) {
-	const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
+/**
+ * Far more than a real posting has. Nested tags take linkedom and Readability seconds to minutes,
+ * so the tags are counted before anything is parsed.
+ */
+const TAGS_MAX = 5000;
+/** The same for a whole page, which also has menus, lists, and a footer. */
+const PAGE_TAGS_MAX = 20_000;
+/** Readability gets slower with every level. With both limits, nested tags take it a few seconds. */
+const PAGE_DEPTH_MAX = 100;
+
+/** Counts every `<` before a letter, so no opening tag is missed, however it is written. */
+function firstTags(markup: string, max: number) {
+	let count = 0;
+	for (const { index } of markup.matchAll(/<[a-z]/gi))
+		if (++count > max) return markup.slice(0, index);
+	return markup;
+}
+
+function isTooDeep(document: ReturnType<typeof parseHTML>['document']) {
+	const depths = new Map<unknown, number>();
+	for (const element of document.querySelectorAll('*')) {
+		const depth = (depths.get(element.parentElement) ?? 0) + 1;
+		if (depth > PAGE_DEPTH_MAX) return true;
+		depths.set(element, depth);
+	}
+	return false;
+}
+
+/** Plain text without scripts and markup, one line per block. Leaves out what follows `tagsMax` tags. */
+export function textOf(html: string, dropHidden = false, tagsMax = TAGS_MAX) {
+	const markup = firstTags(html, tagsMax);
+	const { document } = parseHTML(`<!doctype html><html><body>${markup}</body></html>`);
 	const removed = dropHidden ? `${REMOVED},[hidden]` : REMOVED;
 	for (const element of document.querySelectorAll(removed)) element.remove();
 	if (dropHidden) {
@@ -148,21 +184,8 @@ export function textOf(html: string, dropHidden = false) {
 
 const compact = (text: string) => text.replace(/\s+/g, '');
 
-/** Far more than a real posting has. Deeply nested tags take linkedom seconds, however short they are. */
-const TAGS_MAX = 5000;
-
-function firstTags(markup: string) {
-	let count = 0;
-	for (const { index } of markup.matchAll(/<[a-z]/gi))
-		if (++count > TAGS_MAX) return markup.slice(0, index);
-	return markup;
-}
-
-/** Counts the tags only after decoding, or escaped ones would get past the limit. */
-export function descriptionText(raw: string) {
-	const markup = HAS_TAG.test(raw) ? raw : textOf(raw);
-	return textOf(firstTags(markup), true);
-}
+/** Escaped tags are decoded first, so that `textOf` counts them too. */
+export const descriptionText = (raw: string) => textOf(HAS_TAG.test(raw) ? raw : textOf(raw), true);
 
 function formatJob(job: JobData, description: string) {
 	const header = [job.title, job.company, job.place]
@@ -174,23 +197,30 @@ function formatJob(job: JobData, description: string) {
 
 function replacesPage(description: string, page: string) {
 	if (description.length <= page.length) return false;
-	const lines = description.split('\n').filter((line) => line.length >= LONG_LINE);
+	// Only what can end up in a posting is compared: line by line, two long texts take many seconds.
+	const lines = description
+		.slice(0, POSTING_MAX)
+		.split('\n')
+		.filter((line) => line.length >= LONG_LINE);
 	if (!lines.length) return false;
-	const onPage = compact(page);
+	const onPage = compact(page.slice(0, POSTING_MAX));
 	return lines.filter((line) => onPage.includes(compact(line))).length * 2 < lines.length;
 }
 
 /** The article text when Readability finds one, otherwise the whole page's text. */
 export function readableText(html: string) {
+	if (firstTags(html, PAGE_TAGS_MAX) !== html) throw new PageTooLargeError();
 	// linkedom only builds a body for a complete document.
 	const complete = /<html[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`;
 	const { document } = parseHTML(complete);
+	if (isTooDeep(document)) throw new PageTooLargeError();
 	// Readability mutates the document, so structured data must be read first.
 	const job = findJob(document);
 	const body = document.body.innerHTML;
 	const article = new Readability(document).parse();
-	const articleText = textOf(article?.content ?? '');
-	const page = articleText.length >= MIN_READABLE ? articleText : textOf(body);
+	const articleText = textOf(article?.content ?? '', false, PAGE_TAGS_MAX);
+	const page =
+		articleText.length >= MIN_READABLE ? articleText : textOf(body, false, PAGE_TAGS_MAX);
 	if (!job) return page;
 	const description = descriptionText(job.description);
 	const useData =
@@ -201,9 +231,23 @@ export function readableText(html: string) {
 	return facts.length ? `${facts.join('\n')}\n\n${chosen}` : chosen;
 }
 
+/**
+ * Masses of closing tags, comments, attributes, or escaped characters are slow as well, and no
+ * count covers them all. An abort signal cannot interrupt code that never waits, but `vm` can.
+ */
+function readInTime(html: string, timeout: number) {
+	try {
+		return runInNewContext('read()', { read: () => readableText(html) }, { timeout }) as string;
+	} catch {
+		// Out of time, over a limit, or so many nodes that the parser runs out of stack.
+		throw new PageTooLargeError();
+	}
+}
+
 export async function fetchPosting(input: string, given: FetchOptions): Promise<Result<string>> {
 	const options: Required<FetchOptions> = {
 		timeoutMs: 20_000,
+		readTimeoutMs: 10_000,
 		maxBytes: 5_000_000,
 		resolve: dnsLookup,
 		isBlocked: isBlockedAddress,
@@ -230,7 +274,7 @@ export async function fetchPosting(input: string, given: FetchOptions): Promise<
 			const source = decode(page.body, page.type);
 			const isHtml = /^(text\/html|application\/xhtml)/i.test(page.type);
 			if (!isHtml && !/^text\/plain/i.test(page.type)) return fail('unreadable');
-			const text = isHtml ? readableText(source) : tidy(source);
+			const text = isHtml ? readInTime(source, options.readTimeoutMs) : tidy(source);
 			return text.length >= MIN_READABLE
 				? { ok: true, data: text.slice(0, POSTING_MAX) }
 				: fail('unreadable');
@@ -238,6 +282,7 @@ export async function fetchPosting(input: string, given: FetchOptions): Promise<
 		return fail('page-unreachable');
 	} catch (error) {
 		if (error instanceof BlockedAddressError) return fail('blocked-address');
+		if (error instanceof PageTooLargeError) return fail('too-large');
 		if (options.signal.aborted) return fail('cancelled');
 		return fail(timeout.aborted ? 'timeout' : 'page-unreachable');
 	}

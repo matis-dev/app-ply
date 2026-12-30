@@ -31,7 +31,8 @@
 	let interrupted = $state(data.draft?.running ?? false);
 	// svelte-ignore state_referenced_locally
 	let lookUpCompany = $state(data.lookUpCompany);
-	let fetching = $state(false);
+	let fetchRun = $state<AbortController>();
+	const fetching = $derived(!!fetchRun);
 	let controller = $state<AbortController>();
 	let researching = $state(false);
 	let fetchProblem = $state<ErrorCode>();
@@ -78,11 +79,13 @@
 	void lookForEarlier();
 
 	async function fetchPosting() {
-		fetching = true;
+		const run = (fetchRun = new AbortController());
 		fetchProblem = undefined;
 		notify(m.analyse_fetching());
-		const reply = await post('posting', { url }, z.string());
-		fetching = false;
+		const reply = await post('posting', { url }, z.string(), run.signal);
+		// The page was left: a late reply must not replace what was typed since.
+		if (fetchRun !== run) return;
+		fetchRun = undefined;
 		if (reply.ok) {
 			text = reply.data;
 			notify(m.analyse_fetched());
@@ -157,9 +160,9 @@
 	}
 
 	onDestroy(() => {
-		const run = controller;
-		controller = undefined;
-		run?.abort();
+		const runs = [controller, fetchRun];
+		controller = fetchRun = undefined;
+		for (const run of runs) run?.abort();
 	});
 </script>
 
@@ -193,6 +196,9 @@
 				<button type="button" onclick={fetchPosting} disabled={!url || fetching || !!controller}>
 					{fetching ? m.analyse_fetching() : m.analyse_fetch()}
 				</button>
+				{#if fetchRun}
+					<button type="button" onclick={() => fetchRun?.abort()}>{m.cancel()}</button>
+				{/if}
 			</div>
 		</div>
 		{#if fetchProblem}<Problem code={fetchProblem} />{/if}

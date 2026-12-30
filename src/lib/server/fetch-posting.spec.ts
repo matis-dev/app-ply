@@ -60,7 +60,12 @@ describe('private addresses', () => {
 		'http://[::1]/',
 		'http://[fc00::1]/',
 		'http://[fe80::1]/',
-		'http://[::ffff:127.0.0.1]/'
+		'http://[::ffff:127.0.0.1]/',
+		'http://[::127.0.0.1]/',
+		'http://[::ffff:0:127.0.0.1]/',
+		'http://[64:ff9b:1::127.0.0.1]/',
+		'http://[2001::1]/',
+		'http://[fec0::1]/'
 	])('blocks a link written as %s', async (url) => {
 		expect(await code(url)).toBe('blocked-address');
 	});
@@ -83,6 +88,7 @@ describe('private addresses', () => {
 	it('leaves public addresses alone', () => {
 		expect(isBlockedAddress('93.184.215.14')).toBe(false);
 		expect(isBlockedAddress('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBe(false);
+		expect(isBlockedAddress('2001:4860:4860::8888')).toBe(false);
 	});
 });
 
@@ -187,6 +193,41 @@ describe('descriptions with too many tags', () => {
 	])('stops reading %s nested markup after 5,000 tags', (_name, tag) => {
 		expect(descriptionText(`${tag.repeat(5000)}end`)).toBe('end');
 		expect(descriptionText(`start${tag.repeat(5001)}end`)).toBe('start');
+	});
+	it('also counts tags that hide from the check for markup behind a "<" of their own', () => {
+		expect(descriptionText(`start${'<b "<">'.repeat(5001)}end`)).toBe('start');
+	});
+});
+
+describe('pages built to keep the helper busy', () => {
+	const readCode = async (body: string) => code(await site(page(body)), local);
+
+	it('refuses a page with more than 20,000 tags', async () => {
+		const withTags = (count: number) => `<p>${posting}</p>${'<br>'.repeat(count - 1)}`;
+		expect(await readCode(withTags(20_000))).toBe('ok');
+		expect(await readCode(withTags(20_001))).toBe('too-large');
+	});
+	it('refuses a page with tags nested more than 100 deep', async () => {
+		// The page and its body are the first two.
+		const nested = (depth: number) =>
+			`<html><body>${'<div>'.repeat(depth - 2)}${posting}</body></html>`;
+		expect(await readCode(nested(100))).toBe('ok');
+		expect(await readCode(nested(101))).toBe('too-large');
+	});
+	// None of these is an opening tag, so the limits above do not see them.
+	it.each([
+		['closing tags', '</p>'],
+		['comments', '<!---->'],
+		['escaped characters', '&amp;'],
+		['loose "<" characters', '<1']
+	])('stops reading a page made of %s when the time is up', async (_name, piece) => {
+		const url = await site(page(`<p>${posting}</p>${piece.repeat(100_000)}`));
+		expect(await code(url, { ...local, readTimeoutMs: 50 })).toBe('too-large');
+	});
+	it('stops reading a tag with masses of attributes when the time is up', async () => {
+		const attributes = Array.from({ length: 100_000 }, (_, index) => `a${index}`).join(' ');
+		const url = await site(page(`<p ${attributes}>${posting}</p>`));
+		expect(await code(url, { ...local, readTimeoutMs: 50 })).toBe('too-large');
 	});
 });
 
@@ -318,7 +359,8 @@ describe('structured posting data', () => {
 	it('is not slowed down by descriptions written to stall the search for tags and hidden styles', () => {
 		const dataOnly = (description: string) =>
 			`<html><head>${ld(jobData({ description }))}</head><body></body></html>`;
-		const unclosedTags = dataOnly('<a'.repeat(40_000));
+		// Written as JSON escapes, or the page would be refused for its number of tags.
+		const unclosedTags = dataOnly('<a'.repeat(40_000)).replaceAll('<a', '\\u003ca');
 		const paddedStyle = dataOnly(
 			`<p style="display:none${' '.repeat(40_000)}x">Still visible.</p>${longDescription}`
 		);
@@ -332,6 +374,26 @@ describe('structured posting data', () => {
 		// Both take milliseconds; a pattern that backtracks takes several seconds.
 		expect(afterTags - start).toBeLessThan(1000);
 		expect(afterStyle - afterTags).toBeLessThan(1000);
+	});
+
+	it('stops reading a place after 5,000 tags, also when the page writes them as JSON escapes', () => {
+		const data = jobData({
+			description: longDescription,
+			jobLocation: { address: `Berlin${'<b>'.repeat(5001)}Hidden` }
+		});
+		const text = readableText(
+			`<html><head>${ld(JSON.stringify(data).replaceAll('<', '\\u003c'))}</head><body></body></html>`
+		);
+		expect(text).toContain('Berlin');
+		expect(text).not.toContain('Hidden');
+	});
+
+	it('is not slowed down by a long text that has to be compared with a long description', () => {
+		const description = `${'x'.repeat(50)}y\n`.repeat(4000);
+		const long = `<html><head>${ld(jobData({ description }))}</head><body><p>${'x'.repeat(200_000)}</p></body></html>`;
+		const start = performance.now();
+		expect(readableText(long)).toContain('xy');
+		expect(performance.now() - start).toBeLessThan(1500);
 	});
 
 	it('decodes title, company, and place, and drops their markup', () => {

@@ -119,6 +119,46 @@ test('fetches a posting from its link; an unreadable link leads to pasting', asy
 	);
 });
 
+test('fetching a posting can be cancelled', async ({ page, seed, answer }) => {
+	await seed();
+	await page.goto('#/');
+	await answer('posting', { ok: true, data: 'Too late' }, { hold: true });
+	await page.getByLabel(text).fill('My own text');
+	await page.getByLabel('Link to the posting').fill('https://jobs.example/slow');
+	const fetchButton = page.getByRole('button', { name: 'Fetch posting' });
+	const cancel = page.getByRole('button', { name: 'Cancel' });
+	await expect(cancel).toHaveCount(0);
+	await fetchButton.click();
+	await expect(fetchButton).toHaveCount(0);
+	await cancel.press('Enter');
+	await expect(page.locator('.problem')).toContainText('Cancelled.');
+	await expect(page.locator('.problem')).toBeFocused();
+	await expect(cancel).toHaveCount(0);
+	await expect(fetchButton).toBeEnabled();
+	await expect(page.getByLabel(text)).toHaveValue('My own text');
+});
+
+test('leaving the page stops fetching, so a late reply does not replace the text', async ({
+	page,
+	seed,
+	answer
+}) => {
+	await seed();
+	await page.goto('#/');
+	const release = await answer('posting', { ok: true, data: 'Too late' }, { hold: true });
+	await page.getByLabel('Link to the posting').fill('https://jobs.example/slow');
+	await page.getByRole('button', { name: 'Fetch posting' }).click();
+	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	await page.getByRole('link', { name: 'Applications' }).click();
+	await page.getByRole('link', { name: 'New posting' }).click();
+	await page.getByLabel(text).fill('My own text');
+	await release();
+	// The late reply would be in the saved draft, which is read when the page opens again.
+	await page.getByRole('link', { name: 'Applications' }).click();
+	await page.getByRole('link', { name: 'New posting' }).click();
+	await expect(page.getByLabel(text)).toHaveValue('My own text');
+});
+
 test('can be cancelled, and an AI failure can be run again', async ({ page, seed, inspect }) => {
 	await seed();
 	await page.goto('#/');

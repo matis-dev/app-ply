@@ -1,5 +1,6 @@
 import { POSTING_MAX, type JobSearch } from '../../schemas';
 import { textOf } from '../fetch-posting';
+import { cleanMarkup } from './get-json';
 
 /** What the two boards for remote jobs have in common. Both name the countries a job is open to. */
 export type RemoteRow = {
@@ -21,7 +22,7 @@ export const toRemoteJob = ({ title, company, countries, hours, html }: RemoteRo
 	].join(', '),
 	remote: 'full',
 	hours,
-	text: textOf(html).slice(0, POSTING_MAX)
+	text: cleanMarkup(html).slice(0, POSTING_MAX)
 });
 
 /** A job open to Germany alone is one in Germany; any other that is open to it is one in Europe. */

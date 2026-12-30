@@ -295,6 +295,26 @@ describe('the remote boards', () => {
 		]);
 		expect(JSON.stringify(jobs)).not.toMatch(/steal|</);
 	});
+	it('stop reading a title, company, or description after 5,000 nested tags', async () => {
+		const nested = (start: string) => `${start}${'<b>'.repeat(5001)}end`;
+		boards({
+			himalayas: {
+				jobs: [
+					himalayasRow({
+						title: nested('Engineer'),
+						companyName: nested('Kiosk'),
+						description: nested('Build')
+					})
+				]
+			},
+			jobicy: { jobs: [jobicyRow({ jobDescription: nested('Advise') })] }
+		});
+		const { jobs } = await found(remote);
+		expect(jobs).toEqual([
+			expect.objectContaining({ title: 'Engineer', company: 'Kiosk', text: 'Build' }),
+			expect.objectContaining({ text: 'Advise' })
+		]);
+	});
 	it('tell jobs in Germany from jobs in Europe, and filter the hours', async () => {
 		const everywhere = {
 			guid: 'x/job-2',
