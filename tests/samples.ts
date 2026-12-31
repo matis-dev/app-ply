@@ -8,6 +8,8 @@ import type {
 	Found,
 	Job,
 	LetterText,
+	Question,
+	QuestionsReply,
 	Research,
 	Suggestions
 } from '../src/lib/schemas.ts';
@@ -261,3 +263,40 @@ export const photo =
 /** A plain grey square, visible in screenshots. */
 export const greyPhoto =
 	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADklEQVR4nGPYt49h3z4ACO4C+Qh6NHcAAAAASUVORK5CYII=';
+
+/** Three questions of one form, of which only one is to be answered, and one about a fact. */
+export const questionsFound: QuestionsReply = {
+	shared: 'Answer only one of the questions.',
+	questions: [
+		{
+			text: 'Describe a time you changed a product request for a better user experience.',
+			limit: 'Four paragraphs or less.',
+			support: 'partial',
+			experience: 'You led the accessibility reviews at Hafen Digital.',
+			asks: ['What was the request, and who made it?', 'What was shipped in the end?'],
+			recommended: true
+		},
+		{
+			text: 'What have you gone deep on because you could not let it go?',
+			limit: 'Four paragraphs or less.',
+			support: 'none',
+			experience: '',
+			asks: ['Which problem kept coming back to you at work?'],
+			recommended: false
+		},
+		{
+			text: 'What is your salary expectation?',
+			limit: '',
+			support: 'yours',
+			experience: '',
+			asks: [],
+			recommended: false
+		}
+	]
+};
+export const questions: Question[] = questionsFound.questions.map((question, index) => ({
+	...question,
+	id: `0b0e8f0a-52a7-4c0e-9a55-1f3f1f0f010${index}`,
+	shared: questionsFound.shared,
+	details: ''
+}));

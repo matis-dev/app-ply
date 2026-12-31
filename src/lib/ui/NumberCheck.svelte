@@ -3,7 +3,8 @@
 	import type { UnknownNumber } from '../documents/numbers';
 
 	const PAUSE_MS = 500;
-	let { items }: { items: UnknownNumber[] } = $props();
+	/** `hint` says what the numbers were compared with. */
+	let { items, hint = m.numbers_hint() }: { items: UnknownNumber[]; hint?: string } = $props();
 	const id = $props.id();
 
 	// Show the initial list at once; follow edits after a short pause in typing.
@@ -25,7 +26,7 @@
 {#if shown.length}
 	<section class="notice careful group" aria-labelledby={id}>
 		<h2 {id}>{m.numbers_title()}</h2>
-		<p>{m.numbers_hint()}</p>
+		<p>{hint}</p>
 		<ul>
 			{#each shown as item, index (index)}
 				<li>

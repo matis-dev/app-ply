@@ -7,10 +7,12 @@ import {
 	gemini,
 	jobs,
 	letterText,
+	questions,
+	questionsFound,
 	research,
 	settings
 } from '../../../tests/samples.ts';
-import { analysisReply, POSTING_MAX } from '../schemas';
+import { analysisReply, DETAILS_MAX, POSTING_MAX, SECTION_MAX } from '../schemas';
 import * as ai from './cli/ai';
 import { toMatch } from '../jobs';
 import { runTask } from './tasks';
@@ -22,6 +24,20 @@ const posting = (text: string) => ({ settings, profile: 'React since 2022', post
 
 const { company, role, fit } = analysis;
 const letterAnalysis = { company, role, fit };
+
+const questionsBody = {
+	settings,
+	profile: 'React since 2022',
+	analysis: letterAnalysis,
+	section: 'Answer only one. Describe a time you changed a product request.'
+};
+const { text, limit, shared, experience } = questions[0];
+const answerBody = {
+	...posting('A job'),
+	analysis: letterAnalysis,
+	question: { text, limit, shared, experience },
+	details: 'Sales wanted a pop-up.'
+};
 
 beforeEach(() => {
 	vi.stubEnv('PATH', `${resolve('e2e/bin')}:${process.env.PATH}`);
@@ -139,7 +155,9 @@ describe('tasks', () => {
 			jobs: facts.jobs,
 			skills: facts.skills
 		});
-		expect(generate.mock.calls.map(([{ search }]) => search)).toEqual(Array(5).fill(undefined));
+		await call('questions', questionsBody);
+		await call('answer', answerBody);
+		expect(generate.mock.calls.map(([{ search }]) => search)).toEqual(Array(7).fill(undefined));
 	});
 	it('builds a profile', async () => {
 		const reply = await call('profile', { settings, sourceText: 'Ada, React' });
@@ -337,5 +355,45 @@ describe('document tasks', () => {
 		);
 		vi.stubEnv('PATH', '/nowhere');
 		expect(await call('pdf', [page])).toEqual({ ok: false, code: 'chrome-missing' });
+	});
+});
+
+describe('questions of a form', () => {
+	it.each([settings, gemini])('lists them and writes an answer with $provider', async (chosen) => {
+		expect(await call('questions', { ...questionsBody, settings: chosen })).toEqual({
+			ok: true,
+			data: questionsFound
+		});
+		const written = await call('answer', { ...answerBody, settings: chosen });
+		expect(written).toMatchObject({ ok: true, data: { answer: expect.any(String) as string } });
+		const revision = { text: 'Old answer', request: 'Shorter, please.' };
+		const revised = await call('answer', { ...answerBody, settings: chosen, revision });
+		expect(revised).toMatchObject({ ok: true });
+		expect(revised).not.toEqual(written);
+	});
+	it('says why it failed', async () => {
+		const failed = { ok: false, code: 'rate-limited' };
+		const section = '[[fake:rate-limited]]';
+		expect(await call('questions', { ...questionsBody, section })).toEqual(failed);
+		expect(await call('answer', { ...answerBody, details: section })).toEqual(failed);
+	});
+	it('refuses private notes, web findings, and texts that are empty or too long, and starts no AI', async () => {
+		const generate = vi.spyOn(ai, 'generate');
+		for (const extra of [
+			{ notes: 'Private' },
+			{ research },
+			{ section: ' ' },
+			{ section: 'x'.repeat(SECTION_MAX + 1) }
+		])
+			expect(await call('questions', { ...questionsBody, ...extra })).toEqual(refused);
+		for (const extra of [
+			{ notes: 'Private' },
+			{ research },
+			{ question: questions[0] },
+			{ details: 'x'.repeat(DETAILS_MAX + 1) },
+			{ revision: { text: 'Old answer', request: ' ' } }
+		])
+			expect(await call('answer', { ...answerBody, ...extra })).toEqual(refused);
+		expect(generate).not.toHaveBeenCalled();
 	});
 });

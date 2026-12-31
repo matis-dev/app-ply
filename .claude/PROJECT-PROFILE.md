@@ -74,7 +74,7 @@
 ## Security
 
 - **Auth model:** none: a single local user, no accounts. The provider CLIs keep their own logins.
-- **Untrusted input enters at:** job posting text, fetched job pages, and their structured `JobPosting` data (`application/ld+json`) (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company and suggested startups (names, descriptions, sources, websites) returned by web-search AI runs, plus the optional suggestion field and followed company names; replies of the job boards and followed companies' job lists (Ashby, Personio as XML, Greenhouse, Recruitee), and the links, titles, places, and texts in them; company job page links entered by the owner; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, certificates, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
+- **Untrusted input enters at:** pasted parts of application forms (Questions), job posting text, fetched job pages, and their structured `JobPosting` data (`application/ld+json`) (passed to the AI CLI as prompt content: prompt-injection risk); web findings about the company and suggested startups (names, descriptions, sources, websites) returned by web-search AI runs, plus the optional suggestion field and followed company names; replies of the job boards and followed companies' job lists (Ashby, Personio as XML, Greenhouse, Recruitee), and the links, titles, places, and texts in them; company job page links entered by the owner; requests to the helper (Chrome admits only this extension's id); job links and their redirects; uploaded CV PDFs, certificates, photos, and backup files; document text rendered to HTML for Chrome; AI output; IndexedDB contents
 - **Secrets come from:** none held by the app; the AI tools store their own credentials
 - **Standard tracked:** pending: security-architect
 - **Accepted risks:** none yet
@@ -150,6 +150,8 @@
 
 - The date of an analysis → show it with `analysedOn` from `src/lib/analyse.ts`; `createdAt` is only the order of the list
 - A field in `src/lib/schemas.ts` → `src/lib/server/prompts.ts`, `src/lib/ui/AnalysisSheet.svelte`, `src/lib/ui/AnalysisFacts.svelte`, `src/lib/ui/PostingAsksFor.svelte`, `src/lib/ui/DocumentEditor.svelte`, `src/lib/posting-facts.ts` (facts and requested items of the posting), `tests/samples.ts`, `e2e/bin/replies.json`, and stored records (old ones that no longer match are hidden)
+- A field of a question in `src/lib/schemas.ts` → `questionsSystem` or `answerSystem` in `src/lib/server/prompts.ts`, `src/lib/questions.ts`, `src/lib/ui/QuestionAnswer.svelte`, `tests/samples.ts`, `e2e/bin/replies.json`; raise `PROTOCOL` when a task sends or returns it
+- A view of an application in `src/lib/ui/ApplicationViews.svelte` → every screenshot that shows an application, and its width at 320 px
 - A field in `analyseRequest` → the shared `postingAndProfile` in `src/lib/schemas.ts` only if letters and CVs should accept it too
 - An error code in `src/lib/errors.ts` → `messages/en.json`
 - A document field in `src/lib/schemas.ts` → `src/lib/documents/{Styled,Editorial,Swiss,Brief,Plain}Page.svelte`, `src/lib/documents/edit.ts`, `src/lib/documents/build-cv.ts`, `src/lib/documents/numbers.ts` (which texts are checked for unknown numbers, and which count as known), `src/lib/ui/DocumentEditor.svelte`, `src/lib/ui/CvFields.svelte`, `src/lib/server/prompts.ts`, `tests/samples.ts`, `tests/long.ts`, `e2e/bin/replies.json`, and backups made earlier

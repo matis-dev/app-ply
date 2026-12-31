@@ -10,6 +10,9 @@ type Samples = Record<
 	| 'cv'
 	| 'cvRevised'
 	| 'cvDetails'
+	| 'questions'
+	| 'answer'
+	| 'answerRevised'
 	| 'profile',
 	unknown
 >;
@@ -27,6 +30,8 @@ export function answerFor(schema: string, input: string) {
 	if (schema.includes('startups')) return samples.startups;
 	if (schema.includes('ratings')) return samples.match;
 	if (schema.includes('greeting')) return samples[revised ? 'letterRevised' : 'letter'];
+	if (schema.includes('recommended')) return samples.questions;
+	if (schema.includes('"answer"')) return samples[revised ? 'answerRevised' : 'answer'];
 	if (schema.includes('employer')) return samples.cvDetails;
 	if (schema.includes('bullets')) return samples[revised ? 'cvRevised' : 'cv'];
 	return samples.profile;

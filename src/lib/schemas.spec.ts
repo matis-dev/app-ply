@@ -8,6 +8,8 @@ import {
 	gemini,
 	jobs,
 	photo,
+	questions,
+	questionsFound,
 	record,
 	research,
 	settings,
@@ -19,6 +21,8 @@ import { toSearch } from './jobs';
 import {
 	analysisReply,
 	analysisSchema,
+	ANSWER_MAX,
+	answerReply,
 	backupSchema,
 	COMPANIES_MAX,
 	companiesSchema,
@@ -27,6 +31,7 @@ import {
 	companySchema,
 	cvLengths,
 	defaultSettings,
+	DETAILS_MAX,
 	foundSchema,
 	httpUrl,
 	jobListSchema,
@@ -38,8 +43,12 @@ import {
 	PDF_MAX_BYTES,
 	photoSchema,
 	POSTING_MAX,
+	QUESTIONS_FOUND_MAX,
+	QUESTIONS_MAX,
+	questionsReply,
 	recordSchema,
 	researchSchema,
+	SECTION_MAX,
 	sentSchema,
 	settingsSchema,
 	startupsReply,
@@ -233,6 +242,59 @@ describe('schemas', () => {
 			for (const bad of [null, 42, true, ['note'], { text: 'note' }])
 				expect(accepts(bad, base), JSON.stringify(bad)).toBe(false);
 		}
+	});
+	it('accepts questions on both statuses, up to each limit, and refuses unknown keys and values', () => {
+		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };
+		const [first] = questions;
+		const answer = { current: 'x'.repeat(ANSWER_MAX), previous: '', request: '' };
+		const accepts = (change: object, base: object = record) =>
+			recordSchema.safeParse({
+				...base,
+				questions: { pasted: '', list: questions, running: false, ...change }
+			}).success;
+		for (const base of [record, applied]) {
+			expect(accepts({}, base)).toBe(true);
+			expect(accepts({ pasted: 'x'.repeat(SECTION_MAX) }, base)).toBe(true);
+			expect(accepts({ pasted: 'x'.repeat(SECTION_MAX + 1) }, base)).toBe(false);
+		}
+		const full = { ...first, details: 'x'.repeat(DETAILS_MAX), answer };
+		const many = (length: number) =>
+			Array.from({ length }, () => ({ ...full, id: crypto.randomUUID() }));
+		expect(accepts({ list: many(QUESTIONS_MAX) })).toBe(true);
+		expect(accepts({ list: many(QUESTIONS_MAX + 1) })).toBe(false);
+		for (const bad of [
+			{ details: 'x'.repeat(DETAILS_MAX + 1) },
+			{ answer: { ...answer, current: 'x'.repeat(ANSWER_MAX + 1) } },
+			{ id: '1' },
+			{ text: ' ' },
+			{ support: 'great' },
+			{ score: 5 }
+		])
+			expect(accepts({ list: [{ ...first, ...bad }] }), JSON.stringify(bad)).toBe(false);
+	});
+	it('refuses a restored application in which two questions share an id', () => {
+		const [first, second] = questions;
+		const withList = (list: object[]) => ({
+			...record,
+			questions: { pasted: '', list, running: false }
+		});
+		expect(recordSchema.safeParse(withList([first, second])).success).toBe(true);
+		const twice = withList([first, { ...second, id: first.id }]);
+		expect(recordSchema.safeParse(twice).success).toBe(false);
+	});
+	it('takes only a complete list of questions and a written answer from the AI', () => {
+		expect(questionsReply.safeParse(questionsFound).success).toBe(true);
+		expect(questionsReply.safeParse({ shared: '', questions: [] }).success).toBe(true);
+		const [first] = questionsFound.questions;
+		for (const bad of [
+			{ questions: questionsFound.questions },
+			{ shared: '', questions: Array(QUESTIONS_FOUND_MAX + 1).fill(first) },
+			{ shared: '', questions: [{ ...first, asks: Array(5).fill('Who?') }] },
+			{ shared: '', questions: [{ ...first, id: questions[0].id }] }
+		])
+			expect(questionsReply.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+		expect(answerReply.parse({ answer: ' Text\n' })).toEqual({ answer: 'Text' });
+		expect(answerReply.safeParse({ answer: ' \n' }).success).toBe(false);
 	});
 	it('accepts re-analysis fields on both statuses and refuses extra keys or unsafe links in previousAnalysis', () => {
 		const applied = { ...record, status: 'applied' as const, appliedAt: '2026-12-20' };

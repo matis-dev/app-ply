@@ -3,6 +3,8 @@ import { fail, type Result } from '../errors';
 import {
 	analyseRequest,
 	analysisReply,
+	answerReply,
+	answerRequest,
 	builtProfileSchema,
 	checkRequest,
 	companyRequest,
@@ -19,6 +21,8 @@ import {
 	matchRequest,
 	printSchema,
 	profileRequest,
+	questionsReply,
+	questionsRequest,
 	researchRequest,
 	researchSchema,
 	startupsReply,
@@ -33,6 +37,8 @@ import { findLists } from './jobs/lists';
 import {
 	analysisPrompt,
 	analysisSystem,
+	answerPrompt,
+	answerSystem,
 	cvDetailsPrompt,
 	cvDetailsSystem,
 	cvPrompt,
@@ -43,6 +49,8 @@ import {
 	matchSystem,
 	profilePrompt,
 	profileSystem,
+	questionsPrompt,
+	questionsSystem,
 	researchPrompt,
 	researchSystem,
 	suggestPrompt,
@@ -137,6 +145,24 @@ const tasks = {
 			system: cvSystem(length),
 			prompt: cvPrompt(input),
 			schema: cvReply,
+			signal
+		})
+	),
+	questions: task(questionsRequest, ({ settings, ...input }, signal) =>
+		generate({
+			settings,
+			system: questionsSystem,
+			prompt: questionsPrompt(input),
+			schema: questionsReply,
+			signal
+		})
+	),
+	answer: task(answerRequest, ({ settings, ...input }, signal) =>
+		generate({
+			settings,
+			system: answerSystem,
+			prompt: answerPrompt(input),
+			schema: answerReply,
 			signal
 		})
 	),

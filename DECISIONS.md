@@ -412,3 +412,28 @@ By: user (brainstorming-planner) · revisit if: never
 Why: the form lists them now. What is sent, that the profile never goes to a job board, and how the comparison works stay.
 Rejected: leaving the text as it is.
 By: user (brainstorming-planner) · revisit if: never
+
+### 2026-12-30 — When the profile holds too little for an application question, the app asks the owner and then writes
+Why: questions such as "Describe a time you…" need a real story, and a CV profile rarely holds one. The app names the experience that fits best and asks a few short questions; the answer uses only the profile and what the owner typed.
+Rejected: the owner always writes notes first, without help finding the fitting experience; answers from the profile alone, which are thin for such questions.
+By: user (brainstorming-planner) · revisit if: the app asks for details that the profile already holds
+
+### 2026-12-30 — Application questions are pasted as one block, and the app splits them
+Why: rules such as "answer only one" or "four paragraphs or less" stay with the questions, and the app can say which question the owner's experience supports best. The owner chooses.
+Rejected: adding one question at a time, which saves an AI run but gives no help choosing.
+By: user (brainstorming-planner) · revisit if: questions are often split wrongly
+
+### 2026-12-30 — Details typed for an answer stay with the application, and one button saves them as a story for reuse
+Why: similar questions come up at other companies. Nothing gets into the profile without a click.
+Rejected: keeping them only with the application; always saving them, which fills the profile with rough notes.
+By: user (brainstorming-planner) · revisit if: the button is never used
+
+### 2026-12-30 — Saved stories have their own list in the profile, and only Questions uses them
+Why: analyses, letters, CVs, and the job comparison stay as they are, and saving a story does not make an analysis look outdated.
+Rejected: using them in letters too; treating them as part of the profile everywhere.
+By: user (brainstorming-planner) · revisit if: letters stay too general although a fitting story is saved
+
+### 2026-12-30 — Questions is built as two stories: first the view, then stories for reuse
+Why: the first one can already be used for real applications, and each fits one session and one commit.
+Rejected: one larger plan with both.
+By: user (brainstorming-planner) · revisit if: never

@@ -10,12 +10,14 @@ import {
 	facts,
 	jobs,
 	photo,
+	questions,
 	record,
 	settings
 } from '../../../tests/samples.ts';
 import { replaceAnalysis } from '../analyse';
 import { newDocuments } from '../documents/edit';
 import { addOutcome } from '../outcomes';
+import { changeQuestion } from '../questions';
 import {
 	CERTIFICATES_MAX,
 	CERTIFICATES_MAX_BYTES,
@@ -377,6 +379,27 @@ describe('partial changes', () => {
 		expect(updated?.notes).toBe(notes);
 		expect((await db.listRecords()).records.map(({ id }) => id)).toEqual([newer.id, record.id]);
 	});
+	it('keeps notes for two questions and a new analysis when all are saved at the same time', async () => {
+		await db.saveRecord({ ...record, questions: { pasted: '', list: questions, running: false } });
+		const [first, second, third] = questions;
+		await Promise.all([
+			db.updateRecord(record.id, (stored) => changeQuestion(stored, first.id, { details: 'A' })),
+			db.updateRecord(record.id, (stored) => changeQuestion(stored, second.id, { details: 'B' })),
+			db.updateRecord(record.id, (stored) =>
+				replaceAnalysis(stored, {
+					analysis: record.analysis,
+					analysedAt: '2026-12-27T10:00:00.000Z'
+				})
+			)
+		]);
+		const updated = await db.getRecord(record.id);
+		expect(updated?.questions?.list).toEqual([
+			{ ...first, details: 'A' },
+			{ ...second, details: 'B' },
+			third
+		]);
+		expect(updated?.analysedAt).toBe('2026-12-27T10:00:00.000Z');
+	});
 	it('writes nothing and leaves backup state alone when a function returns nothing', async () => {
 		await db.saveRecord(record);
 		await db.noteBackup(new Date().toISOString());
@@ -557,9 +580,11 @@ describe('sent files', () => {
 	it('undoApplied deletes follow-up day, outcomes, and files and keeps the texts and notes, and ignores a deleted application', async () => {
 		const documents = newDocuments(record.analysis);
 		const notes = 'Recruiter: Anna\nSecond round next week';
+		const asked = { pasted: '', list: questions, running: false };
 		const withFollowUp = {
 			...applied,
 			documents,
+			questions: asked,
 			notes,
 			followUpOn: '2027-01-10',
 			outcomes: [{ type: 'interview' as const, date: '2027-01-10' }]
@@ -568,8 +593,9 @@ describe('sent files', () => {
 		await db.saveSent(applied.id, [letterFile]);
 
 		const undone = await db.undoApplied(applied.id);
-		expect(undone).toEqual({ ...record, documents, notes });
-		expect(await db.getRecord(applied.id)).toEqual({ ...record, documents, notes });
+		const kept = { ...record, documents, questions: asked, notes };
+		expect(undone).toEqual(kept);
+		expect(await db.getRecord(applied.id)).toEqual(kept);
 		expect(await db.getSent(applied.id)).toBeUndefined();
 		expect(await db.undoApplied(other.id)).toBeUndefined();
 
@@ -652,6 +678,17 @@ describe('backup', () => {
 		previousAnalysis: { analysis: record.analysis, research: record.research },
 		analysing: true,
 		notes: 'Phone screen with Anna\n<b>Keep as text</b>',
+		questions: {
+			pasted: 'One more question?',
+			list: [
+				{
+					...questions[0],
+					details: 'They wanted a pop-up.\n<b>Keep as text</b>',
+					answer: { current: 'New', previous: 'Old', request: 'Shorter' }
+				}
+			],
+			running: false
+		},
 		outcomes: [
 			{ type: 'interview' as const, date: '2027-01-10' },
 			{ type: 'rejected' as const, date: '2026-12-21' }
@@ -707,6 +744,7 @@ describe('backup', () => {
 		expect(await db.getCertificateFiles([list[0].id])).toEqual([new Uint8Array([37, 0, 255])]);
 		expect((await db.getSent(applied.id))?.files).toEqual([sentLetter]);
 		expect((await db.getRecord(applied.id))?.notes).toBe(applied.notes);
+		expect((await db.getRecord(applied.id))?.questions).toEqual(applied.questions);
 		expect((await db.getRecord(applied.id))?.analysedAt).toBe(applied.analysedAt);
 		expect((await db.getRecord(applied.id))?.previousAnalysis).toEqual(applied.previousAnalysis);
 		expect((await db.getRecord(applied.id))?.analysing).toBe(true);

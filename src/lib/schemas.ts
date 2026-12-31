@@ -13,6 +13,14 @@ export const CERTIFICATES_MAX = 20;
 export const CERTIFICATES_MAX_BYTES = 30 * 1024 * 1024;
 export const OUTCOMES_MAX = 100;
 export const NOTES_MAX = 10_000;
+/** A pasted part of an application form. */
+export const SECTION_MAX = 10_000;
+/** For one application, over all pasted parts. */
+export const QUESTIONS_MAX = 30;
+/** In one AI reply. Far above `QUESTIONS_MAX`, so that the page can count what did not fit. */
+export const QUESTIONS_FOUND_MAX = 100;
+export const DETAILS_MAX = 5000;
+export const ANSWER_MAX = 8000;
 
 const short = z.string().max(300);
 const long = z.string().max(3000);
@@ -264,6 +272,54 @@ export type Outcome = z.infer<typeof outcomeSchema>;
 const uniqueOutcomes = (list: Outcome[]) =>
 	new Set(list.map(({ type, date }) => `${type}:${date}`)).size === list.length;
 
+/** How well the profile supports an answer. `yours`: a fact that only the owner can give. */
+export const supports = ['good', 'partial', 'none', 'yours'] as const;
+export type Support = (typeof supports)[number];
+const rule = z.string().max(500);
+const foundQuestion = z.strictObject({
+	text: z.string().trim().min(1).max(2000),
+	/** What the form asks of this answer, such as its length. Empty when it asks for nothing. */
+	limit: rule,
+	support: z.enum(supports),
+	/** What fits best in the profile. Empty when nothing does. */
+	experience: long,
+	/** Short questions about what the profile leaves out. */
+	asks: z.array(short).max(4),
+	recommended: z.boolean()
+});
+/** What the AI returns when it reads a pasted part of a form. Ids are ours, as with CV details. */
+export const questionsReply = z.strictObject({
+	/** What the form asks of all answers together, such as "answer only one". */
+	shared: rule,
+	questions: z.array(foundQuestion).max(QUESTIONS_FOUND_MAX)
+});
+export type QuestionsReply = z.infer<typeof questionsReply>;
+const answerText = z.string().max(ANSWER_MAX);
+export const answerReply = z.strictObject({ answer: answerText.trim().min(1) });
+
+const questionSchema = foundQuestion.extend({
+	id: z.uuid(),
+	shared: rule,
+	/** The owner's own notes for this answer. They go to the AI, unlike `notes` of the application. */
+	details: z.string().max(DETAILS_MAX),
+	answer: z
+		.strictObject({
+			current: answerText,
+			previous: answerText.optional(),
+			request: z.string().max(REQUEST_MAX)
+		})
+		.optional()
+});
+export type Question = z.infer<typeof questionSchema>;
+export const applicationQuestionsSchema = z.strictObject({
+	/** What is in the field for a new part of the form, until it has been read. */
+	pasted: z.string().max(SECTION_MAX),
+	list: z.array(questionSchema).max(QUESTIONS_MAX).refine(uniqueBy('id')),
+	/** Still true when the page closes mid-run, which is how a return visit knows. */
+	running: z.boolean()
+});
+export type ApplicationQuestions = z.infer<typeof applicationQuestionsSchema>;
+
 /** One analysis with what it was based on. */
 const analysed = {
 	analysis: analysisSchema,
@@ -290,6 +346,8 @@ export const recordSchema = z
 		/** Still true when the page closes mid-run, which is how a return visit knows. */
 		analysing: z.boolean().optional(),
 		documents: documentsSchema.optional(),
+		/** Missing until the owner pastes something. */
+		questions: applicationQuestionsSchema.optional(),
 		/** Private to the owner; never sent to any AI run. */
 		notes: z.string().max(NOTES_MAX).optional()
 	})
@@ -333,9 +391,10 @@ export const cvDetailsRequest = z.strictObject({ settings: settingsSchema, profi
 const revision = <T extends z.ZodType>(text: T) =>
 	z.strictObject({ text, request: z.string().trim().min(1).max(REQUEST_MAX) }).optional();
 const writingBase = { ...postingAndProfile.shape, language: languageSchema };
+const analysisForWriting = analysisSchema.pick({ company: true, role: true, fit: true });
 export const letterRequest = z.strictObject({
 	...writingBase,
-	analysis: analysisSchema.pick({ company: true, role: true, fit: true }),
+	analysis: analysisForWriting,
 	revision: revision(letterReply)
 });
 export type LetterRequest = z.infer<typeof letterRequest>;
@@ -347,6 +406,22 @@ export const cvRequest = z.strictObject({
 	revision: revision(cvReply)
 });
 export type CvRequest = z.infer<typeof cvRequest>;
+
+/** Neither of the two has a field for the owner's private notes on the application. */
+export const questionsRequest = z.strictObject({
+	settings: settingsSchema,
+	profile: profileText,
+	analysis: analysisForWriting,
+	section: z.string().trim().min(1).max(SECTION_MAX)
+});
+export type QuestionsRequest = z.infer<typeof questionsRequest>;
+export const answerRequest = postingAndProfile.extend({
+	analysis: analysisForWriting,
+	question: questionSchema.pick({ text: true, limit: true, shared: true, experience: true }),
+	details: questionSchema.shape.details,
+	revision: revision(answerText)
+});
+export type AnswerRequest = z.infer<typeof answerRequest>;
 
 /**
  * More than the boards can give for one search. Many followed companies can still go over it, and the
